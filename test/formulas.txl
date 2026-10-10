@@ -337,4 +337,61 @@ C("Formula",
 )
 T('.')
 NL
+T('Nested deeper: ')
+C("Formula",
+  [C("Root",
+  [T('1+'), C("Root",
+  [T('1+'), C("Root",
+  [T('1+'), C("Root",
+  [T('x')]
+)]
+)]
+)]
+)]
+)
+T(', with a fraction: ')
+C("Formula",
+  [C("Root",
+  [T('x+'), C("Frac",
+  [T('1')],
+  [C("Root",
+  [T('1+'), C("Root",
+  [T('y')]
+)]
+)]
+)]
+)]
+)
+T(', with degrees: ')
+C("Formula",
+  [C("Root",
+  [T('n')],
+  [T('a+'), C("Root",
+  [T('3')],
+  [T('b')]
+)]
+)]
+)
+T('.')
+NL
+T('Very tall (assembled from parts): ')
+C("Formula",
+  [C("Root",
+  [C("Frac",
+  [C("Frac",
+  [C("Frac",
+  [C("Frac",
+  [T('x')],
+  [T('y')]
+)],
+  [T('y')]
+)],
+  [T('y')]
+)],
+  [T('y')]
+)]
+)]
+)
+T('.')
+NL
 ENDMARK

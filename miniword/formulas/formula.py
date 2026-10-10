@@ -8,7 +8,8 @@ from HarfBuzz only.
 import re
 import uharfbuzz as hb
 from ..core.respath import package_dir
-from ..textmodel.texeltree import Container, Text, NL, NULL_TEXEL
+from ..textmodel.texeltree import Container, Text, NL, NULL_TEXEL, \
+    length
 from ..layout.boxes import Box, SingleBox, HBox, TextBox
 from ..layout.rect import Rect
 
@@ -182,17 +183,21 @@ def tex(texel):
             result += ('^{' if item.level > 0 else '_{') + tex(item.childs[1])
             open = d
             continue
-        if isinstance(item, Fraction):
+        if isinstance(item, Formula):  # (pasted) a group
+            text = '{%s}' % tex(item.childs[1])
+        elif isinstance(item, Fraction):
             text = '\\frac{%s}{%s}' % (tex(item.childs[1]),
                                         tex(item.childs[3]))
         elif isinstance(item, Root) and item.degree is not None:
             text = '\\sqrt[%s]{%s}' % (tex(item.degree), tex(item.radicand))
         elif isinstance(item, Root):
             text = '\\sqrt{%s}' % tex(item.radicand)
-        else:
+        elif isinstance(item, tuple):
             text = tex_run(*item)
+        else:  # foreign
+            continue
         result += '}' * open
-        if re.search(r'\\[a-zA-Z]+$', result) and text[0].isalpha():
+        if re.search(r'\\[a-zA-Z]+$', result) and text[:1].isalpha():
             result += ' '  # (\\sin x)
         result += text
         open = 0
@@ -458,12 +463,12 @@ def atoms(texel):
 
 
 def item_class(item):
-    """The class of an atom (TeX: a fraction inner, a root ord)."""
+    """The class of an atom (TeX: a fraction inner, others ord)."""
     if isinstance(item, Fraction):
         return 'inner'
-    if isinstance(item, Root):
-        return 'ord'
-    return atom_class(*item)
+    if isinstance(item, tuple):
+        return atom_class(*item)
+    return 'ord'  # a root, a group, foreign texels
 
 
 def atom_class(props, text):
@@ -490,6 +495,13 @@ def atom_box(props, text, cls, style, device=None):
         variant = 'normal'
     return HBox([AtomBox(char, cls, size, device, variant)
                  for char in text], device)
+
+
+def foreign_box(texel, size, device=None):
+    """A texel not belonging into a formula (a paragraph break, an image
+    ...): a placeholder, its indices at its left."""
+    return HBox([SepBox(size, device) for _ in range(length(texel))]
+                + [PlaceholderBox(size, device)], device)
 
 
 def scale(level):
@@ -532,8 +544,15 @@ def math_list(texel, style, device=None, level=0):
                 box = fraction_box(elem, style, device, level)
             elif isinstance(elem, Root):
                 box = root_box(elem, style, device, level)
-            else:
+            elif isinstance(elem, Formula):  # (pasted) a group
+                box = FormulaBox([SepBox(size, device),
+                                  math_list(elem.childs[1], style, device,
+                                            level),
+                                  SepBox(size, device)], device)
+            elif isinstance(elem, tuple):
                 box = atom_box(*elem, cls, atom_style, device)
+            else:
+                box = foreign_box(elem, size, device)
             items.append((box, x, 0))
             end, prev = x + box.width, cls
             chain = [(box, x, 0, size)]
@@ -688,25 +707,29 @@ def fraction_box(fraction, style, device, level):
 
 
 class SignBox(Box):
-    """A glyph without an index (the radical sign), raised by lift."""
+    """A sign without an index (the radical sign): its glyphs (gid, y)
+    - each raised by y font units -, the whole raised by lift."""
 
-    def __init__(self, gid, size, lift, device=None):
+    def __init__(self, sign, size, lift, device=None):
         if device is not None:
             self.device = device
-        font = math_font()
-        s = size / font.face.upem
-        e = font.get_glyph_extents(gid)
-        self.gid, self.size, self.lift = gid, size, lift
-        self.width = font.get_glyph_h_advance(gid) * s
-        self.height = e.y_bearing * s + lift
-        self.depth = -(e.y_bearing + e.height) * s - lift
+        glyphs, top, bottom, width = sign
+        s = size / math_font().face.upem
+        self.glyphs, self.size, self.lift = glyphs, size, lift
+        self.width = width * s
+        self.height = top * s + lift
+        self.depth = -bottom * s - lift
 
     def __len__(self):
         return 0
 
     def draw(self, x, y, gc):
-        self.device.draw_glyph(math_font(), self.gid, x,
-                               y + self.height - self.lift, self.size, gc)
+        font = math_font()
+        s = self.size / font.face.upem
+        base = y + self.height - self.lift
+        for gid, raised in self.glyphs:
+            self.device.draw_glyph(font, gid, x, base - raised * s,
+                                   self.size, gc)
 
 
 class RootBox(MathList):
@@ -737,15 +760,52 @@ class RootBox(MathList):
 
 
 def radical_sign(height):
-    """The radical sign's glyph at least height (font units) tall - or
-    the tallest (not yet: the assembly of parts for taller ones)."""
+    """The radical sign at least height (font units) tall: (glyphs, top,
+    bottom, width) - glyphs: (gid, y). A variant of the font, or, taller,
+    the assembly of its parts."""
     font = math_font()
-    gid = font.get_nominal_glyph(0x221A)
-    for variant in font.get_math_glyph_variants(gid, 'TTB'):
+    base = gid = font.get_nominal_glyph(0x221A)
+    for variant in font.get_math_glyph_variants(base, 'TTB'):
         gid = variant.glyph
         if -font.get_glyph_extents(gid).height >= height:
             break
-    return gid
+    glyphs = [(gid, 0)]
+    parts, _ = font.get_math_glyph_assembly(base, 'TTB')
+    if -font.get_glyph_extents(gid).height < height and parts:
+        glyphs = assemble(parts, height)
+    return sign_extents(glyphs)
+
+
+def assemble(parts, height):
+    """The glyphs (gid, y) of an assembly height (font units) tall, bottom
+    up (MathML Core: the extenders as often as needed, the parts
+    overlapping evenly)."""
+    overlap = math_font().get_math_min_connector_overlap('TTB')
+    n = 0  # the extenders repeated
+    while True:
+        seq = [part for part in parts for _ in range(n if part.flags else 1)]
+        full = sum(part.full_advance for part in seq)
+        if full - overlap * (len(seq) - 1) >= height:
+            break
+        n += 1
+    overlap = (full - height) / (len(seq) - 1)
+    glyphs, y = [], 0
+    for part in seq:
+        glyphs.append((part.glyph, y))
+        y += part.full_advance - overlap
+    return glyphs
+
+
+def sign_extents(glyphs):
+    """(glyphs, top, bottom, width) of the glyphs (gid, y)."""
+    font = math_font()
+    tops, bottoms = [], []
+    for gid, y in glyphs:
+        e = font.get_glyph_extents(gid)
+        tops.append(y + e.y_bearing)
+        bottoms.append(y + e.y_bearing + e.height)
+    width = max(font.get_glyph_h_advance(gid) for gid, _ in glyphs)
+    return glyphs, max(tops), min(bottoms), width
 
 
 def root_box(root, style, device, level):
@@ -758,13 +818,13 @@ def root_box(root, style, device, level):
     gap = font.get_math_constant(C.RADICAL_VERTICAL_GAP) * s
     thickness = font.get_math_constant(C.RADICAL_RULE_THICKNESS) * s
     need = radicand.height + radicand.depth + gap + thickness
-    gid = radical_sign(need / s)
-    e = font.get_glyph_extents(gid)
-    total = -e.height * s
+    sign = radical_sign(need / s)
+    _, top, bottom, _ = sign
+    total = (top - bottom) * s
     if total > need:  # the extra space: half of it into the gap
         gap += (total - need) / 2
     rule_top = radicand.height + gap + thickness
-    sign = SignBox(gid, size, rule_top - e.y_bearing * s, device)
+    sign = SignBox(sign, size, rule_top - top * s, device)
     items = []
     sign_x = 0
     if root.degree is not None:

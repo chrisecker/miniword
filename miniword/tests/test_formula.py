@@ -798,7 +798,7 @@ def test_M_36():
     assert pos[x][1] - (pos[root][1] + top + thickness) >= gap - 1e-6
     assert pos[x][0] > pos[root][0] + root.sign.width / 2  # after it
     _, tall, _ = root_box_of(root_formula(Fraction(Text('1'), Text('2'))))
-    assert tall.sign.gid != root.sign.gid
+    assert tall.sign.glyphs != root.sign.glyphs
     assert tall.sign.height + tall.sign.depth \
         > root.sign.height + root.sign.depth
 
@@ -913,5 +913,82 @@ def test_M_42():
         assert formulas_in(model) == ['x2']
         editor.set_index(0)
         assert not isinstance(editor.controller, FormulaController)
+    finally:
+        close(frame)
+
+
+def test_M_43():
+    "M-43: a radical sign taller than the font's variants: assembled "
+    "from its parts (hook, vertical bar repeated, top), exactly as tall "
+    "as needed"
+    from ..formulas.formula import radical_sign, Fraction
+    glyphs, top, bottom, width = radical_sign(1000)
+    assert len(glyphs) == 1 and top - bottom >= 1000
+    glyphs, top, bottom, width = radical_sign(6000)
+    assert len(glyphs) > 3  # hook, bars, top
+    assert abs(top - bottom - 6000) < 10
+    tall = Text('x')
+    for _ in range(6):
+        tall = Fraction(tall, Text('y'))
+    box, root, pos = root_box_of(root_formula(tall))
+    content = all_atoms(box)
+    need = max(pos[a][1] + a.height + a.depth for a in content) \
+        - min(pos[a][1] for a in content)
+    assert len(root.sign.glyphs) > 1
+    assert root.sign.height + root.sign.depth > need
+
+
+# ---------------------------------------------------------------------
+# Foreign content in a formula (paste, Enter)
+# ---------------------------------------------------------------------
+
+def test_M_44():
+    "M-44: the layout survives foreign content in a formula: a formula "
+    "in it is a group (LaTeX {...}), others (a paragraph break) a "
+    "placeholder; the indices still add up; check_md reports it"
+    from ..textmodel.texeltree import grouped
+    from ..plugins.mdfilter import _load_mistune, _check_md
+    inner = root_formula('x')
+    formula = Formula(grouped([Text('a+'), inner, NL, Text('b')]))
+    box, _ = formula_box_of(formula)
+    assert len(box) == length(formula)
+    assert formula.tex == 'a+{\\sqrt{x}}b'
+    document = _load_mistune('')
+    document.textmodel.texel = Group([formula, NL])
+    assert _check_md(document) == ["foreign content in formulas"]
+    group = Formula(grouped([Text('a+'), root_formula('x')]))
+    document.textmodel.texel = Group([group, NL])
+    assert _check_md(document) == []  # a group is no loss
+
+
+def test_M_45():
+    "M-45: pasted into a formula: formulas unwrapped (their content "
+    "inserted), paragraph breaks and other foreign texels dropped"
+    from ..formulas.commands import for_formula
+    from ..formulas.formula import Root, elements
+    from ..textmodel.texeltree import grouped
+    texel = grouped([Text('a '), root_formula('x'), NL, Text('b')])
+    found = list(elements(for_formula(texel)))
+    assert [type(e).__name__ for e in found] == ['Text', 'Root', 'Text']
+    assert isinstance(found[1], Root)
+
+
+def test_M_46():
+    "M-46: in a formula Enter does nothing; pasting goes through "
+    "for_formula"
+    from .test_code import frame_with
+    from .guitest import close
+    frame = frame_with(Group([Text('a '), root_formula('x'), NL]))
+    try:
+        editor, model = frame.editor, frame.document.textmodel
+        before = model.get_text()
+        editor.set_index(before.index('x') + 1)
+        editor.controller.handle_action('insert_newline', False)
+        assert model.get_text() == before
+        # 'a ' and the formula
+        clipboard = model.copy(before.index('a '), before.index('x') + 3)
+        frame.canvas.read_clipboard = lambda: clipboard
+        editor.controller.handle_action('paste', False)
+        assert formulas_in(model) == ['\\sqrt{xa \\sqrt{x}}']
     finally:
         close(frame)

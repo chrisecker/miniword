@@ -1085,14 +1085,17 @@ def _table_grid(node):
 
 def _formula_runs(texel):
     """The text runs of a formula's content texel, also in its
-    containers."""
-    from miniword.formulas.formula import runs
+    containers; None for a foreign texel (not a formula's element)."""
+    from miniword.formulas.formula import runs, Formula, Index, \
+        Fraction, Root
     for item in runs(texel):
         if isinstance(item, tuple):
             yield item
-        else:
+        elif isinstance(item, (Formula, Index, Fraction, Root)):
             for slot in item.childs[1::2]:
                 yield from _formula_runs(slot)
+        else:
+            yield None
 
 
 def _check_md(doc):
@@ -1164,9 +1167,12 @@ def _check_md(doc):
                 if len(elems) != 2 and re.search(r'\n\s*\n', elem.source):
                     issues.add("raw with a blank line within text")
                 continue
-            if isinstance(elem, Formula):  # (LaTeX has no sizes)
-                if any(props['opsize'] != 'normal'
-                       for props, _ in _formula_runs(elem.childs[1])):
+            if isinstance(elem, Formula):
+                found = list(_formula_runs(elem.childs[1]))
+                if None in found:
+                    issues.add("foreign content in formulas")
+                if any(item[0]['opsize'] != 'normal'  # (LaTeX: none)
+                       for item in found if item):
                     issues.add("operator size in formulas")
                 continue
             if isinstance(elem, Checkbox):

@@ -7,7 +7,7 @@ level 0 dissolves the index; a root's degree on and off.
 
 from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
-from .formula import Formula, Index, Fraction, Root
+from .formula import Formula, Index, Fraction, Root, elements
 
 
 def container_at(editor, cls, j1, j2):
@@ -46,6 +46,19 @@ def insert_math(editor, texel, offset):
             texel, offset = Formula(texel), offset + 1
         editor.insert_texel(texel)
     editor.set_index(i + offset)
+
+
+def for_formula(texel):
+    """texel to be inserted into a formula: formulas in it unwrapped,
+    all but text and the formula's elements (paragraph breaks ...)
+    dropped."""
+    found = []
+    for elem in elements(texel):
+        if isinstance(elem, Formula):
+            found.extend(elements(for_formula(elem.childs[1])))
+        elif elem.is_text or isinstance(elem, (Index, Fraction, Root)):
+            found.append(elem)
+    return grouped(found)
 
 
 def select(editor, j1, j2):
