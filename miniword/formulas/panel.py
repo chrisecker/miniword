@@ -1,17 +1,18 @@
 """
 The Math panel (develnotes/math_properties_concept.md): inserting
-formulas and their elements; Format: the properties of the selection
-(index level, kind, variant, an operator's limits and size); below, the
-element at the cursor and its settings (a root's degree).
+formulas and their elements; the math box at the cursor (the innermost
+group: its index level, ungrouping) and the properties of the selection
+(kind, variant, an operator's limits and size); the element at the
+cursor (the innermost fraction or root: a root's degree, shown only
+there). The rows of the math box stay, disabled where they don't apply.
 """
 
 import wx
 from ..ui.sidepanel import SidePanel
 from ..ui.design import make_panel, add_section, add_row, \
-    flat_button, Card
+    flat_button, section_label
 from ..ui.flatbutton import FlatButton
 from ..ui.colours import colours
-from ..mdelements.panel import hint
 from ..textmodel.utils import iter_leafes, get_path
 from .formula import MathGroup, Fraction, Root, MATH, is_script
 from .commands import container_at, step_index, index_target, \
@@ -43,6 +44,7 @@ INSERTS = {'formula': ("Formula", "Insert a formula", insert_formula),
                     "radicand)", insert_root)}
 
 NAMES = {Fraction: "Fraction", Root: "Root"}
+NONE = "<None>"
 
 
 def group_name(group, in_math):
@@ -56,17 +58,21 @@ def group_name(group, in_math):
     return "Formula"
 
 
-def element_name(editor, j1, j2):
-    """The name of the innermost element holding [j1, j2], or None."""
-    name = None
+def names_at(editor, j1, j2):
+    """The names of the math box (the innermost group) and of the
+    element (the innermost fraction or root) holding [j1, j2]; NONE:
+    none."""
+    box = element = NONE
+    in_math = False
     for i1, i2, node in get_path(editor.target.texel, j1):
         if not (isinstance(node, MATH) and i1 < j1 and j2 < i2):
             continue
         if isinstance(node, MathGroup):
-            name = group_name(node, name is not None)
+            box = group_name(node, in_math)
         else:
-            name = NAMES[type(node)]
-    return name
+            element = NAMES[type(node)]
+        in_math = True
+    return box, element
 
 
 def selected_values(editor, key):
@@ -113,10 +119,11 @@ class MathPanel(SidePanel):
             self.buttons[key] = button
         sizer.Add(palette, 0, wx.TOP, dip(5))
 
-        # range properties: on the selection, in a formula only
-        # (develnotes/math_properties_concept.md)
-        sizer.AddSpacer(dip(16))
-        add_section("Format", self, sizer)
+        # the math box at the cursor; range properties: on the
+        # selection, in a formula only (math_properties_concept.md)
+        sizer.AddSpacer(dip(6))
+        self.box_heading = section_label("", self)
+        sizer.Add(self.box_heading, 0, wx.EXPAND | wx.TOP, dip(10))
         # the index position; the arrows also wrap a selection
         label = wx.StaticText(self, label="Index")
         self.level = wx.TextCtrl(self, size=(100, -1))
@@ -129,6 +136,13 @@ class MathPanel(SidePanel):
         self.up.Bind(wx.EVT_BUTTON, lambda event: self.on_level(1))
         add_row(sizer, label, self.level, self.down, self.up)
         self.format_controls = [label, self.level, self.down, self.up]
+        # the math box ungrouped, its content stays
+        label = wx.StaticText(self, label="Group")
+        self.ungroup = flat_button(self, "Ungroup", (dip(100), dip(24)))
+        self.ungroup.Bind(wx.EVT_BUTTON,
+                          lambda event: ungroup(self.editor))
+        add_row(sizer, label, self.ungroup)
+        self.format_controls += [label]
         # kind: variable (italic), name (sin: upright, one atom), text;
         # variant: the glyphs (bold, double-struck ...); an operator's
         # limits and size
@@ -145,51 +159,30 @@ class MathPanel(SidePanel):
             self.choices[key] = choice
             self.format_controls += [label, choice]
 
-        sizer.AddSpacer(dip(16))
-        add_section("Configure current element", self, sizer)
-        sizer.AddSpacer(dip(4))
-        card = self.card = Card(self)
-        sizer.Add(card, 0, wx.EXPAND | wx.TOP | wx.LEFT | wx.RIGHT, dip(2))
-        content = card.sizer
-        self.current = wx.StaticText(card)
-        self.current.SetFont(self.current.GetFont().Bold())
-        content.Add(self.current, 0, wx.BOTTOM, dip(6))
-        content.Add(wx.StaticLine(card), 0, wx.EXPAND | wx.BOTTOM, dip(6))
-        # a root: its degree on or off (off: removed with its content)
-        self.degree_row = wx.BoxSizer(wx.HORIZONTAL)
-        self.degree = wx.CheckBox(card)
+        # the element at the cursor: a root's degree on or off (off:
+        # removed with its content)
+        sizer.AddSpacer(dip(6))
+        self.element_heading = section_label("", self)
+        sizer.Add(self.element_heading, 0, wx.EXPAND | wx.TOP, dip(10))
+        self.degree_label = wx.StaticText(self, label="Degree")
+        self.degree = wx.CheckBox(self)
         self.degree.Bind(wx.EVT_CHECKBOX, lambda event: set_degree(
             self.editor, self.degree.GetValue()))
-        self.degree_row.Add(wx.StaticText(card, label="Degree"), 1,
-                            wx.ALIGN_CENTER_VERTICAL)
-        self.degree_row.Add(self.degree, 0, wx.ALIGN_CENTER_VERTICAL)
-        content.Add(self.degree_row, 0, wx.EXPAND)
-        # a group: ungrouped, its content stays
-        self.ungroup = flat_button(card, "Ungroup", size=(-1, dip(24)))
-        self.ungroup.Bind(wx.EVT_BUTTON,
-                          lambda event: ungroup(self.editor))
-        content.Add(self.ungroup, 0, wx.EXPAND)
-        self.no_settings = hint(card, "No settings.")
-        content.Add(self.no_settings, 0)
-        self.hint = hint(card, "Place the cursor in a formula or a math "
-                         "element to see it here, with its settings.")
-        content.Add(self.hint, 0)
+        add_row(sizer, self.degree_label, self.degree)
 
     def update(self):
         editor = self.editor
         j1, j2 = sorted(editor.selection)
         in_formula = container_at(editor, MATH, j1, j2) is not None
         group = container_at(editor, MathGroup, j1, j2)
-        name = element_name(editor, j1, j2)
-        self.current.SetLabel(name or "\u2013")
+        box, element = names_at(editor, j1, j2)
+        self.box_heading.SetLabel("Math box: " + box)
+        self.element_heading.SetLabel("Element: " + element)
         root = container_at(editor, Root, j1, j2)
-        if root:
-            self.degree.SetValue(root[1].degree is not None)
-        self.degree_row.ShowItems(name == "Root")
-        innermost = container_at(editor, MATH, j1, j2)
-        is_group = innermost is not None \
-            and isinstance(innermost[1], MathGroup)
-        self.ungroup.Show(is_group)
+        self.degree.SetValue(root is not None
+                             and root[1].degree is not None)
+        self.degree.Show(root is not None)
+        self.degree_label.Show(root is not None)
         if group and is_script(group[1]):
             self.level.ChangeValue(group_name(group[1], True))
         elif in_formula:
@@ -204,14 +197,12 @@ class MathPanel(SidePanel):
                 choice.SetSelection(keys.index(values.pop()))
         for control in self.format_controls:
             control.Enable(in_formula)
+        self.ungroup.Enable(group is not None)
         target = index_target(editor)  # (its level at the limit)
         if target and target[1].level > 0:
             self.up.Enable(False)
         if target and target[1].level < 0:
             self.down.Enable(False)
-        self.no_settings.Show(in_formula and name == "Fraction")
-        self.hint.Show(not in_formula)
-        self.card.Layout()
         self.Layout()
 
     def on_choice(self, key):

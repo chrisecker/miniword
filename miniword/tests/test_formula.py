@@ -314,17 +314,18 @@ def test_M_14():
         model = frame.document.textmodel
         editor.set_index(model.get_text().index('a '))
         panel.update()
-        assert not panel.up.IsEnabled() and panel.hint.IsShown()
+        assert not panel.up.IsEnabled()
+        assert panel.box_heading.GetLabel() == 'Math box: <None>'
         click_button(panel.buttons['formula'])
         editor.insert_text('x')
         panel.update()
-        assert panel.up.IsEnabled() and panel.ungroup.IsShown()
-        assert panel.current.GetLabel() == 'Formula'
+        assert panel.up.IsEnabled() and panel.ungroup.IsEnabled()
+        assert panel.box_heading.GetLabel() == 'Math box: Formula'
         click_button(panel.up)
         editor.insert_text('2')
         assert formulas_in(model) == ['x^{2}']
         panel.update()
-        assert panel.current.GetLabel() == 'Superscript'
+        assert panel.box_heading.GetLabel() == 'Math box: Superscript'
         assert panel.level.GetValue() == 'Superscript'
         click_button(panel.down)  # level 0: a group
         assert formulas_in(model) == ['x{2}']  # a group
@@ -737,7 +738,7 @@ def test_M_33():
         assert any(isinstance(t, Fraction)  # alone, no formula around
                    for t in elements(model.texel))
         panel.update()
-        assert panel.current.GetLabel() == 'Fraction'
+        assert panel.element_heading.GetLabel() == 'Element: Fraction'
     finally:
         close(frame)
 
@@ -865,7 +866,7 @@ def test_M_40():
         click_button(panel.buttons['root'])
         assert formulas_in(model) == ['2\\sqrt{x}']
         panel.update()
-        assert panel.current.GetLabel() == 'Root'
+        assert panel.element_heading.GetLabel() == 'Element: Root'
         assert panel.degree.IsShown() and not panel.degree.GetValue()
         click(panel.degree, True)
         editor.insert_text('3')
@@ -1107,7 +1108,7 @@ def test_M_51():
         editor.set_index(j + 1)
         editor.set_index(j + 2, extend=True)  # y
         panel.update()
-        assert panel.current.GetLabel() == 'Root'
+        assert panel.element_heading.GetLabel() == 'Element: Root'
         assert panel.up.IsEnabled()
         assert isinstance(editor.controller, FormulaController)
         editor.controller.handle_action('move_par_up', False)
@@ -1235,9 +1236,10 @@ def test_M_55():
 
 
 def test_M_56():
-    "M-56: the card names the group by where it is - Formula (in the "
-    "text), Group (in math), Superscript/Subscript; Ungroup only in a "
-    "group"
+    "M-56: the headings name the math box (the innermost group) by where "
+    "it is - Formula (in the text), Group (in math), Superscript/"
+    "Subscript - and the element (a fraction or root); Ungroup (the box) "
+    "enabled and Degree shown only with one"
     from ..textmodel.texeltree import grouped
     from ..formulas.formula import Root
     from .test_code import frame_with
@@ -1248,15 +1250,18 @@ def test_M_56():
     try:
         panel, editor = frame.math_panel, frame.editor
         text = frame.document.textmodel.get_text()
-        expected = ((text.index('x'), "Formula", True),
-                    (text.index('ab'), "Group", True),
-                    (text.index('c'), "Superscript", True),
-                    (text.index('r'), "Root", False))
-        for j, name, ungroup in expected:
+        expected = ((text.index('x'), "Formula", "<None>"),
+                    (text.index('ab'), "Group", "<None>"),
+                    (text.index('c'), "Superscript", "<None>"),
+                    (text.index('r'), "Formula", "Root"),
+                    (text.index('a '), "<None>", "<None>"))
+        for j, box, element in expected:
             editor.set_index(j)
             panel.update()
-            assert panel.current.GetLabel() == name, (j, name)
-            assert panel.ungroup.IsShown() == ungroup
+            assert panel.box_heading.GetLabel() == 'Math box: ' + box
+            assert panel.element_heading.GetLabel() == 'Element: ' + element
+            assert panel.ungroup.IsEnabled() == (box != "<None>")
+            assert panel.degree.IsShown() == (element == "Root")
     finally:
         close(frame)
 
