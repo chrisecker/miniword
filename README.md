@@ -38,3 +38,5 @@ Download the installer for Windows (`.exe`), macOS (`.dmg`) or Linux (`.deb`, `.
 This project is licensed under the GNU Lesser General Public License v3.0 or later - see LICENSE (LGPL) and COPYING (GPL, which the LGPL builds on) for details. Contact me if you need something else.
 
 The bundled hyphenation patterns (`miniword/hyphenation/patterns/`) come from the hyph-utf8 package and have their own permissive licences - see `miniword/hyphenation/patterns/LICENSES.md`.
+
+The bundled math font STIX Two Math (`miniword/fonts/`) is licensed under the SIL Open Font License 1.1 - see `miniword/fonts/OFL.txt`.

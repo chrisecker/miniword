@@ -50,6 +50,9 @@ class TestDevice:
     def draw_rect(self, x, y, w, h, dc):
         pass
 
+    def draw_glyph(self, font, gid, x, y, size, dc, color='black'):
+        pass
+
     def draw_line(self, x1, y1, x2, y2, width, dc, color='black'):
         pass
 

@@ -24,6 +24,8 @@ from ..mdelements.panel import ElementsPanel
 from .charpanel import CharPanel, BUILTIN, DISPLAY, ENTRIES, \
     user_shortcuts, keys_of
 from ..mdelements import rule, checkbox, code, raw
+from ..formulas.panel import MathPanel
+from ..formulas.commands import insert_formula
 from ..images import ImageInspector
 from ..core.config import get_config, config_dir
 from ..io.importexport import load_formats
@@ -544,7 +546,8 @@ class MainFrame(wx.Frame, ViewBase):
                 ("Horizontal &Rule", rule.insert_rule),
                 ("&Checkbox", checkbox.insert_checkbox),
                 ("Code &Block", code.insert_code),
-                ("R&aw HTML", raw.insert_raw)):
+                ("R&aw HTML", raw.insert_raw),
+                ("&Formula", insert_formula)):
             item = insert_menu.Append(wx.ID_ANY, label)
             self.Bind(wx.EVT_MENU,
                       lambda _, f=insert: f(self.editor), item)
@@ -696,6 +699,7 @@ class MainFrame(wx.Frame, ViewBase):
         self._links_panel = LinksPanel(self._inspector_book, self.editor, self.document)
         self.elements_panel = ElementsPanel(self._inspector_book, self)
         self.char_panel = CharPanel(self._inspector_book, self)
+        self.math_panel = MathPanel(self._inspector_book, self)
         self.panels = [
             ("style",    self.inspector),
             ("settings", self.document_settings),
@@ -706,6 +710,7 @@ class MainFrame(wx.Frame, ViewBase):
             ("links",    self._links_panel),
             ("elements", self.elements_panel),
             ("characters", self.char_panel),
+            ("math",     self.math_panel),
         ]
         for key, panel in self.panels:
             idx = self._inspector_book.GetPageCount()
@@ -876,6 +881,7 @@ class MainFrame(wx.Frame, ViewBase):
             ("links",    "Links"),
             ("elements", "Elements"),
             ("characters", "Characters"),
+            ("math",     "Math"),
             ("outline",  "Outline"),   # navigate
             ("search",   "Search"),
             ("settings", "Settings"),  # the document

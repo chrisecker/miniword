@@ -50,6 +50,8 @@ text_default = {
     "bgcolor":      "white",
     # "letter_spacing":    0,        # normal
     "vertical_position": "normal",  # normal / superscript / subscript
+    "mathkind":     "variable",     # in formulas: variable / name / text
+    "mathvariant":  "auto",         # in formulas: auto / bold / ...
 }
 
 structure_default = {                

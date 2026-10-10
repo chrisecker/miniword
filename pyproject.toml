@@ -31,7 +31,8 @@ include = ["miniword*"]
 exclude = ["miniword.tests*"]
 
 [tool.setuptools.package-data]
-miniword = ["icons/*.svg", "hyphenation/patterns/*"]
+miniword = ["icons/*.svg", "hyphenation/patterns/*", "fonts/*.otf",
+            "fonts/*.txt"]
 
 [project.scripts]
 miniword = "miniword.__main__:main"

@@ -1,0 +1,142 @@
+"""
+The commands of the Math panel: inserting formulas and their elements;
+raising and lowering (develnotes/math_index_concept.md) wrap the
+selection into an index or change the level of the index around it,
+level 0 dissolves the index; a root's degree on and off.
+"""
+
+from ..textmodel.utils import get_path
+from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
+from .formula import Formula, Index, Fraction, Root
+
+
+def container_at(editor, cls, j1, j2):
+    """(index, texel) of the innermost container of class cls whose
+    content holds [j1, j2], or None."""
+    found = None
+    for i1, i2, node in get_path(editor.target.texel, j1):
+        if isinstance(node, cls) and i1 < j1 and j2 < i2:
+            found = i1, node
+    return found
+
+
+def replace(editor, i, texel, new):
+    """Replace texel at i by new (a texel or None)."""
+    editor.remove_range(i, i + length(texel))
+    if new is not None and length(new):
+        editor.insert_texel(new)
+
+
+def selected_texel(editor):
+    """A copy of the selection; None if it crosses container borders."""
+    j1, j2 = sorted(editor.selection)
+    try:
+        return editor.target.copy(j1, j2).texel
+    except IndexError:
+        return None
+
+
+def insert_math(editor, texel, offset):
+    """Insert texel at the cursor, replacing the selection (outside a
+    formula: in a new one); the cursor goes to offset in it."""
+    with editor.atomic():
+        editor.remove()
+        i = editor.index
+        if container_at(editor, Formula, i, i) is None:
+            texel, offset = Formula(texel), offset + 1
+        editor.insert_texel(texel)
+    editor.set_index(i + offset)
+
+
+def select(editor, j1, j2):
+    editor.set_index(j1)
+    editor.set_index(j2, extend=True)
+
+
+def step_index(editor, delta):
+    """Raise (delta 1) or lower (-1): with a selection that is an index's
+    content, or without one in an index, change that index's level;
+    else wrap the selection into a new index (an empty one at the
+    cursor). Its content is selected afterwards."""
+    j1, j2 = sorted(editor.selection)
+    found = container_at(editor, Index, j1, j2)
+    if j1 < j2 and found is not None \
+            and (j1, j2) != (found[0] + 1, found[0] + length(found[1]) - 1):
+        found = None  # the selection is not the index's content
+    content = selected_texel(editor)
+    if found is None and content is None:
+        return  # (across container borders)
+    with editor.atomic():
+        if found is None:
+            editor.remove_range(j1, j2)
+            editor.insert_texel(Index(content, delta))
+            i, n = j1, j2 - j1
+        else:
+            i, index = found
+            content, level = index.childs[1], index.level + delta
+            if level == 0:
+                replace(editor, i, index, content)
+                select(editor, i, i + length(content))
+                return
+            replace(editor, i, index, Index(content, level))
+            n = length(content)
+    select(editor, i + 1, i + 1 + n)
+
+
+def insert_formula(editor):
+    """Insert an empty formula at the cursor (it replaces the selection);
+    the cursor goes into it."""
+    with editor.atomic():
+        editor.remove()
+        i = editor.index
+        editor.insert_texel(Formula())
+    editor.set_index(i + 1)
+
+
+def insert_integral(editor):
+    """Insert an integral with empty limits (outside a formula: in a new
+    one); the cursor goes into the lower limit."""
+    texel = grouped([Text('\u222b'), Index(None, -1), Index(None, 1)])
+    insert_math(editor, texel, 2)
+
+
+def insert_fraction(editor):
+    """Insert a fraction (outside a formula: in a new one): the selection
+    becomes its numerator, the cursor goes into the denominator; without
+    a selection into the numerator."""
+    numerator = selected_texel(editor)
+    if numerator is None:
+        return  # (across container borders)
+    n = length(numerator)
+    if n == 0:
+        insert_math(editor, Fraction(), 1)
+    else:
+        insert_math(editor, Fraction(numerator), n + 2)
+
+
+def insert_root(editor):
+    """Insert a square root (outside a formula: in a new one): the
+    selection becomes its radicand, the cursor goes after it; without a
+    selection into the empty radicand."""
+    radicand = selected_texel(editor)
+    if radicand is None:
+        return  # (across container borders)
+    n = length(radicand)
+    insert_math(editor, Root(radicand if n else None), 1 + n)
+
+
+def set_degree(editor, on):
+    """Add (on) or remove the degree of the root at the cursor - with
+    its content (undo brings it back). Adding, the cursor goes into the
+    degree, removing into the radicand."""
+    j = editor.index
+    found = container_at(editor, Root, j, j)
+    if found is None or (found[1].degree is not None) == on:
+        return
+    i, root = found
+    degree = None
+    if on:
+        degree = NULL_TEXEL
+    with editor.atomic():
+        replace(editor, i, root, Root(root.radicand, degree))
+    editor.set_index(i + 1)

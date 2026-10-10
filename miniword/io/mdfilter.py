@@ -320,6 +320,7 @@ def _elems_to_inline(elems, footnotes=None, plain=False):
     from miniword.core.texels import BR
     from miniword.mdelements.checkbox import Checkbox
     from miniword.mdelements.raw import Raw, RawIcon
+    from miniword.formulas.formula import Formula
     pieces = []  # (Markdown, its marks; None: keep the open ones)
     for i, elem in enumerate(elems):
         marks = None if plain else _marks(getattr(elem, 'style', {}))
@@ -327,6 +328,8 @@ def _elems_to_inline(elems, footnotes=None, plain=False):
             pieces.append(('[x] ' if elem.checked else '[ ] ', None))
         elif isinstance(elem, (Raw, RawIcon)):  # in the text: inline
             pieces.append(('\n'.join(raw_md(elem)), None))
+        elif isinstance(elem, Formula):  # $LaTeX$
+            pieces.append(('$%s$' % elem.tex, None))
         elif isinstance(elem, BR):
             pieces.append(('\n' if plain else '\\\n', None))
         elif isinstance(elem, FootnoteTexel):
@@ -1080,6 +1083,18 @@ def _table_grid(node):
 # Registration
 # ---------------------------------------------------------------------------
 
+def _formula_runs(texel):
+    """The text runs of a formula's content texel, also in its
+    containers."""
+    from miniword.formulas.formula import runs
+    for item in runs(texel):
+        if isinstance(item, tuple):
+            yield item
+        else:
+            for slot in item.childs[1::2]:
+                yield from _formula_runs(slot)
+
+
 def _check_md(doc):
     """Return list of features that cannot be represented in Markdown."""
     from miniword.textmodel.utils import iter_paragraphs
@@ -1090,13 +1105,16 @@ def _check_md(doc):
     from miniword.mdelements.rule import Rule
     from miniword.mdelements.checkbox import Checkbox
     from miniword.mdelements.raw import Raw, RawIcon
+    from miniword.formulas.formula import Formula
 
     _OK_BASES  = set(_ALERTS) | {
         'normal', 'body', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
         'pre', 'list', 'numbered', 'quote', 'rule'}
     _OK_PTYPES = {'normal', 'list', 'numbered', 'continued'}
     _OK_PAR    = {'base', 'paragraph_type', 'start_number', 'quote_level'}
-    _OK_CHAR   = {'bold', 'italic', 'font_family', 'href', 'strike', 'vertical_position'}
+    _OK_CHAR   = {'bold', 'italic', 'font_family', 'href', 'strike',
+                  'vertical_position',
+                  'mathkind', 'mathvariant'}  # (only in formulas)
     _MONO      = {'courier', 'courier new', 'monospace', 'consolas',
                   'lucida console'}
 
@@ -1145,6 +1163,11 @@ def _check_md(doc):
                 # in the text a blank line ends the paragraph
                 if len(elems) != 2 and re.search(r'\n\s*\n', elem.source):
                     issues.add("raw with a blank line within text")
+                continue
+            if isinstance(elem, Formula):  # (LaTeX has no sizes)
+                if any(props['opsize'] != 'normal'
+                       for props, _ in _formula_runs(elem.childs[1])):
+                    issues.add("operator size in formulas")
                 continue
             if isinstance(elem, Checkbox):
                 at_start = elem is elems[0] and ptype in ('list', 'numbered')

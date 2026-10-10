@@ -70,6 +70,7 @@ modules = [
     "miniword.tests.test_colorize",
     "miniword.tests.test_listcont",
     "miniword.tests.test_quotelevel",
+    "miniword.tests.test_formula",
     "miniword.tests.test_parstyle_editing",
     "miniword.layout.rect",
     "miniword.layout.cache",

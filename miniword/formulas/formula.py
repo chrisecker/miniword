@@ -1,0 +1,804 @@
+"""
+Formulas (develnotes/math_plan.md): the texels Formula, Index, Fraction
+and Root, their LaTeX and their layout - characters as math atoms, set
+by TeX's rules with the font's MATH constants. Metrics and glyphs come
+from HarfBuzz only.
+"""
+
+import re
+import uharfbuzz as hb
+from ..core.respath import package_dir
+from ..textmodel.texeltree import Container, Text, NL, NULL_TEXEL
+from ..layout.boxes import Box, SingleBox, HBox, TextBox
+from ..layout.rect import Rect
+
+C = hb.OTMathConstant
+FONT_PATH = package_dir() / 'fonts' / 'STIXTwoMath-Regular.otf'
+_font = None
+
+
+def math_font():
+    """The math font (HarfBuzz; its units: upem)."""
+    global _font
+    if _font is None:
+        _font = hb.Font(hb.Face(hb.Blob.from_file_path(str(FONT_PATH))))
+    return _font
+
+
+class Formula(Container):
+    """An inline formula: its content is text, each character an atom."""
+
+    def __init__(self, content=NULL_TEXEL):
+        self.childs = [NL, content, NL]
+        self.compute_weights()
+
+    @classmethod
+    def from_text(cls, text):
+        return cls(Text(text) if text else NULL_TEXEL)
+
+    @property
+    def tex(self):
+        """The formula in LaTeX."""
+        return tex(self.childs[1])
+
+
+class Index(Container):
+    """An index: its content raised (level > 0) or lowered (< 0). Its
+    base is what is before it; a level 2 has the index before it as its
+    base (a level 1 there, else it acts as 1)."""
+
+    def __init__(self, content=None, level=1):
+        self.childs = [NL, content or NULL_TEXEL, NL]
+        self.level = level
+        self.compute_weights()
+
+
+class Fraction(Container):
+    """A fraction: numerator over denominator."""
+
+    def __init__(self, numerator=None, denominator=None):
+        self.childs = [NL, numerator or NULL_TEXEL, NL,
+                       denominator or NULL_TEXEL, NL]
+        self.compute_weights()
+
+
+class Root(Container):
+    """A root: the radicand under the radical sign, optionally with a
+    degree before it: [NL, degree, NL, radicand, NL]."""
+
+    def __init__(self, radicand=None, degree=None):
+        if degree is None:
+            self.childs = [NL, radicand or NULL_TEXEL, NL]
+        else:
+            self.childs = [NL, degree, NL, radicand or NULL_TEXEL, NL]
+        self.compute_weights()
+
+    @property
+    def radicand(self):
+        return self.childs[-2]
+
+    @property
+    def degree(self):
+        """The degree, None: none."""
+        if len(self.childs) == 5:
+            return self.childs[1]
+        return None
+
+
+def elements(texel):
+    """The texts and containers in texel, in order."""
+    if texel.is_group:
+        for child in texel.childs:
+            yield from elements(child)
+    else:
+        yield texel
+
+
+def depth(level, open):
+    """The depth an index of level is set at, open: the depth of the
+    index before it (0: none)."""
+    return min(abs(level), open + 1)
+
+
+# the character properties of formulas, their defaults
+PROPERTIES = {'mathkind': 'variable', 'mathvariant': 'auto',
+              'limits': 'auto', 'opsize': 'normal'}
+
+
+def runs(texel):
+    """The content of a formula: its indices and (props, text) - the
+    text of consecutive characters with the same PROPERTIES."""
+    props, text = None, ''
+    for elem in elements(texel):
+        if not elem.is_text:
+            if text:
+                yield props, text
+            props, text = None, ''
+            yield elem
+            continue
+        new = {key: elem.style.get(key, value)
+               for key, value in PROPERTIES.items()}
+        if new != props and text:
+            yield props, text
+            text = ''
+        props, text = new, text + elem.text
+    if text:
+        yield props, text
+
+
+# names LaTeX has a command for
+NAMES = set('sin cos tan cot sec csc arcsin arccos arctan sinh cosh tanh '
+            'coth exp log ln lg lim liminf limsup max min sup inf det dim '
+            'ker deg gcd hom arg Pr'.split())
+
+
+# the LaTeX commands of the variants
+VARIANT_TEX = {'normal': 'mathrm', 'italic': 'mathit', 'bold': 'mathbf',
+               'bold-italic': 'boldsymbol', 'double-struck': 'mathbb',
+               'script': 'mathcal', 'fraktur': 'mathfrak',
+               'sans-serif': 'mathsf', 'monospace': 'mathtt'}
+
+
+# large operators: their LaTeX commands
+OPS = {'\u222b': 'int', '\u222c': 'iint', '\u222d': 'iiint',
+       '\u222e': 'oint', '\u2211': 'sum', '\u220f': 'prod',
+       '\u2210': 'coprod', '\u22c3': 'bigcup', '\u22c2': 'bigcap',
+       '\u22c1': 'bigvee', '\u22c0': 'bigwedge', '\u2a01': 'bigoplus',
+       '\u2a02': 'bigotimes'}
+LIMITS_TEX = {'over': '\\limits', 'beside': '\\nolimits'}
+
+
+def tex_run(props, text):
+    kind, variant = props['mathkind'], props['mathvariant']
+    if kind == 'text':
+        return '\\text{%s}' % text
+    if kind == 'name' and text in NAMES:
+        text = '\\' + text
+    elif kind == 'name':
+        text = '\\operatorname{%s}' % text
+    else:
+        text = ''.join(op_tex(char, props) for char in text)
+    if variant in VARIANT_TEX:
+        return '\\%s{%s}' % (VARIANT_TEX[variant], text)
+    return text
+
+
+def op_tex(char, props):
+    """char in LaTeX: a large operator as its command (and its
+    limits)."""
+    if char not in OPS:
+        return char
+    return '\\' + OPS[char] + LIMITS_TEX.get(props['limits'], '')
+
+
+def tex(texel):
+    """texel (a formula's content) in LaTeX: x_{i}^{2}, x^{a^{b}},
+    \\sin x."""
+    result, open = '', 0  # open: braces still open
+    for item in runs(texel):
+        if isinstance(item, Index):
+            d = depth(item.level, open)
+            result += '}' * (open - d + 1)
+            result += ('^{' if item.level > 0 else '_{') + tex(item.childs[1])
+            open = d
+            continue
+        if isinstance(item, Fraction):
+            text = '\\frac{%s}{%s}' % (tex(item.childs[1]),
+                                        tex(item.childs[3]))
+        elif isinstance(item, Root) and item.degree is not None:
+            text = '\\sqrt[%s]{%s}' % (tex(item.degree), tex(item.radicand))
+        elif isinstance(item, Root):
+            text = '\\sqrt{%s}' % tex(item.radicand)
+        else:
+            text = tex_run(*item)
+        result += '}' * open
+        if re.search(r'\\[a-zA-Z]+$', result) and text[0].isalpha():
+            result += ' '  # (\\sin x)
+        result += text
+        open = 0
+    return result + '}' * open
+
+
+# Atom classes (TeX); a character not listed is an ord
+BIN = set('+-\u2212\u00d7\u00b7\u00b1\u2213\u00f7\u2218\u222a\u2229'
+          '\u22c5')
+REL = set('=<>\u2264\u2265\u2260\u2248\u2261\u2192\u2190\u2208\u2209'
+          '\u220b\u2282\u2283\u2286\u2287\u221d\u223c\u2245\u21d2'
+          '\u21d4\u2194\u226a\u226b')
+OPEN, CLOSE, PUNCT = set('([{'), set(')]}'), set(',;')
+
+
+def char_class(char):
+    if char in OPS:
+        return 'op'
+    for name, chars in (('bin', BIN), ('rel', REL), ('open', OPEN),
+                        ('close', CLOSE), ('punct', PUNCT)):
+        if char in chars:
+            return name
+    return 'ord'
+
+
+def classes(text):
+    """The atom classes of text's characters."""
+    return fixed([char_class(char) for char in text])
+
+
+def fixed(result):
+    """The atom classes result, a bin at the start or the end, or after
+    a bin, op, rel, open or punct, or before a rel, close or punct an ord
+    (TeX: -x, =-x)."""
+    for k, cls in enumerate(result):
+        before = result[k - 1] if k else None
+        after = result[k + 1] if k + 1 < len(result) else None
+        if cls == 'bin' and (before in (None, 'bin', 'op', 'rel', 'open',
+                                        'punct')
+                             or after in (None, 'rel', 'close', 'punct')):
+            result[k] = 'ord'
+    return result
+
+
+def gap(left, right):
+    """The space between atoms of the classes left and right, in mu
+    (TeX: thin 3, med 4, thick 5)."""
+    if 'bin' in (left, right):
+        return 4
+    if 'rel' in (left, right):
+        return 0 if left == right else 5
+    if left == 'punct':
+        return 3
+    if 'inner' in (left, right) and left != 'open' and right != 'close':
+        return 3
+    if left == 'op' and right in ('ord', 'op'):
+        return 3
+    if right == 'op' and left in ('ord', 'close'):
+        return 3
+    return 0
+
+
+# Unicode math alphanumerics: the variant's A, a, 0 (None: none) ...
+LATIN = {'bold': (0x1D400, 0x1D41A, 0x1D7CE),
+         'italic': (0x1D434, 0x1D44E, None),
+         'bold-italic': (0x1D468, 0x1D482, None),
+         'script': (0x1D49C, 0x1D4B6, None),
+         'fraktur': (0x1D504, 0x1D51E, None),
+         'double-struck': (0x1D538, 0x1D552, 0x1D7D8),
+         'sans-serif': (0x1D5A0, 0x1D5BA, 0x1D7E2),
+         'monospace': (0x1D670, 0x1D68A, 0x1D7F6)}
+# ... Greek: Α, α ...
+GREEK = {'bold': (0x1D6A8, 0x1D6C2), 'italic': (0x1D6E2, 0x1D6FC),
+         'bold-italic': (0x1D71C, 0x1D736)}
+# ... and the holes, in Letterlike Symbols
+HOLES = {('italic', 'h'): 0x210E}
+for variant, chars, codes in (
+        ('script', 'BEFHILMRego', (0x212C, 0x2130, 0x2131, 0x210B, 0x2110,
+                                   0x2112, 0x2133, 0x211B, 0x212F, 0x210A,
+                                   0x2134)),
+        ('fraktur', 'CHIRZ', (0x212D, 0x210C, 0x2111, 0x211C, 0x2128)),
+        ('double-struck', 'CHNPQRZ', (0x2102, 0x210D, 0x2115, 0x2119,
+                                      0x211A, 0x211D, 0x2124))):
+    HOLES.update(((variant, char), code) for char, code in zip(chars, codes))
+
+
+def math_char(char, variant='auto'):
+    """The character as set in variant (style mathvariant); auto: Latin
+    letters and small Greek ones italic, others upright (TeX). A hyphen
+    is the minus sign."""
+    c = ord(char)
+    if char == '-':
+        return 0x2212
+    small_greek = 0x3B1 <= c <= 0x3C9
+    if variant == 'auto' and (char.isascii() and char.isalpha()
+                              or small_greek):
+        variant = 'italic'
+    if (variant, char) in HOLES:
+        return HOLES[variant, char]
+    capital, small, digit = LATIN.get(variant, (None, None, None))
+    if capital and 'A' <= char <= 'Z':
+        return capital + c - ord('A')
+    if small and 'a' <= char <= 'z':
+        return small + c - ord('a')
+    if digit and '0' <= char <= '9':
+        return digit + c - ord('0')
+    capital, small = GREEK.get(variant, (None, None))
+    if capital and 0x391 <= c <= 0x3A9:
+        return capital + c - 0x391
+    if small and small_greek:
+        return small + c - 0x3B1
+    return c
+
+
+class MathBox(SingleBox):
+    """A box of one index in a formula; the cursor as high as the math
+    font's line."""
+    size = 12
+
+    def get_cursorrect(self, i, x0, y0, style):
+        font = math_font()
+        extents = font.get_font_extents('ltr')
+        s = self.size / font.face.upem
+        x = x0 + (self.width if i else 0)
+        base = y0 + self.height
+        return Rect(x, base - extents.ascender * s, x + 1,
+                    base - extents.descender * s)
+
+
+class AtomBox(MathBox):
+    """A character of a formula: its glyph in the math font."""
+
+    lift = 0  # the glyph raised above the baseline
+    limits = 'auto'  # an operator's indices: auto, beside, over
+
+    def __init__(self, char, cls, size, device=None, variant='auto',
+                 opsize='normal'):
+        if device is not None:
+            self.device = device
+        font = math_font()
+        self.char, self.cls, self.size = char, cls, size
+        self.gid = font.get_nominal_glyph(math_char(char, variant)) or 0
+        if char in OPS and opsize == 'large':  # the display variant
+            self.gid = font.get_math_glyph_variants(self.gid, 'TTB')[-1] \
+                .glyph
+        s = size / font.face.upem
+        e = font.get_glyph_extents(self.gid)
+        self.width = font.get_glyph_h_advance(self.gid) * s
+        self.height = max(e.y_bearing, 0) * s
+        self.depth = max(-(e.y_bearing + e.height), 0) * s
+        if char in OPS:  # centered on the math axis (TeX)
+            axis = font.get_math_constant(C.AXIS_HEIGHT) * s
+            self.lift = axis - (self.height - self.depth) / 2
+            self.height += self.lift
+            self.depth -= self.lift
+
+    def italic_correction(self):
+        font = math_font()
+        return font.get_math_glyph_italics_correction(self.gid) \
+            * self.size / font.face.upem
+
+    def draw(self, x, y, gc):
+        self.device.draw_glyph(math_font(), self.gid, x,
+                               y + self.height - self.lift, self.size, gc)
+
+
+class SepBox(MathBox):
+    """A separator of a formula or its elements: no width, one
+    index."""
+
+    def __init__(self, size, device=None):
+        if device is not None:
+            self.device = device
+        self.size = size
+
+
+class PlaceholderBox(Box):
+    """An empty place: a frame, no index."""
+
+    def __init__(self, size, device=None):
+        if device is not None:
+            self.device = device
+        self.width, self.height = 0.6 * size, 0.7 * size
+
+    def __len__(self):
+        return 0
+
+    def draw(self, x, y, gc):
+        self.device.draw_rect(x, y, self.width, self.height, gc)
+
+
+class MathList(Box):
+    """A formula's content: its boxes in text order, each at its x and
+    raised by its shift (a superscript) or lowered (a subscript)."""
+
+    def __init__(self, items, device=None):
+        if device is not None:
+            self.device = device
+        self.items = items  # (box, x, shift)
+        self.width = max([x + box.width for box, x, _ in items] + [0])
+        self.height = max([box.height + shift for box, _, shift in items]
+                          + [0])
+        self.depth = max([box.depth - shift for box, _, shift in items]
+                         + [0])
+
+    def __len__(self):
+        return sum(len(box) for box, _, _ in self.items)
+
+    def iter_boxes(self, i, x, y):
+        j = i
+        for box, dx, shift in self.items:
+            top = y + self.height - shift - box.height
+            yield j, j + len(box), x + dx, top, box
+            j += len(box)
+
+    def get_index(self, x, y):
+        """The index in the box nearest to (x, y)."""
+        found = [(Rect(x1, y1, x1 + box.width,
+                       y1 + box.height + box.depth).adist(x, y), j1, x1,
+                  y1, box)  # (dy², dx²)
+                 for j1, _, x1, y1, box in self.iter_boxes(0, 0, 0)
+                 if len(box)]
+        if not found:
+            return 0
+        _, j1, x1, y1, box = min(found, key=lambda item: sum(item[0]))
+        return j1 + box.get_index(x - x1, y - y1)
+
+
+class SlotBox(HBox):
+    """A content between two separators."""
+
+    def get_index(self, x, y):
+        if x < 0:
+            return 0
+        if x > self.width:
+            return len(self)
+        _, _, x1, y1, content = list(self.iter_boxes(0, 0, 0))[1]
+        return 1 + content.get_index(x - x1, y - y1)
+
+
+class IndexBox(SlotBox):
+    """An index: its separators and content; the position before it
+    belongs to its base."""
+
+    def can_leftappend(self):
+        return False
+
+
+class FormulaBox(SlotBox):
+    """An inline formula: its separators and content (unbroken)."""
+
+
+def atoms(texel):
+    """The atoms and indices of a formula's content: (props, text) - a
+    variable's character, a name, a text - and containers."""
+    for item in runs(texel):
+        if not isinstance(item, tuple) or item[0]['mathkind'] != 'variable':
+            yield item
+        else:
+            props, text = item
+            for char in text:
+                yield props, char
+
+
+def item_class(item):
+    """The class of an atom (TeX: a fraction inner, a root ord)."""
+    if isinstance(item, Fraction):
+        return 'inner'
+    if isinstance(item, Root):
+        return 'ord'
+    return atom_class(*item)
+
+
+def atom_class(props, text):
+    kind = props['mathkind']
+    if kind == 'name':
+        return 'op'
+    if kind == 'text':
+        return 'ord'
+    return char_class(text)
+
+
+def atom_box(props, text, cls, style, device=None):
+    """The box of an atom: a glyph, a name's glyphs (auto: upright), a
+    text in the text font."""
+    size = style['font_size']
+    kind, variant = props['mathkind'], props['mathvariant']
+    if kind == 'text':
+        return TextBox(text, style, device)
+    if kind == 'variable':
+        box = AtomBox(text, cls, size, device, variant, props['opsize'])
+        box.limits = props['limits']
+        return box
+    if variant == 'auto':
+        variant = 'normal'
+    return HBox([AtomBox(char, cls, size, device, variant)
+                 for char in text], device)
+
+
+def scale(level):
+    """The size factor at level (TeX: text, script, scriptscript)."""
+    font = math_font()
+    if level == 0:
+        return 1
+    if level == 1:
+        return font.get_math_constant(C.SCRIPT_PERCENT_SCALE_DOWN) / 100
+    return font.get_math_constant(C.SCRIPT_SCRIPT_PERCENT_SCALE_DOWN) / 100
+
+
+def math_list(texel, style, device=None, level=0):
+    """The MathList of a formula's content texel at level (0: the
+    formula, 1: an index ...); style: the text style around the formula
+    (its font_size). Above level 0 no medium and thick spaces (TeX)."""
+    size = style['font_size'] * scale(level)
+    atom_style = dict(style, font_size=size)
+    mu = size / 18
+    items = []
+    end = 0  # the right edge so far
+    prev = None  # the class of the atom before
+    chain = [(Box(), 0, 0, size)]  # the bases: an atom, its indices
+                                   # (box, x, shift, size)
+    stacked = False
+    found = list(atoms(texel))
+    atom_classes = iter(fixed([item_class(item) for item in found
+                               if not isinstance(item, Index)]))
+    for elem in found:
+        if not isinstance(elem, Index):
+            cls = next(atom_classes)
+            x = end
+            space = 0
+            if prev is not None:
+                space = gap(prev, cls)
+            if level and space > 3:
+                space = 0
+            x += space * mu
+            if isinstance(elem, Fraction):
+                box = fraction_box(elem, style, device, level)
+            elif isinstance(elem, Root):
+                box = root_box(elem, style, device, level)
+            else:
+                box = atom_box(*elem, cls, atom_style, device)
+            items.append((box, x, 0))
+            end, prev = x + box.width, cls
+            chain = [(box, x, 0, size)]
+            continue
+        d = depth(elem.level, len(chain) - 1)
+        base, base_x, base_shift, base_size = chain[d - 1]
+        last = items[-1][0] if items else None
+        if isinstance(last, IndexBox) and last.script_depth == d \
+                and last.level * elem.level < 0 and not stacked:
+            stacked = True  # under/over the one before
+        else:
+            stacked, start = False, end
+        index_size = style['font_size'] * scale(level + d)
+        box = index_box(elem, style, device, level + d)
+        box.script_depth, box.level = d, elem.level
+        up = elem.level > 0
+        if getattr(base, 'limits', 'auto') == 'over':
+            x, shift = limit_place(base, base_x, base_shift, box, up,
+                                   base_size)
+        else:
+            x = start
+            if up and isinstance(base, AtomBox):
+                # (TeX: the lower one by the italic correction left)
+                x += base.italic_correction()
+            shift = base_shift + script_shift(base, up, base_size)
+            if stacked:  # keep the gap to the one before (TeX)
+                shift += stack_lack(items[-1], box, shift, up, base_size)
+        items.append((box, x, shift))
+        end = max(end, x + box.width)
+        chain = chain[:d] + [(box, x, shift, index_size)]
+    if not items:
+        items = [(PlaceholderBox(size, device), 0, 0)]
+    return MathList(items, device)
+
+
+def stack_lack(other, box, shift, up, size):
+    """How far box (shift) is moved up (up) or down so that the gap to
+    the index other (box, x, shift) stacked with it is wide enough, size:
+    the base's size (SUB_SUPERSCRIPT_GAP_MIN)."""
+    font = math_font()
+    other, _, other_shift = other
+    space = shift - box.depth - other_shift - other.height
+    if not up:
+        space = other_shift - other.depth - shift - box.height
+    lack = font.get_math_constant(C.SUB_SUPERSCRIPT_GAP_MIN) \
+        * size / font.face.upem - space
+    if lack <= 0:
+        return 0
+    if up:
+        return lack
+    return -lack
+
+
+def limit_place(base, base_x, base_shift, box, up, size):
+    """(x, shift) of a limit box over (up) or under an operator base,
+    centered, size: the base's size (TeX, the font's MATH constants)."""
+    font = math_font()
+    s = size / font.face.upem
+    ic = base.italic_correction() / 2
+    x = base_x + (base.width - box.width) / 2
+    if up:
+        rise = max(font.get_math_constant(C.UPPER_LIMIT_GAP_MIN) * s
+                   + box.depth,
+                   font.get_math_constant(C.UPPER_LIMIT_BASELINE_RISE_MIN)
+                   * s)
+        return x + ic, base_shift + base.height + rise
+    drop = max(font.get_math_constant(C.LOWER_LIMIT_GAP_MIN) * s
+               + box.height,
+               font.get_math_constant(C.LOWER_LIMIT_BASELINE_DROP_MIN) * s)
+    return x - ic, base_shift - base.depth - drop
+
+
+def script_shift(base, up, size):
+    """How far an index of base is raised (up) or lowered (negative),
+    size: the base's size (TeX, the font's MATH constants)."""
+    font = math_font()
+    s = size / font.face.upem
+    if up:
+        return max(font.get_math_constant(C.SUPERSCRIPT_SHIFT_UP) * s,
+                   base.height - font.get_math_constant(
+                       C.SUPERSCRIPT_BASELINE_DROP_MAX) * s)
+    return -max(font.get_math_constant(C.SUBSCRIPT_SHIFT_DOWN) * s,
+                base.depth + font.get_math_constant(
+                    C.SUBSCRIPT_BASELINE_DROP_MIN) * s)
+
+
+def index_box(index, style, device, level):
+    size = style['font_size'] * scale(level)
+    return IndexBox([SepBox(size, device),
+                     math_list(index.childs[1], style, device, level),
+                     SepBox(size, device)], device)
+
+
+class FractionBox(MathList):
+    """A fraction: numerator and denominator centered over and under the
+    rule (on the math axis); its separators at their ends."""
+    rule = (0, 0)  # the rule: its top, thickness
+    pad = 0  # the space left and right of the rule
+
+    def can_leftappend(self):
+        return False
+
+    def draw(self, x, y, gc):
+        MathList.draw(self, x, y, gc)
+        top, thickness = self.rule
+        self.device.fill_rect(x + self.pad, y + top,
+                              self.width - 2 * self.pad, thickness,
+                              'black', gc)
+
+    def get_index(self, x, y):
+        """Above the rule: in the numerator, below: in the
+        denominator."""
+        top, thickness = self.rule
+        numerator, denominator = list(self.iter_boxes(0, 0, 0))[1:4:2]
+        j1, _, x1, y1, part = numerator
+        if y > top + thickness / 2:
+            j1, _, x1, y1, part = denominator
+        return j1 + part.get_index(x - x1, y - y1)
+
+
+def fraction_box(fraction, style, device, level):
+    """The FractionBox of fraction at level; its parts one level higher
+    (TeX: text style)."""
+    font = math_font()
+    size = style['font_size'] * scale(level)
+    s = size / font.face.upem
+    numerator = math_list(fraction.childs[1], style, device, level + 1)
+    denominator = math_list(fraction.childs[3], style, device, level + 1)
+    axis = font.get_math_constant(C.AXIS_HEIGHT) * s
+    thickness = font.get_math_constant(C.FRACTION_RULE_THICKNESS) * s
+    up = max(font.get_math_constant(C.FRACTION_NUMERATOR_SHIFT_UP) * s,
+             axis + thickness / 2 + numerator.depth
+             + font.get_math_constant(C.FRACTION_NUMERATOR_GAP_MIN) * s)
+    down = max(font.get_math_constant(C.FRACTION_DENOMINATOR_SHIFT_DOWN)
+               * s,
+               denominator.height - axis + thickness / 2
+               + font.get_math_constant(C.FRACTION_DENOMINATOR_GAP_MIN) * s)
+    pad = 0.12 * size  # (TeX: \nulldelimiterspace)
+    width = max(numerator.width, denominator.width) + 2 * pad
+    xn = (width - numerator.width) / 2
+    xd = (width - denominator.width) / 2
+    part_size = style['font_size'] * scale(level + 1)
+    box = FractionBox([(SepBox(part_size, device), xn, up),
+                       (numerator, xn, up),
+                       (SepBox(part_size, device), xn + numerator.width, up),
+                       (denominator, xd, -down),
+                       (SepBox(part_size, device), xd + denominator.width,
+                        -down)], device)
+    box.width, box.pad = width, pad
+    box.rule = (box.height - axis - thickness / 2, thickness)
+    return box
+
+
+class SignBox(Box):
+    """A glyph without an index (the radical sign), raised by lift."""
+
+    def __init__(self, gid, size, lift, device=None):
+        if device is not None:
+            self.device = device
+        font = math_font()
+        s = size / font.face.upem
+        e = font.get_glyph_extents(gid)
+        self.gid, self.size, self.lift = gid, size, lift
+        self.width = font.get_glyph_h_advance(gid) * s
+        self.height = e.y_bearing * s + lift
+        self.depth = -(e.y_bearing + e.height) * s - lift
+
+    def __len__(self):
+        return 0
+
+    def draw(self, x, y, gc):
+        self.device.draw_glyph(math_font(), self.gid, x,
+                               y + self.height - self.lift, self.size, gc)
+
+
+class RootBox(MathList):
+    """A root: the radical sign, the rule over the radicand, the degree
+    before; its separators at the ends of degree and radicand."""
+    rule = (0, 0)  # the rule: its top, thickness
+    rule_x = 0  # where it starts
+    sign = None  # the SignBox
+
+    def can_leftappend(self):
+        return False
+
+    def draw(self, x, y, gc):
+        MathList.draw(self, x, y, gc)
+        top, thickness = self.rule
+        self.device.fill_rect(x + self.rule_x, y + top,
+                              self.width - self.rule_x, thickness,
+                              'black', gc)
+
+    def get_index(self, x, y):
+        """Left of the radicand: in the degree, else in the radicand."""
+        parts = [(j1, x1, y1, box) for j1, _, x1, y1, box
+                 in self.iter_boxes(0, 0, 0) if isinstance(box, MathList)]
+        j1, x1, y1, part = parts[-1]
+        if len(parts) == 2 and x < x1:
+            j1, x1, y1, part = parts[0]
+        return j1 + part.get_index(x - x1, y - y1)
+
+
+def radical_sign(height):
+    """The radical sign's glyph at least height (font units) tall - or
+    the tallest (not yet: the assembly of parts for taller ones)."""
+    font = math_font()
+    gid = font.get_nominal_glyph(0x221A)
+    for variant in font.get_math_glyph_variants(gid, 'TTB'):
+        gid = variant.glyph
+        if -font.get_glyph_extents(gid).height >= height:
+            break
+    return gid
+
+
+def root_box(root, style, device, level):
+    """The RootBox of root at level: the radicand at the same level, the
+    degree two levels higher (TeX, the font's RADICAL_* constants)."""
+    font = math_font()
+    size = style['font_size'] * scale(level)
+    s = size / font.face.upem
+    radicand = math_list(root.radicand, style, device, level)
+    gap = font.get_math_constant(C.RADICAL_VERTICAL_GAP) * s
+    thickness = font.get_math_constant(C.RADICAL_RULE_THICKNESS) * s
+    need = radicand.height + radicand.depth + gap + thickness
+    gid = radical_sign(need / s)
+    e = font.get_glyph_extents(gid)
+    total = -e.height * s
+    if total > need:  # the extra space: half of it into the gap
+        gap += (total - need) / 2
+    rule_top = radicand.height + gap + thickness
+    sign = SignBox(gid, size, rule_top - e.y_bearing * s, device)
+    items = []
+    sign_x = 0
+    if root.degree is not None:
+        degree = math_list(root.degree, style, device, level + 2)
+        degree_size = style['font_size'] * scale(level + 2)
+        before = font.get_math_constant(C.RADICAL_KERN_BEFORE_DEGREE) * s
+        after = font.get_math_constant(C.RADICAL_KERN_AFTER_DEGREE) * s
+        raised = font.get_math_constant(
+            C.RADICAL_DEGREE_BOTTOM_RAISE_PERCENT) / 100 * total
+        shift = raised - sign.depth
+        items = [(SepBox(degree_size, device), before, shift),
+                 (degree, before, shift),
+                 (SepBox(degree_size, device), before + degree.width,
+                  shift)]
+        sign_x = max(before + degree.width + after, 0)
+    x = sign_x + sign.width
+    if root.degree is None:
+        items.append((SepBox(size, device), x, 0))
+    items += [(sign, sign_x, 0), (radicand, x, 0),
+              (SepBox(size, device), x + radicand.width, 0)]
+    box = RootBox(items, device)
+    extra = font.get_math_constant(C.RADICAL_EXTRA_ASCENDER) * s
+    box.height = max(box.height, rule_top + extra)
+    box.width = x + radicand.width
+    box.rule = (box.height - rule_top, thickness)
+    box.rule_x, box.sign = x, sign
+    return box
+
+
+def formula_box(formula, style, device=None):
+    """The FormulaBox of formula; style: the text style around it."""
+    size = style['font_size']
+    return FormulaBox([SepBox(size, device),
+                       math_list(formula.childs[1], style, device),
+                       SepBox(size, device)], device)
+
+

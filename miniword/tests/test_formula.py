@@ -1,0 +1,866 @@
+# -*- coding: utf-8 -*-
+
+"""
+Tests for formulas, step 0 (develnotes/math_plan.md): an inline formula
+container whose characters are set as math atoms. IDs M-n.
+
+Run with: python runtests.py miniword/tests/test_formula.py
+"""
+
+import wx
+from ..formulas.formula import Formula, FormulaBox, AtomBox, classes, \
+    gap, math_font
+from ..textmodel.texeltree import Group, Text, NL, length
+from .test_rowfactory import doc, par, generate, flat
+
+
+def formulas_in(model):
+    """The formulas (LaTeX) in model, at any depth of the tree."""
+    from ..formulas.formula import elements
+    return [t.tex for t in elements(model.texel) if isinstance(t, Formula)]
+
+
+def formula_box(text, width=300):
+    return formula_box_of(Formula.from_text(text), width)
+
+
+def test_M_1():
+    "M-1: a formula is a container [NL, content, NL]; the file format "
+    "keeps it"
+    from ..io.texeltreeformat import serialize, parse
+    formula = Formula.from_text('a+b')
+    assert length(formula) == 5 and formula.tex == 'a+b'
+    root, _, _ = parse(serialize(Group([Text('x '), formula, NL])))
+    found = [t for t in root.childs if isinstance(t, Formula)]
+    assert [f.tex for f in found] == ['a+b']
+
+
+def test_M_2():
+    "M-2: each character an atom of a class; spaces between them as in "
+    "TeX (med around bin, thick around rel)"
+    assert classes('a+b=c') == ['ord', 'bin', 'ord', 'rel', 'ord']
+    assert classes('x\u2208A\u222aB') == ['ord', 'rel', 'ord', 'bin', 'ord']
+    assert [gap(*pair) for pair in (('ord', 'bin'), ('bin', 'ord'),
+                                    ('ord', 'rel'), ('rel', 'ord'),
+                                    ('ord', 'ord'), ('punct', 'ord'))] \
+        == [4, 4, 5, 5, 0, 3]
+    box, _ = formula_box('a+b=c')
+    a, plus, b, eq, c = all_atoms(box)
+    x = {atom: xy[0] for atom, xy in positions(box).items()}
+    mu = a.size / 18
+    assert abs(x[plus] - x[a] - a.width - 4 * mu) < 1e-6
+    assert abs(x[eq] - x[b] - b.width - 5 * mu) < 1e-6
+
+
+def test_M_3():
+    "M-3: letters italic (math italic glyphs), digits upright; h is "
+    "U+210E, a hyphen the minus sign"
+    font = math_font()
+    box, _ = formula_box('x1h')
+    x, one, h = all_atoms(box)
+    assert x.gid == font.get_nominal_glyph(0x1D465)
+    assert one.gid == font.get_nominal_glyph(ord('1'))
+    assert h.gid == font.get_nominal_glyph(0x210E)
+    minus, = all_atoms(formula_box('-')[0])
+    assert minus.gid == font.get_nominal_glyph(0x2212)
+
+
+def test_M_4():
+    "M-4: a bin at the start or after a rel is an ord: -x, =-x"
+    assert classes('-x') == ['ord', 'ord']
+    assert classes('a=-x') == ['ord', 'rel', 'ord', 'ord']
+    assert classes('a+') == ['ord', 'ord']  # at the end too
+
+
+def test_M_5():
+    "M-5: in a paragraph the formula is one box on the baseline, not "
+    "broken; an empty one shows a placeholder"
+    box, records = formula_box('a+b')
+    assert box.height > 0 and box.depth >= 0
+    assert len(box) == length(Formula.from_text('a+b'))
+    empty, _ = formula_box('')
+    assert empty.width > 0  # the placeholder
+    long, records = formula_box('a+b+c+d+e+f+g', width=20)
+    rows = [row for row, *_ in records
+            if any(isinstance(b, FormulaBox) for b in row.childs)]
+    assert len(rows) == 1  # not broken
+
+
+def test_M_6():
+    "M-6: the cursor: an index per position, left to right; the outer "
+    "positions at the formula's edges"
+    box, _ = formula_box('ab')
+    xs = [box.get_rect(i, 0, 0).x1 for i in range(len(box) + 1)]
+    assert xs == sorted(xs) and xs[0] == 0
+    assert abs(xs[-1] - box.width) < 1e-6
+    for i in range(len(box) + 1):
+        assert box.get_index(xs[i] + 0.01, 1) in (i, i + 1)
+
+
+def test_M_7():
+    "M-7: typing into a formula changes its content (undo); deleting a "
+    "separator deletes the formula"
+    from .test_code import frame_with
+    from .guitest import close
+    frame = frame_with(Formula.from_text('x'))
+    try:
+        editor, model = frame.editor, frame.document.textmodel
+        i = model.get_text().index('x')
+        editor.set_index(i + 1)
+        editor.insert_text('+1')
+
+
+        assert formulas_in(model) == ['x+1']
+        editor.undo()
+        assert formulas_in(model) == ['x']
+        editor.selection = (i - 1, i)  # the leading separator
+        editor.remove()
+        assert formulas_in(model) == []
+    finally:
+        close(frame)
+
+
+def test_M_8():
+    "M-8: Markdown export: $...$, no loss reported"
+    from ..plugins.mdfilter import _load_mistune, _doc_to_md, _check_md
+    document = _load_mistune('')
+    document.textmodel.texel = Group([Text('a '), Formula.from_text('x+1'),
+                                      NL])
+    assert _doc_to_md(document) == 'a $x+1$\n'
+    assert _check_md(document) == []
+
+
+def test_M_9():
+    "M-9: drawing on a Cairo surface (the glyph outlines) works"
+    import cairo
+    from .guitest import app
+    from ..layout.cairodevice import CairoDevice
+    from ..layout.rowfactory import RowFactory, State
+    from ..core.stylesheet import testsheet
+    app()
+    device = CairoDevice()
+    factory = RowFactory(State(300), testsheet, device)
+    texel = doc(par('a ', Formula.from_text('x+1'), ' b'))
+    rows = [record[0] for p in factory.generate(texel, 0) for record in p]
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 300, 50)
+    ctx = cairo.Context(surface)
+    rows[0].draw(0, 0, ctx)
+    data = surface.get_data()
+    assert any(data)  # something drawn
+
+
+# ---------------------------------------------------------------------
+# Step 1: the index (develnotes/math_index_concept.md)
+# ---------------------------------------------------------------------
+
+def index_formula(*items):
+    """A Formula of items: strings (text) and (level, text) (indices)."""
+    from ..formulas.formula import Index
+    from ..textmodel.texeltree import grouped
+    texels = []
+    for item in items:
+        if isinstance(item, str):
+            texels.append(Text(item))
+        else:
+            level, text = item
+            texels.append(Index(Text(text) if text else None, level))
+    return Formula(grouped(texels))
+
+
+def test_M_10():
+    "M-10: an index is a container with a level; the file format keeps "
+    "it; LaTeX: _{...}/^{...}, a level ±2 nested in the index before"
+    from ..io.texeltreeformat import serialize, parse
+    formula = index_formula('x', (-1, 'i'), (1, '2'))
+    root, _, _ = parse(serialize(Group([formula, NL])))
+    found, = [t for t in root.childs if isinstance(t, Formula)]
+    assert found.tex == 'x_{i}^{2}'
+    assert index_formula('x', (1, 'a'), (2, 'b')).tex == 'x^{a^{b}}'
+    assert index_formula('x', (2, 'a')).tex == 'x^{a}'  # 2 as 1
+    assert index_formula('x', (1, 'a'), (-2, 'b')).tex == 'x^{a_{b}}'
+    assert index_formula('x', (-1, 'a'), (2, 'b')).tex == 'x_{a^{b}}'
+
+
+def positions(box):
+    """{box: (x, y)} of all boxes in box (y: top)."""
+    result = {}
+
+    def walk(b, x, y):
+        result[b] = (x, y)
+        for _, _, cx, cy, child in b.iter_boxes(0, x, y):
+            walk(child, cx, cy)
+    walk(box, 0, 0)
+    return result
+
+
+def test_M_11():
+    "M-11: a superscript is raised and smaller, a subscript lowered; "
+    "both after one base stacked at the same x; level 2 above level 1"
+    box, _ = formula_box_of(index_formula('x', (1, '2')))
+    x, two = all_atoms(box)
+    pos = positions(box)
+    base_line = lambda a: pos[a][1] + a.height  # its baseline
+    assert two.size < x.size and base_line(two) < base_line(x)
+    box, _ = formula_box_of(index_formula('x', (-1, 'i'), (1, '2')))
+    x, i, two = all_atoms(box)
+    pos = positions(box)
+    assert base_line(i) > base_line(x) > base_line(two)
+    assert abs(pos[i][0] - pos[two][0]) < 1  # stacked (italic corr.)
+    gap = (pos[i][1]) - (pos[two][1] + two.height + two.depth)
+    assert gap >= 150 / 1000 * x.size - 1e-6  # SUB_SUPERSCRIPT_GAP_MIN
+    box, _ = formula_box_of(index_formula('x', (1, 'a'), (2, 'b')))
+    x, a, b = all_atoms(box)
+    pos = positions(box)
+    assert base_line(b) < base_line(a) < base_line(x)
+    assert b.size <= a.size
+
+
+def all_atoms(box):
+    """The atoms in box, also in indices, in order."""
+    found = []
+
+    def walk(b):
+        if isinstance(b, AtomBox):
+            found.append(b)
+        for _, _, child in b.iter_childs():
+            walk(child)
+    walk(box)
+    return found
+
+
+def formula_box_of(formula, width=300):
+    records = flat(generate(doc(par('a ', formula, ' b')), width=width)[0])
+    found = [box for row, *_ in records for box in row.childs
+             if isinstance(box, FormulaBox)]
+    return found[0], records
+
+
+def test_M_12():
+    "M-12: ^ and _ on a selection: wrap it (level 1), then change that "
+    "index's level; at level 0 it dissolves, its content stays selected "
+    "so the next _ wraps it again"
+    from ..formulas.commands import step_index
+    from .test_code import frame_with
+    from .guitest import close
+    frame = frame_with(Formula.from_text('x2'))
+    try:
+        editor, model = frame.editor, frame.document.textmodel
+
+
+        i = model.get_text().index('x2') + 1  # the '2'
+        editor.set_index(i)
+        editor.set_index(i + 1, extend=True)
+        step_index(editor, 1)
+        assert formulas_in(model) == ['x^{2}']
+        step_index(editor, -1)  # level 0: dissolved, '2' selected
+        assert formulas_in(model) == ['x2']
+        assert sorted(editor.selection) == [i, i + 1]
+        step_index(editor, -1)
+        assert formulas_in(model) == ['x_{2}']
+        editor.undo()
+        assert formulas_in(model) == ['x2']
+    finally:
+        close(frame)
+
+
+def test_M_13():
+    "M-13: without a selection: the index around the cursor changes "
+    "(level 2 without an index before it acts as 1); outside one an "
+    "empty index is inserted, the cursor in it"
+    from ..formulas.commands import step_index
+    from .test_code import frame_with
+    from .guitest import close
+    frame = frame_with(index_formula('x', (1, '2')))
+    try:
+        editor, model = frame.editor, frame.document.textmodel
+
+
+        j = model.get_text().index('2')
+        editor.set_index(j)  # in the index
+        step_index(editor, 1)  # level 2: as 1 (no index before it)
+        assert formulas_in(model) == ['x^{2}']
+        x = model.get_text().index('x')
+        editor.set_index(x + 1)  # after the x, before the index
+        step_index(editor, -1)
+        editor.insert_text('i')
+        assert formulas_in(model) == ['x_{i^{2}}']  # i: base of level 2
+    finally:
+        close(frame)
+
+
+def test_M_14():
+    "M-14: the Math panel: insert a formula; Format: the index level "
+    "(arrows up/down), only in a formula; ^ typed is a character"
+    from .test_code import frame_with
+    from .guitest import close, click_button
+    frame = frame_with(Group([Text('a '), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        editor.set_index(model.get_text().index('a '))
+        panel.update()
+        assert not panel.up.IsEnabled() and panel.hint.IsShown()
+        click_button(panel.buttons['formula'])
+        editor.insert_text('x')
+        panel.update()
+        assert panel.up.IsEnabled() and panel.no_settings.IsShown()
+        assert panel.current.GetLabel() == 'Formula'
+        click_button(panel.up)
+        editor.insert_text('2')
+        assert formulas_in(model) == ['x^{2}']
+        panel.update()
+        assert panel.current.GetLabel() == 'Index'
+        assert panel.level.GetValue() == '1'
+        click_button(panel.down)  # level 0: dissolved
+        assert formulas_in(model) == ['x2']
+        assert panel.level.GetValue() == '0'
+        editor.insert_text('^')
+        assert formulas_in(model) == ['x2^']  # (after the selection)
+    finally:
+        close(frame)
+
+
+# ---------------------------------------------------------------------
+# Format: the kind (develnotes/math_properties_concept.md)
+# ---------------------------------------------------------------------
+
+def kind_formula(*items):
+    """A Formula of items: strings (variables), (kind, text) and
+    (level, text) (indices)."""
+    from ..formulas.formula import Index
+    from ..textmodel.texeltree import grouped
+    texels = []
+    for item in items:
+        if isinstance(item, str):
+            texels.append(Text(item))
+        elif isinstance(item[0], int):
+            texels.append(Index(Text(item[1]), item[0]))
+        else:
+            texels.append(Text(item[1], {'mathkind': item[0]}))
+    return Formula(grouped(texels))
+
+
+def test_M_15():
+    "M-15: LaTeX of the kinds: known names as commands, others "
+    "\\operatorname; text \\text"
+    assert kind_formula(('name', 'sin'), 'x').tex == '\\sin x'
+    assert kind_formula(('name', 'sin'), (1, '2'), 'x').tex \
+        == '\\sin^{2}x'
+    assert kind_formula(('name', 'foo'), '(x)').tex \
+        == '\\operatorname{foo}(x)'
+    assert kind_formula('x', ('text', ' for all ')).tex \
+        == 'x\\text{ for all }'
+    # one run across texels of the same kind
+    assert kind_formula(('name', 's'), ('name', 'in')).tex == '\\sin'
+
+
+def test_M_16():
+    "M-16: a name: upright, one unit (no spaces in it), a thin space "
+    "to a variable after it, none before a parenthesis"
+    font = math_font()
+    box, _ = formula_box_of(kind_formula(('name', 'sin'), 'x'))
+    s, i, n, x = all_atoms(box)
+    assert s.gid == font.get_nominal_glyph(ord('s'))  # upright
+    pos = positions(box)
+    assert abs(pos[i][0] - pos[s][0] - s.width) < 1e-6
+    mu = s.size / 18
+    assert abs(pos[x][0] - pos[n][0] - n.width - 3 * mu) < 1e-6
+    box, _ = formula_box_of(kind_formula(('name', 'sin'), '(x)'))
+    s, i, n, paren = all_atoms(box)[:4]
+    pos = positions(box)
+    assert abs(pos[paren][0] - pos[n][0] - n.width) < 1e-6
+
+
+def test_M_17():
+    "M-17: text: the text font, spaces kept; the indices still add up"
+    from ..layout.boxes import TextBox
+    formula = kind_formula('x', ('text', ' for all '), 'y')
+    box, _ = formula_box_of(formula)
+    found = []
+
+    def walk(b):
+        if isinstance(b, TextBox):
+            found.append(b)
+        for _, _, child in b.iter_childs():
+            walk(child)
+    walk(box)
+    assert [b.text for b in found] == [' for all ']
+    assert found[0].width > 0
+    assert len(box) == length(formula)
+
+
+def test_M_18():
+    "M-18: the Math panel: Kind sets mathkind on the selection (undo); "
+    "mixed: empty; Markdown export without a reported loss"
+    from .test_code import frame_with
+    from .guitest import close, choose
+    from ..plugins.mdfilter import _check_md
+    frame = frame_with(Formula.from_text('sinx'))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        j = model.get_text().index('sinx')
+        editor.set_index(j)
+        editor.set_index(j + 3, extend=True)
+        panel.update()
+        assert panel.choices['mathkind'].GetStringSelection() == 'Variable'
+        choose(panel.choices['mathkind'], 'Name')
+        assert formulas_in(model) == ['\\sin x']
+        editor.set_index(j + 2)
+        editor.set_index(j + 4, extend=True)  # 'n' and 'x'
+        panel.update()
+        assert panel.choices['mathkind'].GetSelection() == wx.NOT_FOUND  # mixed
+        assert _check_md(frame.document) == []
+        editor.undo()
+        assert formulas_in(model) == ['sinx']
+    finally:
+        close(frame)
+
+
+# ---------------------------------------------------------------------
+# Format: the variant (mathvariant)
+# ---------------------------------------------------------------------
+
+def test_M_19():
+    "M-19: the characters of the variants (Unicode math alphanumerics, "
+    "with the holes in Letterlike Symbols); auto: Latin and Greek small "
+    "italic, Greek capitals upright"
+    from ..formulas.formula import math_char
+    cases = [('x', 'auto', 0x1D465), ('h', 'auto', 0x210E),
+             ('α', 'auto', 0x1D6FC), ('Γ', 'auto', 0x0393),
+             ('1', 'auto', ord('1')), ('x', 'normal', ord('x')),
+             ('x', 'bold', 0x1D431), ('α', 'bold', 0x1D6C2),
+             ('1', 'bold', 0x1D7CF), ('R', 'double-struck', 0x211D),
+             ('A', 'double-struck', 0x1D538),
+             ('1', 'double-struck', 0x1D7D9), ('e', 'script', 0x212F),
+             ('A', 'script', 0x1D49C), ('C', 'fraktur', 0x212D),
+             ('g', 'fraktur', 0x1D524), ('x', 'sans-serif', 0x1D5D1),
+             ('x', 'monospace', 0x1D6A1), ('x', 'bold-italic', 0x1D499),
+             ('+', 'bold', ord('+'))]
+    for char, variant, code in cases:
+        assert math_char(char, variant) == code, (char, variant)
+
+
+def variant_formula(*items):
+    """A Formula of (variant, text) and strings (auto)."""
+    from ..textmodel.texeltree import grouped
+    texels = [Text(item) if isinstance(item, str)
+              else Text(item[1], {'mathvariant': item[0]})
+              for item in items]
+    return Formula(grouped(texels))
+
+
+def test_M_20():
+    "M-20: LaTeX of the variants; runs across texels"
+    assert variant_formula(('bold', 'v'), '+w').tex == '\\mathbf{v}+w'
+    assert variant_formula('x', ('double-struck', 'R')).tex \
+        == 'x\\mathbb{R}'
+    assert variant_formula(('normal', 'd'), 'x').tex == '\\mathrm{d}x'
+    assert variant_formula(('fraktur', 'g'), ('fraktur', 'h')).tex \
+        == '\\mathfrak{gh}'
+
+
+def test_M_21():
+    "M-21: a variant in the layout: its glyph"
+    font = math_font()
+    box, _ = formula_box_of(variant_formula(('bold', 'v'), 'x'))
+    v, x = all_atoms(box)
+    assert v.gid == font.get_nominal_glyph(0x1D42F)
+    assert x.gid == font.get_nominal_glyph(0x1D465)
+
+
+def test_M_22():
+    "M-22: the Math panel: Variant sets mathvariant on the selection; "
+    "Markdown export without a reported loss"
+    from .test_code import frame_with
+    from .guitest import close, choose
+    from ..plugins.mdfilter import _check_md
+    frame = frame_with(Formula.from_text('xR'))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        j = model.get_text().index('xR')
+        editor.set_index(j + 1)
+        editor.set_index(j + 2, extend=True)
+        panel.update()
+        assert panel.choices['mathvariant'].GetStringSelection() == 'Auto'
+        choose(panel.choices['mathvariant'], 'Double-struck')
+        assert formulas_in(model) == ['x\\mathbb{R}']
+        assert _check_md(frame.document) == []
+    finally:
+        close(frame)
+
+
+def test_M_23():
+    "M-23: the Math panel with a selection across container borders "
+    "(into a formula, from the base into an index): no error"
+    from .test_code import frame_with
+    from .guitest import close
+    frame = frame_with(Group([Text('a '), index_formula('x', (1, '2')),
+                              Text(' b'), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        text = model.get_text()
+        x, two = text.index('x'), text.index('2')
+        for j1, j2 in ((text.index('a '), x + 1), (x, two + 1)):
+            editor.set_index(j1)
+            editor.set_index(j2, extend=True)
+            panel.update()
+        assert panel.choices['mathkind'].GetStringSelection() == 'Variable'
+    finally:
+        close(frame)
+
+
+# ---------------------------------------------------------------------
+# Step 2: large operators (integral ...) with indices
+# ---------------------------------------------------------------------
+
+def op_formula(op, props, *rest):
+    """A Formula: the operator op with the character properties props,
+    then rest: strings and (level, text) (indices)."""
+    from ..formulas.formula import Index
+    from ..textmodel.texeltree import grouped
+    texels = [Text(op, props)]
+    for item in rest:
+        if isinstance(item, str):
+            texels.append(Text(item))
+        else:
+            texels.append(Index(Text(item[1]), item[0]))
+    return Formula(grouped(texels))
+
+
+def test_M_24():
+    "M-24: large operators: class op, LaTeX commands, limits; the size "
+    "is reported as lost in Markdown"
+    from ..plugins.mdfilter import _load_mistune, _check_md
+    assert classes('∫x') == ['op', 'ord']
+    assert classes('∑+x') == ['op', 'ord', 'ord']  # (-x after op)
+    assert op_formula('∫', {}, (-1, '0'), (1, '1'), 'f').tex \
+        == '\\int_{0}^{1}f'
+    assert op_formula('∑', {'limits': 'over'}, (-1, 'k')).tex \
+        == '\\sum\\limits_{k}'
+    assert op_formula('∑', {'limits': 'beside'}, 'x').tex \
+        == '\\sum\\nolimits x'
+    document = _load_mistune('')
+    document.textmodel.texel = Group([
+        op_formula('∫', {'limits': 'over', 'opsize': 'large'}), NL])
+    assert _check_md(document) == ["operator size in formulas"]
+
+
+def test_M_25():
+    "M-25: an operator centered on the math axis; its indices beside "
+    "(the upper one by the italic correction to the right) or over and "
+    "under it, centered"
+    from ..formulas.formula import C
+    font = math_font()
+    box, _ = formula_box_of(op_formula('∫', {}, (-1, '0'), (1, '1')))
+    op, zero, one = all_atoms(box)
+    pos = positions(box)
+    base_line = lambda a: pos[a][1] + a.height
+    s = op.size / font.face.upem
+    middle = base_line(op) - (op.height - op.depth) / 2
+    axis = base_line(op) - font.get_math_constant(C.AXIS_HEIGHT) * s
+    assert abs(middle - axis) < 1e-6
+    ic = font.get_math_glyph_italics_correction(op.gid) * s
+    assert abs(pos[one][0] - pos[zero][0] - ic) < 1e-6
+    box, _ = formula_box_of(op_formula('∑', {'limits': 'over'},
+                                       (-1, 'k'), (1, 'n')))
+    op, k, n = all_atoms(box)
+    pos = positions(box)
+    assert pos[n][1] + n.height + n.depth < pos[op][1]  # above
+    assert pos[k][1] > pos[op][1] + op.height + op.depth  # under
+    center = pos[op][0] + op.width / 2
+    assert abs(pos[n][0] + n.width / 2 - center) < 1e-6
+
+
+def test_M_26():
+    "M-26: the size large: the font's display variant (taller)"
+    normal = all_atoms(formula_box_of(op_formula('∫', {}))[0])[0]
+    large = all_atoms(formula_box_of(
+        op_formula('∫', {'opsize': 'large'}))[0])[0]
+    assert large.gid != normal.gid
+    assert large.height + large.depth > 2 * (normal.height + normal.depth)
+
+
+def test_M_27():
+    "M-27: the Math panel: Integral inserts an integral with empty "
+    "limits (outside a formula: in a new one), the cursor in the lower "
+    "one; Limits and Size set the operator's properties"
+    from .test_code import frame_with
+    from .guitest import close, click_button, choose
+    frame = frame_with(Group([Text('a '), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        editor.set_index(model.get_text().index('a ') + 2)
+        click_button(panel.buttons['integral'])
+        editor.insert_text('0')
+        assert formulas_in(model) == ['\\int_{0}^{}']
+        j = model.get_text().index('∫')
+        editor.set_index(j)
+        editor.set_index(j + 1, extend=True)
+        panel.update()
+        choose(panel.choices['limits'], 'Over/under')
+        choose(panel.choices['opsize'], 'Large')
+        assert formulas_in(model) == ['\\int\\limits_{0}^{}']
+    finally:
+        close(frame)
+
+
+def test_M_28():
+    "M-28: in an index no medium and thick spaces (TeX's script style): "
+    "k=1 without spaces around ="
+    box, _ = formula_box_of(op_formula('∑', {}, (-1, 'k=1')))
+    op, k, eq, one = all_atoms(box)
+    pos = positions(box)
+    assert abs(pos[eq][0] - pos[k][0] - k.width) < 1e-6
+
+
+# ---------------------------------------------------------------------
+# Step 3: the fraction
+# ---------------------------------------------------------------------
+
+def fraction_formula(*items):
+    """A Formula of strings and (numerator, denominator) (fractions)."""
+    from ..formulas.formula import Fraction
+    from ..textmodel.texeltree import grouped
+    texels = [Text(item) if isinstance(item, str)
+              else Fraction(Text(item[0]) if item[0] else None,
+                            Text(item[1]) if item[1] else None)
+              for item in items]
+    return Formula(grouped(texels))
+
+
+def test_M_29():
+    "M-29: a fraction is a container [NL, numerator, NL, denominator, "
+    "NL]; the file format keeps it; LaTeX \\frac"
+    from ..io.texeltreeformat import serialize, parse
+    from ..formulas.formula import Fraction
+    formula = fraction_formula('x+', ('1', '2'))
+    assert length(Fraction(Text('1'), Text('2'))) == 5
+    assert formula.tex == 'x+\\frac{1}{2}'
+    root, _, _ = parse(serialize(Group([formula, NL])))
+    found, = [t for t in root.childs if isinstance(t, Formula)]
+    assert found.tex == 'x+\\frac{1}{2}'
+    assert index_formula('x', (1, '')).tex == 'x^{}'
+
+
+def test_M_30():
+    "M-30: numerator above the rule, denominator below, both centered "
+    "and one level smaller (text style); the rule on the math axis"
+    from ..formulas.formula import C, FractionBox
+    font = math_font()
+    box, _ = formula_box_of(fraction_formula('x', ('1', '22')))
+    x, one, two, two2 = all_atoms(box)
+    pos = positions(box)
+    fraction = [b for b in pos if isinstance(b, FractionBox)][0]
+    assert abs(one.size - 0.7 * x.size) < 1e-6
+    base_line = pos[x][1] + x.height
+    s = x.size / font.face.upem
+    axis = base_line - font.get_math_constant(C.AXIS_HEIGHT) * s
+    rule = font.get_math_constant(C.FRACTION_RULE_THICKNESS) * s
+    assert pos[one][1] + one.height + one.depth <= axis - rule / 2
+    assert pos[two][1] >= axis + rule / 2
+    center = (pos[one][0] + one.width / 2)
+    right = pos[two2][0] + two2.width
+    assert abs(center - (pos[two][0] + right) / 2) < 1e-6
+    assert fraction.rule == (axis - rule / 2 - pos[fraction][1], rule)
+
+
+def test_M_31():
+    "M-31: the cursor in a fraction: positions in the numerator above "
+    "the rule, in the denominator below; a click above the rule goes "
+    "into the numerator, below into the denominator"
+    from ..formulas.formula import FractionBox
+    box, _ = formula_box_of(fraction_formula(('a', 'b')))
+    pos = positions(box)
+    fraction = [b for b in pos if isinstance(b, FractionBox)][0]
+    x0, y0 = pos[fraction]
+    top, _ = fraction.rule
+    upper = fraction.get_rect(1, 0, 0)  # numerator start
+    lower = fraction.get_rect(3, 0, 0)  # denominator start
+    assert upper.y2 <= top < lower.y1
+    assert fraction.get_index(fraction.width / 2, 0) in (1, 2)
+    assert fraction.get_index(fraction.width / 2, fraction.height
+                              + fraction.depth) in (3, 4)
+
+
+def test_M_32():
+    "M-32: spacing: a fraction is an inner atom (thin space to an ord, "
+    "medium to a bin)"
+    from ..formulas.formula import FractionBox
+    box, _ = formula_box_of(fraction_formula('x', ('1', '2'), '+y'))
+    x, one, two, plus, y = all_atoms(box)
+    pos = positions(box)
+    fraction = [b for b in pos if isinstance(b, FractionBox)][0]
+    mu = x.size / 18
+    assert abs(pos[fraction][0] - pos[x][0] - x.width - 3 * mu) < 1e-6
+    assert abs(pos[plus][0] - pos[fraction][0] - fraction.width
+               - 4 * mu) < 1e-6
+
+
+def test_M_33():
+    "M-33: the Math panel: Fraction - the selection becomes the "
+    "numerator, the cursor goes into the denominator; without one the "
+    "cursor goes into the numerator; outside a formula: a new one"
+    from .test_code import frame_with
+    from .guitest import close, click_button
+    frame = frame_with(Group([Text('a '), Formula.from_text('xy'), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        j = model.get_text().index('xy')
+        editor.set_index(j + 1)
+        editor.set_index(j + 2, extend=True)  # y
+        click_button(panel.buttons['fraction'])
+        editor.insert_text('2')
+        assert formulas_in(model) == ['x\\frac{y}{2}']
+        editor.set_index(model.get_text().index('a ') + 1)
+        click_button(panel.buttons['fraction'])
+        editor.insert_text('1')
+        assert formulas_in(model) == ['\\frac{1}{}', 'x\\frac{y}{2}']
+        panel.update()
+        assert panel.current.GetLabel() == 'Fraction'
+    finally:
+        close(frame)
+
+
+def test_M_34():
+    "M-34: commands on a selection across container borders do nothing "
+    "(no error)"
+    from ..formulas.commands import step_index
+    from .test_code import frame_with
+    from .guitest import close, click_button
+    frame = frame_with(index_formula('x', (1, '2')))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        text = model.get_text()
+        editor.set_index(text.index('x'))
+        editor.set_index(text.index('2') + 1, extend=True)
+        step_index(editor, 1)
+        click_button(panel.buttons['fraction'])
+        assert formulas_in(model) == ['x^{2}']
+    finally:
+        close(frame)
+
+
+# ---------------------------------------------------------------------
+# Step 4: the root
+# ---------------------------------------------------------------------
+
+def root_formula(radicand, degree=None, before=''):
+    """A Formula: before, then a root of radicand (a texel or text) with
+    the degree (text)."""
+    from ..formulas.formula import Root
+    from ..textmodel.texeltree import grouped
+    if isinstance(radicand, str):
+        radicand = Text(radicand)
+    root = Root(radicand, Text(degree) if degree else None)
+    texels = [Text(before)] if before else []
+    return Formula(grouped(texels + [root]))
+
+
+def root_box_of(formula):
+    from ..formulas.formula import RootBox
+    box, _ = formula_box_of(formula)
+    pos = positions(box)
+    root = [b for b in pos if isinstance(b, RootBox)][0]
+    return box, root, pos
+
+
+def test_M_35():
+    "M-35: a root: [NL, radicand, NL] or with a degree [NL, degree, NL, "
+    "radicand, NL]; LaTeX \\sqrt; the file format keeps both"
+    from ..io.texeltreeformat import serialize, parse
+    from ..formulas.formula import Root
+    assert length(Root(Text('x'))) == 3
+    assert length(Root(Text('x'), Text('3'))) == 5
+    for formula, tex in ((root_formula('x'), '\\sqrt{x}'),
+                         (root_formula('x', '3'), '\\sqrt[3]{x}')):
+        assert formula.tex == tex
+        root, _, _ = parse(serialize(Group([formula, NL])))
+        found, = [t for t in root.childs if isinstance(t, Formula)]
+        assert found.tex == tex
+
+
+def test_M_36():
+    "M-36: the radical sign as tall as the radicand (a taller variant "
+    "for a fraction); the rule over the radicand with the gap"
+    from ..formulas.formula import C, Fraction
+    font = math_font()
+    box, root, pos = root_box_of(root_formula('x'))
+    x, = all_atoms(box)
+    s = x.size / font.face.upem
+    gap = font.get_math_constant(C.RADICAL_VERTICAL_GAP) * s
+    top, thickness = root.rule
+    assert pos[x][1] - (pos[root][1] + top + thickness) >= gap - 1e-6
+    assert pos[x][0] > pos[root][0] + root.sign.width / 2  # after it
+    _, tall, _ = root_box_of(root_formula(Fraction(Text('1'), Text('2'))))
+    assert tall.sign.gid != root.sign.gid
+    assert tall.sign.height + tall.sign.depth \
+        > root.sign.height + root.sign.depth
+
+
+def test_M_37():
+    "M-37: the degree two levels smaller, left of the radicand and "
+    "raised"
+    from ..formulas.formula import scale
+    box, root, pos = root_box_of(root_formula('x', '3'))
+    three, x = all_atoms(box)
+    assert abs(three.size - x.size * scale(2)) < 1e-6
+    assert pos[three][0] < pos[x][0]
+    assert pos[three][1] + three.height < pos[x][1] + x.height
+
+
+def test_M_38():
+    "M-38: a click on the degree goes into the degree, on the radicand "
+    "into the radicand"
+    box, root, pos = root_box_of(root_formula('x', '3'))
+    three, x = all_atoms(box)
+    x0, y0 = pos[root]
+    i = root.get_index(pos[three][0] - x0 + 0.1, pos[three][1] - y0 + 0.1)
+    assert i in (1, 2)
+    i = root.get_index(pos[x][0] - x0 + 0.1, pos[x][1] - y0 + 0.1)
+    assert i in (3, 4)
+
+
+def test_M_39():
+    "M-39: spacing: a root is an ord atom"
+    box, root, pos = root_box_of(root_formula('y', None, 'x'))
+    x, y = all_atoms(box)
+    assert abs(pos[root][0] - pos[x][0] - x.width) < 1e-6
+
+
+def test_M_40():
+    "M-40: the Math panel: Root - the selection becomes the radicand; "
+    "the switch Degree adds the degree (the cursor in it) and removes "
+    "it with its content (undo brings it back)"
+    from .test_code import frame_with
+    from .guitest import close, click_button, click
+    frame = frame_with(Formula.from_text('2x'))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        j = model.get_text().index('2x')
+        editor.set_index(j + 1)
+        editor.set_index(j + 2, extend=True)  # x
+        click_button(panel.buttons['root'])
+        assert formulas_in(model) == ['2\\sqrt{x}']
+        panel.update()
+        assert panel.current.GetLabel() == 'Root'
+        assert panel.degree.IsShown() and not panel.degree.GetValue()
+        click(panel.degree, True)
+        editor.insert_text('3')
+        assert formulas_in(model) == ['2\\sqrt[3]{x}']
+        panel.update()
+        click(panel.degree, False)
+        assert formulas_in(model) == ['2\\sqrt{x}']
+        editor.undo()
+        assert formulas_in(model) == ['2\\sqrt[3]{x}']
+        editor.set_index(j)
+        panel.update()
+        assert not panel.degree.IsShown()
+    finally:
+        close(frame)
