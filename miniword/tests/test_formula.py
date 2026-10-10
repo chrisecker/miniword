@@ -1259,3 +1259,34 @@ def test_M_56():
             assert panel.ungroup.IsShown() == ungroup
     finally:
         close(frame)
+
+
+# ---------------------------------------------------------------------
+# Groups, step 5: a group of one atom has its class
+# ---------------------------------------------------------------------
+
+def group_formula(*items):
+    """A MathGroup of strings: each a group (level 0)."""
+    from ..textmodel.texeltree import grouped
+    return MathGroup(grouped([MathGroup(Text(item)) for item in items]))
+
+
+def test_M_57():
+    "M-57: a group of exactly one atom has its class (Word): a + b = c "
+    "typed as groups is spaced like a+b=c; a group of more is an ord "
+    "(TeX); a bin group at the start is an ord (-x)"
+    from ..formulas.formula import item_class
+    plain, _ = formula_box_of(MathGroup.from_text('a+b=c'))
+    groups, _ = formula_box_of(group_formula('a', '+', 'b', '=', 'c'))
+    pos1, pos2 = positions(plain), positions(groups)
+    xs1 = [pos1[a][0] for a in all_atoms(plain)]
+    xs2 = [pos2[a][0] for a in all_atoms(groups)]
+    assert len(xs1) == len(xs2) == 5
+    assert all(abs(x1 - x2) < 1e-6 for x1, x2 in zip(xs1, xs2))
+    assert [item_class(MathGroup(Text(t))) for t in ('+', '=', 'x', 'a+b')] \
+        == ['bin', 'rel', 'ord', 'ord']
+    assert item_class(MathGroup(None)) == 'ord'
+    box, _ = formula_box_of(group_formula('-', 'x'))
+    m, x = all_atoms(box)
+    pos = positions(box)
+    assert abs(pos[x][0] - pos[m][0] - m.width) < 1e-6  # no bin space

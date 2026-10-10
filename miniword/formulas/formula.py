@@ -474,12 +474,18 @@ def atoms(texel):
 
 
 def item_class(item):
-    """The class of an atom (TeX: a fraction inner, others ord)."""
+    """The class of an atom (TeX: a fraction inner, others ord); a group
+    of exactly one atom has its class (as in Word: a + b typed as
+    groups)."""
     if isinstance(item, Fraction):
         return 'inner'
     if isinstance(item, tuple):
         return atom_class(*item)
-    return 'ord'  # a root, a group, foreign texels
+    if isinstance(item, MathGroup):
+        found = list(atoms(item.childs[1]))
+        if len(found) == 1 and not is_script(found[0]):
+            return item_class(found[0])
+    return 'ord'  # a root, a group of more, foreign texels
 
 
 def atom_class(props, text):

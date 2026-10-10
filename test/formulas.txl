@@ -126,6 +126,40 @@ C("MathGroup",
 )
 T('.')
 NL
+T('Groups')
+NL({base="h2"})
+T('One atom each (spaced like a+b=c): ')
+C("MathGroup",
+  [C("MathGroup",
+  [T('a')]
+), C("MathGroup",
+  [T('+')]
+), C("MathGroup",
+  [T('b')]
+), C("MathGroup",
+  [T('=')]
+), C("MathGroup",
+  [T('c')]
+)]
+)
+T(', a group as a base: ')
+C("MathGroup",
+  [C("MathGroup",
+  [T('a+b')]
+), C("MathGroup", {level=1},
+  [T('2')]
+)]
+)
+T(', a group in a group: ')
+C("MathGroup",
+  [C("MathGroup",
+  [T('x+'), C("MathGroup",
+  [T('y')]
+)]
+), T('+z')]
+)
+T('.')
+NL
 T('Kind: name and text')
 NL({base="h2"})
 T('Names: ')
