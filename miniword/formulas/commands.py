@@ -1,13 +1,13 @@
 """
 The commands of the Math panel: inserting formulas and their elements;
-raising and lowering (develnotes/math_index_concept.md) wrap the
-selection into an index or change the level of the index around it,
-level 0 dissolves the index; a root's degree on and off.
+raising and lowering (develnotes/math_group_concept.md) wrap the
+selection into a group or change a group's level; ungrouping; a root's
+degree on and off.
 """
 
 from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
-from .formula import Formula, Index, Fraction, Root, MATH
+from .formula import Formula, Fraction, Root, MATH, is_script
 
 
 def container_at(editor, cls, j1, j2):
@@ -56,21 +56,28 @@ def select(editor, j1, j2):
 
 
 def index_target(editor):
-    """(index, texel) of the index raising and lowering change: the one
-    whose content is selected, or without a selection the one around the
-    cursor; None: they wrap the selection into a new one."""
+    """(index, texel) of the group raising and lowering change: the one
+    whose content is selected, or without a selection the innermost
+    raised or lowered one around the cursor; None: they wrap the
+    selection into a new one."""
     j1, j2 = sorted(editor.selection)
-    found = container_at(editor, Index, j1, j2)
-    if j1 < j2 and found is not None \
-            and (j1, j2) != (found[0] + 1, found[0] + length(found[1]) - 1):
-        return None  # the selection is not the index's content
+    if j1 < j2:
+        found = container_at(editor, Formula, j1, j2)
+        if found is None or (j1, j2) != (found[0] + 1,
+                                         found[0] + length(found[1]) - 1):
+            return None  # the selection is not a group's content
+        return found
+    found = None
+    for i1, i2, node in get_path(editor.target.texel, j1):
+        if is_script(node) and i1 < j1 < i2:
+            found = i1, node
     return found
 
 
 def step_index(editor, delta):
     """Raise (delta 1) or lower (-1): change the index_target's level
-    (+1, -1; 0 dissolves it); without one wrap the selection into a new
-    index (an empty one at the cursor). Its content is selected
+    (+1, -1; at 0 the group stays); without one wrap the selection into
+    a new group (an empty one at the cursor). Its content is selected
     afterwards."""
     j1, j2 = sorted(editor.selection)
     found = index_target(editor)
@@ -82,18 +89,28 @@ def step_index(editor, delta):
     with editor.atomic():
         if found is None:
             editor.remove_range(j1, j2)
-            editor.insert_texel(Index(content, delta))
+            editor.insert_texel(Formula(content, delta))
             i, n = j1, j2 - j1
         else:
-            i, index = found
-            content, level = index.childs[1], index.level + delta
-            if level == 0:
-                replace(editor, i, index, content)
-                select(editor, i, i + length(content))
-                return
-            replace(editor, i, index, Index(content, level))
+            i, group = found
+            content = group.childs[1]
+            replace(editor, i, group, Formula(content, group.level + delta))
             n = length(content)
     select(editor, i + 1, i + 1 + n)
+
+
+def ungroup(editor):
+    """Ungroup the innermost group holding the cursor (the selection): it
+    is replaced by its content (selected) - an empty one deleted."""
+    j1, j2 = sorted(editor.selection)
+    found = container_at(editor, Formula, j1, j2)
+    if found is None:
+        return
+    i, group = found
+    content = group.childs[1]
+    with editor.atomic():
+        replace(editor, i, group, content)
+    select(editor, i, i + length(content))
 
 
 def insert_formula(editor):
@@ -110,7 +127,7 @@ def insert_integral(editor):
     """Insert an integral with empty limits (outside math in a new
     formula: the sign alone would be a plain character); the cursor goes
     into the lower limit."""
-    texel = grouped([Text('\u222b'), Index(None, -1), Index(None, 1)])
+    texel = grouped([Text('\u222b'), Formula(None, -1), Formula(None, 1)])
     insert_math(editor, texel, 2)
 
 

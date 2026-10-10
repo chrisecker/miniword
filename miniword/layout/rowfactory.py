@@ -221,15 +221,14 @@ class Factory:
         return self.raw_icon(texel.lang, parstyle)
 
     def Formula_handler(self, texel, parstyle):
-        """An inline formula: its characters as math atoms."""
+        """An inline formula: its characters as math atoms; raised or
+        lowered like an index alone in the text."""
         style = self.stylesheet.mk_style(parstyle, {})
+        if texel.level:
+            return index_alone_box(texel, style, self.device)
         return formula_box(texel, style, self.device)
 
     # math elements alone in the text (develnotes/math_index_concept.md)
-    def Index_handler(self, texel, parstyle):
-        style = self.stylesheet.mk_style(parstyle, {})
-        return index_alone_box(texel, style, self.device)
-
     def Fraction_handler(self, texel, parstyle):
         style = self.stylesheet.mk_style(parstyle, {})
         return fraction_box(texel, style, self.device, 0)

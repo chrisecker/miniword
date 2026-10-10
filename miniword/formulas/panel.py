@@ -13,10 +13,10 @@ from ..ui.flatbutton import FlatButton
 from ..ui.colours import colours
 from ..mdelements.panel import hint
 from ..textmodel.utils import iter_leafes, get_path
-from .formula import Formula, Index, Fraction, Root, MATH
+from .formula import Formula, Fraction, Root, MATH, is_script
 from .commands import container_at, step_index, index_target, \
     insert_formula, insert_integral, insert_fraction, insert_root, \
-    set_degree
+    set_degree, ungroup
 
 # the choices of Format: property, its values (the first the default)
 CHOICES = {
@@ -42,15 +42,29 @@ INSERTS = {'formula': ("Formula", "Insert a formula", insert_formula),
            'root': ("Root", "Insert a root (the selection becomes its "
                     "radicand)", insert_root)}
 
-NAMES = {Formula: "Formula", Index: "Index", Fraction: "Fraction",
-         Root: "Root"}
+NAMES = {Fraction: "Fraction", Root: "Root"}
+
+
+def group_name(group, in_math):
+    """A group's name by where it is."""
+    if group.level > 0:
+        return "Superscript"
+    if group.level < 0:
+        return "Subscript"
+    if in_math:
+        return "Group"
+    return "Formula"
 
 
 def element_name(editor, j1, j2):
     """The name of the innermost element holding [j1, j2], or None."""
     name = None
     for i1, i2, node in get_path(editor.target.texel, j1):
-        if type(node) in NAMES and i1 < j1 and j2 < i2:
+        if not (isinstance(node, MATH) and i1 < j1 and j2 < i2):
+            continue
+        if isinstance(node, Formula):
+            name = group_name(node, name is not None)
+        else:
             name = NAMES[type(node)]
     return name
 
@@ -150,6 +164,11 @@ class MathPanel(SidePanel):
                             wx.ALIGN_CENTER_VERTICAL)
         self.degree_row.Add(self.degree, 0, wx.ALIGN_CENTER_VERTICAL)
         content.Add(self.degree_row, 0, wx.EXPAND)
+        # a group: ungrouped, its content stays
+        self.ungroup = flat_button(card, "Ungroup", size=(-1, dip(24)))
+        self.ungroup.Bind(wx.EVT_BUTTON,
+                          lambda event: ungroup(self.editor))
+        content.Add(self.ungroup, 0, wx.EXPAND)
         self.no_settings = hint(card, "No settings.")
         content.Add(self.no_settings, 0)
         self.hint = hint(card, "Place the cursor in a formula or a math "
@@ -160,17 +179,19 @@ class MathPanel(SidePanel):
         editor = self.editor
         j1, j2 = sorted(editor.selection)
         in_formula = container_at(editor, MATH, j1, j2) is not None
-        index = container_at(editor, Index, j1, j2)
+        group = container_at(editor, Formula, j1, j2)
         name = element_name(editor, j1, j2)
         self.current.SetLabel(name or "\u2013")
         root = container_at(editor, Root, j1, j2)
         if root:
             self.degree.SetValue(root[1].degree is not None)
         self.degree_row.ShowItems(name == "Root")
-        if index and index[1].level > 0:
-            self.level.ChangeValue("Superscript")
-        elif index:
-            self.level.ChangeValue("Subscript")
+        innermost = container_at(editor, MATH, j1, j2)
+        is_group = innermost is not None \
+            and isinstance(innermost[1], Formula)
+        self.ungroup.Show(is_group)
+        if group and is_script(group[1]):
+            self.level.ChangeValue(group_name(group[1], True))
         elif in_formula:
             self.level.ChangeValue("None")
         else:
@@ -188,7 +209,7 @@ class MathPanel(SidePanel):
             self.up.Enable(False)
         if target and target[1].level < 0:
             self.down.Enable(False)
-        self.no_settings.Show(in_formula and name != "Root")
+        self.no_settings.Show(in_formula and name == "Fraction")
         self.hint.Show(not in_formula)
         self.card.Layout()
         self.Layout()

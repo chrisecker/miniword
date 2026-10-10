@@ -72,21 +72,21 @@ T('Indices')
 NL({base="h2"})
 T('Sub and superscript stacked: ')
 C("Formula",
-  [T('x'), C("Index", {level=-1},
+  [T('x'), C("Formula", {level=-1},
   [T('i')]
-), C("Index", {level=1},
+), C("Formula", {level=1},
   [T('2')]
 )]
 )
 T(', ')
 C("Formula",
-  [T('e'), C("Index", {level=1},
+  [T('e'), C("Formula", {level=1},
   [T('-x')]
 )]
 )
 T(', ')
 C("Formula",
-  [T('(a+b)'), C("Index", {level=1},
+  [T('(a+b)'), C("Formula", {level=1},
   [T('2')]
 )]
 )
@@ -94,33 +94,33 @@ T('.')
 NL
 T('Nested (an index in an index): ')
 C("Formula",
-  [T('x'), C("Index", {level=1},
-  [T('a'), C("Index", {level=1},
+  [T('x'), C("Formula", {level=1},
+  [T('a'), C("Formula", {level=1},
   [T('b')]
 )]
 )]
 )
 T(', ')
 C("Formula",
-  [T('A'), C("Index", {level=-1},
-  [T('k'), C("Index", {level=-1},
+  [T('A'), C("Formula", {level=-1},
+  [T('k'), C("Formula", {level=-1},
   [T('n')]
 )]
 )]
 )
 T(', mixed: ')
 C("Formula",
-  [T('x'), C("Index", {level=1},
-  [T('a'), C("Index", {level=-1},
+  [T('x'), C("Formula", {level=1},
+  [T('a'), C("Formula", {level=-1},
   [T('b')]
 )]
 )]
 )
 T(', two superscripts: ')
 C("Formula",
-  [T('x'), C("Index", {level=1},
+  [T('x'), C("Formula", {level=1},
   [T('a')]
-), C("Index", {level=1},
+), C("Formula", {level=1},
   [T('b')]
 )]
 )
@@ -130,17 +130,17 @@ T('Kind: name and text')
 NL({base="h2"})
 T('Names: ')
 C("Formula",
-  [T('sin', {mathkind="name"}), C("Index", {level=1},
+  [T('sin', {mathkind="name"}), C("Formula", {level=1},
   [T('2')]
-), T('x+'), T('cos', {mathkind="name"}), C("Index", {level=1},
+), T('x+'), T('cos', {mathkind="name"}), C("Formula", {level=1},
   [T('2')]
 ), T('x=1')]
 )
 T(', ')
 C("Formula",
-  [T('lim', {mathkind="name"}), C("Index", {level=-1},
+  [T('lim', {mathkind="name"}), C("Formula", {level=-1},
   [T('n')]
-), T('a'), C("Index", {level=-1},
+), T('a'), C("Formula", {level=-1},
   [T('n')]
 ), T('=0')]
 )
@@ -192,23 +192,23 @@ T('Large operators')
 NL({base="h2"})
 T('Integral: ')
 C("Formula",
-  [T('∫'), C("Index", {level=-1},
+  [T('∫'), C("Formula", {level=-1},
   [T('0')]
-), C("Index", {level=1},
+), C("Formula", {level=1},
   [T('1')]
 ), T('f(x)'), T('d', {mathvariant="normal"}), T('x')]
 )
 T(', contour: ')
 C("Formula",
-  [T('∮'), C("Index", {level=-1},
+  [T('∮'), C("Formula", {level=-1},
   [T('C')]
 ), T('f')]
 )
 T(', sum beside: ')
 C("Formula",
-  [T('∑'), C("Index", {level=-1},
+  [T('∑'), C("Formula", {level=-1},
   [T('k=1')]
-), C("Index", {level=1},
+), C("Formula", {level=1},
   [T('n')]
 ), T('k')]
 )
@@ -216,17 +216,17 @@ T('.')
 NL
 T('Limits over/under: ')
 C("Formula",
-  [T('∑', {limits="over"}), C("Index", {level=-1},
+  [T('∑', {limits="over"}), C("Formula", {level=-1},
   [T('k=1')]
-), C("Index", {level=1},
+), C("Formula", {level=1},
   [T('n')]
 ), T('k')]
 )
 T(', ')
 C("Formula",
-  [T('∏', {limits="over"}), C("Index", {level=-1},
+  [T('∏', {limits="over"}), C("Formula", {level=-1},
   [T('i')]
-), T('x'), C("Index", {level=-1},
+), T('x'), C("Formula", {level=-1},
   [T('i')]
 )]
 )
@@ -234,9 +234,9 @@ T('.')
 NL
 T('Size large: ')
 C("Formula",
-  [T('∫', {opsize="large"}), C("Index", {level=-1},
+  [T('∫', {opsize="large"}), C("Formula", {level=-1},
   [T('a')]
-), C("Index", {level=1},
+), C("Formula", {level=1},
   [T('b')]
 ), T('g(t)'), T('d', {mathvariant="normal"}), T('t')]
 )
@@ -262,7 +262,7 @@ T('.')
 NL
 T('In an index: ')
 C("Formula",
-  [T('e'), C("Index", {level=1},
+  [T('e'), C("Formula", {level=1},
   [C("Frac",
   [T('1')],
   [T('2')]
@@ -282,10 +282,10 @@ C("Formula",
 T(', with indices: ')
 C("Formula",
   [C("Frac",
-  [T('x'), C("Index", {level=1},
+  [T('x'), C("Formula", {level=1},
   [T('2')]
 )],
-  [T('y'), C("Index", {level=-1},
+  [T('y'), C("Formula", {level=-1},
   [T('i')]
 )]
 )]
@@ -327,9 +327,9 @@ C("Formula",
 T(', ')
 C("Formula",
   [C("Root",
-  [T('x'), C("Index", {level=1},
+  [T('x'), C("Formula", {level=1},
   [T('2')]
-), T('+y'), C("Index", {level=1},
+), T('+y'), C("Formula", {level=1},
   [T('2')]
 )]
 )]

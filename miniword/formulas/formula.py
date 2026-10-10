@@ -1,8 +1,8 @@
 """
-Formulas (develnotes/math_plan.md): the texels Formula, Index, Fraction
-and Root, their LaTeX and their layout - characters as math atoms, set
-by TeX's rules with the font's MATH constants. Metrics and glyphs come
-from HarfBuzz only.
+Formulas (develnotes/math_plan.md): the texels Formula (a group, also
+raised or lowered as an index), Fraction and Root, their LaTeX and their
+layout - characters as math atoms, set by TeX's rules with the font's
+MATH constants. Metrics and glyphs come from HarfBuzz only.
 """
 
 import re
@@ -28,10 +28,17 @@ def math_font():
 
 
 class Formula(Container):
-    """An inline formula: its content is text, each character an atom."""
+    """A formula - a group (develnotes/math_group_concept.md): its
+    content in math, each character an atom. Its level: 0, or raised
+    (1) or lowered (-1) like an index."""
 
-    def __init__(self, content=NULL_TEXEL):
-        self.childs = [NL, content, NL]
+    def __init__(self, content=None, level=0):
+        self.childs = [NL, content or NULL_TEXEL, NL]
+        self.level = 0  # (other values, e.g. from a file: their sign)
+        if level > 0:
+            self.level = 1
+        if level < 0:
+            self.level = -1
         self.compute_weights()
 
     @classmethod
@@ -42,18 +49,6 @@ class Formula(Container):
     def tex(self):
         """The formula in LaTeX."""
         return tex(self.childs[1])
-
-
-class Index(Container):
-    """An index: its content raised (level 1) or lowered (-1). Its base
-    is the atom before it; deeper: an index in an index's content."""
-
-    def __init__(self, content=None, level=1):
-        self.childs = [NL, content or NULL_TEXEL, NL]
-        self.level = 1  # (other values, e.g. from a file: their sign)
-        if level < 0:
-            self.level = -1
-        self.compute_weights()
 
 
 class Fraction(Container):
@@ -89,7 +84,7 @@ class Root(Container):
 
 
 # the math elements; each can also stand alone in the text
-MATH = (Formula, Index, Fraction, Root)
+MATH = (Formula, Fraction, Root)
 
 
 def elements(texel):
@@ -178,7 +173,7 @@ def tex(texel):
     result = ''
     scripts = ''  # ^ and _ of the base so far
     for item in runs(texel):
-        if isinstance(item, Index):
+        if is_script(item):
             script = '^'
             if item.level < 0:
                 script = '_'
@@ -209,9 +204,15 @@ def tex(texel):
 
 def element_tex(elem):
     """A math element (alone in the text) in LaTeX, without the $."""
-    if isinstance(elem, Formula):
+    if isinstance(elem, Formula) and elem.level == 0:
         return elem.tex
     return tex(elem)
+
+
+def is_script(elem):
+    """Is elem an index: a formula raised or lowered? Its base is the
+    atom before it; deeper: an index in an index's content."""
+    return isinstance(elem, Formula) and elem.level != 0
 
 
 # Atom classes (TeX); a character not listed is an ord
@@ -538,9 +539,9 @@ def math_list(texel, style, device=None, level=0):
     stacked = False
     found = list(atoms(texel))
     atom_classes = iter(fixed([item_class(item) for item in found
-                               if not isinstance(item, Index)]))
+                               if not is_script(item)]))
     for elem in found:
-        if not isinstance(elem, Index):
+        if not is_script(elem):
             cls = next(atom_classes)
             x = end
             space = 0

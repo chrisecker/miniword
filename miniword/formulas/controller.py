@@ -1,7 +1,8 @@
 """
 The cursor in math (a formula or another math element, also alone in
 the text): its place (the innermost slot) framed; Alt+Up and Alt+Down
-raise and lower (instead of moving the paragraph); Enter does nothing.
+raise and lower (instead of moving the paragraph); Backspace at a
+group's start and Delete at its end ungroup it; Enter does nothing.
 """
 
 from ..texteditor.controller import ElementController
@@ -9,9 +10,9 @@ from ..texteditor.editor import Editor
 from ..textmodel.texeltree import length
 from ..layout.boxes import find_box_at
 from ..textmodel.utils import get_path
-from .formula import MATH, FormulaBox, RootBox, FractionBox, ScriptBox, \
-    place_at
-from .commands import container_at, step_index
+from .formula import Formula, MATH, FormulaBox, RootBox, FractionBox, \
+    ScriptBox, place_at
+from .commands import container_at, step_index, ungroup
 
 # the boxes of math elements in a row
 ROW_BOXES = (FormulaBox, RootBox, FractionBox, ScriptBox)
@@ -56,10 +57,28 @@ class FormulaController(ElementController):
     def handle_action(self, action, shift):
         if action == 'insert_newline':
             return True  # (no paragraph break in math)
+        if action in ('del_left', 'delete') and self.at_group_edge(action):
+            ungroup(self.editor)
+            return True
         if action not in STEPS:
             return ElementController.handle_action(self, action, shift)
         step_index(self.editor, STEPS[action])
         return True
+
+    def at_group_edge(self, action):
+        """Is the cursor (no selection) at the start (del_left) or the
+        end (delete) of the innermost group's content?"""
+        editor = self.editor
+        if editor.has_selection():
+            return False
+        j = editor.index
+        found = container_at(editor, Formula, j, j)
+        if found is None:
+            return False
+        i, group = found
+        if action == 'del_left':
+            return j == i + 1
+        return j == i + length(group) - 1
 
 
 Editor.controller_registry.insert(0, FormulaController)  # innermost

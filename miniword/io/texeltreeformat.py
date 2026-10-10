@@ -59,7 +59,7 @@ from ..mdelements.rule import Rule
 from ..mdelements.checkbox import Checkbox
 from ..mdelements.raw import Raw, RawIcon
 from ..mdelements.code import Code
-from ..formulas.formula import Formula, Index, Fraction, Root
+from ..formulas.formula import Formula, Fraction, Root
 from ..textmodel.submodel import Footnote
 
 
@@ -263,9 +263,12 @@ def serialize_container(texel, indent=0):
 
     ctype = texel.__class__.__name__
 
-    if isinstance(texel, Formula):  # C("Formula", [content])
+    if isinstance(texel, Formula):  # C("Formula", {level=...}, [...])
+        head = '%sC("Formula",' % pad
+        if texel.level:
+            head += ' %s,' % serialize_style({'level': texel.level})
         slot = _serialize_slot(texel.childs[1], None, indent + 1)
-        return '\n'.join(['%sC("Formula",' % pad, slot, pad + ')'])
+        return '\n'.join([head, slot, pad + ')'])
 
     # C("Frac", [num], [den]) - "Fraction" is textmodel's test class
     if isinstance(texel, Fraction):
@@ -279,12 +282,6 @@ def serialize_container(texel, indent=0):
                  for child in texel.childs[1::2]]
         return '\n'.join(['%sC("Root",' % pad, ',\n'.join(slots),
                           pad + ')'])
-
-    if isinstance(texel, Index):  # C("Index", {level=...}, [content])
-        head = '%sC("Index", %s,' % (pad,
-                                     serialize_style({'level': texel.level}))
-        slot = _serialize_slot(texel.childs[1], None, indent + 1)
-        return '\n'.join([head, slot, pad + ')'])
 
     # Code, Raw: C("code" or "raw", {lang=...}, [line, NL, line ...])
     if isinstance(texel, Code):
@@ -677,16 +674,17 @@ class _Parser:
 
         ctype = OLD_TYPE_NAMES.get(ctype, ctype)
         if ctype == 'Formula':
-            return Formula(slots[0][1] if slots else Group([]))
+            return Formula(slots[0][1] if slots else Group([]),
+                           dict(sep0_style or {}).get('level', 0))
         if ctype == 'Frac':
             return Fraction(*[content for _, content in slots[:2]])
         if ctype == 'Root' and len(slots) == 2:
             return Root(slots[1][1], slots[0][1])
         if ctype == 'Root':
             return Root(slots[0][1] if slots else None)
-        if ctype == 'Index':
-            return Index(slots[0][1] if slots else None,
-                         dict(sep0_style or {}).get('level', 1))
+        if ctype == 'Index':  # (before: an index; now a formula)
+            level = dict(sep0_style or {}).get('level', 1) or 1
+            return Formula(slots[0][1] if slots else None, level)
         if ctype in (Code.txl_name, Raw.txl_name):
             cls = Raw if ctype == Raw.txl_name else Code
             content = slots[0][1] if slots else Group([])

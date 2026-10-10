@@ -158,7 +158,6 @@ def test_M_9():
 def index_content(*items):
     """A texel of items: strings (text) and (level, text or list of
     items) (indices)."""
-    from ..formulas.formula import Index
     from ..textmodel.texeltree import grouped
     texels = []
     for item in items:
@@ -168,8 +167,8 @@ def index_content(*items):
         level, content = item
         if isinstance(content, str):
             content = [content] if content else []
-        texels.append(Index(index_content(*content) if content else None,
-                            level))
+        texels.append(Formula(index_content(*content) if content else None,
+                              level))
     return grouped(texels) if texels else None
 
 
@@ -250,9 +249,9 @@ def formula_box_of(formula, width=300):
 
 
 def test_M_12():
-    "M-12: ^ and _ on a selection: wrap it (level 1), then change that "
-    "index's level; at level 0 it dissolves, its content stays selected "
-    "so the next _ wraps it again"
+    "M-12: up and down on a selection: wrap it into a group (level 1), "
+    "then change that group's level; at level 0 the group stays, its "
+    "content selected, so the next down lowers it"
     from ..formulas.commands import step_index
     from .test_code import frame_with
     from .guitest import close
@@ -266,13 +265,13 @@ def test_M_12():
         editor.set_index(i + 1, extend=True)
         step_index(editor, 1)
         assert formulas_in(model) == ['x^{2}']
-        step_index(editor, -1)  # level 0: dissolved, '2' selected
-        assert formulas_in(model) == ['x2']
-        assert sorted(editor.selection) == [i, i + 1]
+        step_index(editor, -1)  # level 0: a group, '2' selected
+        assert formulas_in(model) == ['x{2}']
+        assert sorted(editor.selection) == [i + 1, i + 2]
         step_index(editor, -1)
         assert formulas_in(model) == ['x_{2}']
         editor.undo()
-        assert formulas_in(model) == ['x2']
+        assert formulas_in(model) == ['x{2}']
     finally:
         close(frame)
 
@@ -319,19 +318,19 @@ def test_M_14():
         click_button(panel.buttons['formula'])
         editor.insert_text('x')
         panel.update()
-        assert panel.up.IsEnabled() and panel.no_settings.IsShown()
+        assert panel.up.IsEnabled() and panel.ungroup.IsShown()
         assert panel.current.GetLabel() == 'Formula'
         click_button(panel.up)
         editor.insert_text('2')
         assert formulas_in(model) == ['x^{2}']
         panel.update()
-        assert panel.current.GetLabel() == 'Index'
+        assert panel.current.GetLabel() == 'Superscript'
         assert panel.level.GetValue() == 'Superscript'
-        click_button(panel.down)  # level 0: dissolved
-        assert formulas_in(model) == ['x2']
+        click_button(panel.down)  # level 0: a group
+        assert formulas_in(model) == ['x{2}']  # a group
         assert panel.level.GetValue() == 'None'
         editor.insert_text('^')
-        assert formulas_in(model) == ['x2^']  # (after the selection)
+        assert formulas_in(model) == ['x{2^}']  # (after the selection)
     finally:
         close(frame)
 
@@ -343,14 +342,13 @@ def test_M_14():
 def kind_formula(*items):
     """A Formula of items: strings (variables), (kind, text) and
     (level, text) (indices)."""
-    from ..formulas.formula import Index
     from ..textmodel.texeltree import grouped
     texels = []
     for item in items:
         if isinstance(item, str):
             texels.append(Text(item))
         elif isinstance(item[0], int):
-            texels.append(Index(Text(item[1]), item[0]))
+            texels.append(Formula(Text(item[1]), item[0]))
         else:
             texels.append(Text(item[1], {'mathkind': item[0]}))
     return Formula(grouped(texels))
@@ -535,14 +533,13 @@ def test_M_23():
 def op_formula(op, props, *rest):
     """A Formula: the operator op with the character properties props,
     then rest: strings and (level, text) (indices)."""
-    from ..formulas.formula import Index
     from ..textmodel.texeltree import grouped
     texels = [Text(op, props)]
     for item in rest:
         if isinstance(item, str):
             texels.append(Text(item))
         else:
-            texels.append(Index(Text(item[1]), item[0]))
+            texels.append(Formula(Text(item[1]), item[0]))
     return Formula(grouped(texels))
 
 
@@ -929,7 +926,7 @@ def test_M_42():
         editor.controller.handle_action('move_par_up', False)
         assert formulas_in(model) == ['x^{2}']
         editor.controller.handle_action('move_par_down', False)
-        assert formulas_in(model) == ['x2']
+        assert formulas_in(model) == ['x{2}']
         editor.set_index(0)
         assert not isinstance(editor.controller, FormulaController)
     finally:
@@ -1025,18 +1022,20 @@ def test_M_47():
 
 
 def test_M_48():
-    "M-48: a file with an index level other than +1/-1 (edited by hand, "
-    "0): normalized when read - its sign, 0 as +1; layout and LaTeX "
-    "agree"
+    "M-48: a file with a level other than -1/0/+1 (edited by hand): "
+    "normalized when read (its sign); an old index (C(\"Index\", ...)) "
+    "is read as a raised or lowered formula (level 0 as +1); layout and "
+    "LaTeX agree"
     from ..io.texeltreeformat import serialize, parse
-    from ..formulas.formula import Index
-    assert [Index(None, level).level for level in (2, 1, 0, -1, -3)] \
-        == [1, 1, 1, -1, -1]
     out = serialize(Group([index_formula('x', (1, 'i')), NL]))
-    for level, tex in ((2, 'x^{i}'), (0, 'x^{i}'), (-3, 'x_{i}')):
-        root, _, _ = parse(out.replace('level=1', 'level=%d' % level))
+    old = out.replace('C("Formula", {level=1}', 'C("Index", {level=1}')
+    assert 'C("Index"' in old
+    cases = [(out, 2, 'x^{i}'), (out, 0, 'x{i}'), (out, -3, 'x_{i}'),
+             (old, 1, 'x^{i}'), (old, 0, 'x^{i}'), (old, -1, 'x_{i}')]
+    for text, level, tex in cases:
+        root, _, _ = parse(text.replace('level=1', 'level=%d' % level))
         formula, = [t for t in root.childs if isinstance(t, Formula)]
-        assert formula.tex == tex
+        assert formula.tex == tex, (level, formula.tex)
         box, _ = formula_box_of(formula)
         x, i = all_atoms(box)
         pos = positions(box)
@@ -1058,13 +1057,14 @@ def test_M_49():
     "M-49: a root, a fraction, an index alone in the text: set (their "
     "places in math); the index like super-/subscript text (its size and "
     "shift), its content in math; an integral sign is a plain character"
-    from ..formulas.formula import Root, Fraction, Index, RootBox, \
+    from ..formulas.formula import Root, Fraction, RootBox, \
         FractionBox, ScriptBox
     from ..core.styles import VPOS_SCALE, VPOS_RAISE, VPOS_LOWER
     font = math_font()
     boxes = elements_box('a ', Root(Text('x')), ' b ',
                          Fraction(Text('1'), Text('2')), ' c',
-                         Index(Text('n'), 1), ' \u222b', Index(Text('0'), -1))
+                         Formula(Text('n'), 1), ' \u222b',
+                         Formula(Text('0'), -1))
     found = [b for b in boxes if isinstance(b, (RootBox, FractionBox,
                                                 ScriptBox))]
     root, fraction, up, down = found
@@ -1087,10 +1087,10 @@ def test_M_50():
     "M-50: Markdown export of elements alone in the text: $...$, an index "
     "after the text it belongs to"
     from ..plugins.mdfilter import _load_mistune, _doc_to_md, _check_md
-    from ..formulas.formula import Root, Index
+    from ..formulas.formula import Root
     document = _load_mistune('')
     document.textmodel.texel = Group([Text('a '), Root(Text('x')),
-                                      Text(' and x'), Index(Text('2'), 1),
+                                      Text(' and x'), Formula(Text('2'), 1),
                                       NL])
     assert _doc_to_md(document) == 'a $\\sqrt{x}$ and x$^{2}$\n'
     assert _check_md(document) == []
@@ -1137,3 +1137,131 @@ def test_M_52():
     root = boxes[1]
     radicand = [b for b in positions(root) if type(b) is MathList][0]
     assert place_at(root, 1, 0, 0)[2] is radicand
+
+
+# ---------------------------------------------------------------------
+# Groups (develnotes/math_group_concept.md), step 1: a formula's level
+# ---------------------------------------------------------------------
+
+def test_M_53():
+    "M-53: a formula has a level (0: a group, +1/-1 normalized): in "
+    "math raised like an index (the same layout, LaTeX ^{...}), alone in "
+    "the text like superscript text; the file format keeps it"
+    from ..io.texeltreeformat import serialize, parse
+    from ..formulas.formula import ScriptBox
+    from ..textmodel.texeltree import grouped
+    assert [Formula(None, level).level for level in (0, 1, 2, -1, -3)] \
+        == [0, 1, 1, -1, -1]
+    as_index = index_formula('x', (1, '2'))
+    as_formula = Formula(grouped([Text('x'), Formula(Text('2'), 1)]))
+    assert as_formula.tex == as_index.tex == 'x^{2}'
+    box1, _ = formula_box_of(as_index)
+    box2, _ = formula_box_of(as_formula)
+    xy1 = [positions(box1)[a] for a in all_atoms(box1)]
+    xy2 = [positions(box2)[a] for a in all_atoms(box2)]
+    assert xy1 == xy2
+    assert Formula(grouped([Text('x'), Formula(Text('2'), 0)])).tex \
+        == 'x{2}'
+    boxes = elements_box('mc', Formula(Text('2'), 1))
+    assert isinstance(boxes[1], ScriptBox)
+    from ..formulas.formula import element_tex
+    assert element_tex(Formula(Text('2'), 1)) == '^{2}'  # (x$^{2}$)
+    for level in (0, 1, -1):
+        formula = Formula(Text('y'), level)
+        root, _, _ = parse(serialize(Group([formula, NL])))
+        found, = [t for t in root.childs if isinstance(t, Formula)]
+        assert found.level == level
+    assert 'level' not in serialize(Group([Formula(Text('y')), NL]))
+
+
+
+# ---------------------------------------------------------------------
+# Groups, step 2: up/down on groups, ungrouping, the panel
+# ---------------------------------------------------------------------
+
+def test_M_54():
+    "M-54: down on a superscript: a group (level 0) - another down: a "
+    "subscript; up in a group of level 0 without a selection inserts an "
+    "empty superscript (the group is not raised)"
+    from ..formulas.commands import step_index
+    from .test_code import frame_with
+    from .guitest import close
+    frame = frame_with(index_formula('x', (1, '2')))
+    try:
+        editor, model = frame.editor, frame.document.textmodel
+        editor.set_index(model.get_text().index('2'))
+        step_index(editor, -1)
+        assert formulas_in(model) == ['x{2}']
+        step_index(editor, -1)
+        assert formulas_in(model) == ['x_{2}']
+        editor.set_index(model.get_text().index('x') + 1)
+        step_index(editor, 1)
+        editor.insert_text('n')
+        assert formulas_in(model) == ['x^{n}_{2}']
+    finally:
+        close(frame)
+
+
+def test_M_55():
+    "M-55: ungrouping: the button Ungroup, Backspace at a group's start, "
+    "Delete at its end - its content stays; an empty group is deleted; "
+    "a formula in the text ungrouped: its content becomes text"
+    from ..textmodel.texeltree import grouped
+    from .test_code import frame_with
+    from .guitest import close, click_button
+    formula = Formula(grouped([Text('x+'), Formula(Text('ab')),
+                               Formula(None, 1)]))
+    frame = frame_with(Group([Text('a '), formula, NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        j = model.get_text().index('ab')
+        editor.set_index(j + 1)
+        panel.update()
+        click_button(panel.ungroup)
+        assert formulas_in(model) == ['x+ab^{}']
+        editor.undo()
+        editor.set_index(j)  # at the group's start
+        editor.controller.handle_action('del_left', False)
+        assert formulas_in(model) == ['x+ab^{}']
+        editor.undo()
+        editor.set_index(j + 2)  # at its end
+        editor.controller.handle_action('delete', False)
+        assert formulas_in(model) == ['x+ab^{}']
+        k = model.get_text().index('ab') + 3  # in the empty superscript
+        editor.set_index(k)
+        editor.controller.handle_action('del_left', False)
+        assert formulas_in(model) == ['x+ab']
+        editor.set_index(model.get_text().index('x'))  # the formula
+        editor.controller.handle_action('del_left', False)
+        assert formulas_in(model) == []
+        assert 'a x+ab' in model.get_text()
+    finally:
+        close(frame)
+
+
+def test_M_56():
+    "M-56: the card names the group by where it is - Formula (in the "
+    "text), Group (in math), Superscript/Subscript; Ungroup only in a "
+    "group"
+    from ..textmodel.texeltree import grouped
+    from ..formulas.formula import Root
+    from .test_code import frame_with
+    from .guitest import close
+    formula = Formula(grouped([Text('x'), Formula(Text('ab')),
+                               Formula(Text('c'), 1), Root(Text('r'))]))
+    frame = frame_with(Group([Text('a '), formula, NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        text = frame.document.textmodel.get_text()
+        expected = ((text.index('x'), "Formula", True),
+                    (text.index('ab'), "Group", True),
+                    (text.index('c'), "Superscript", True),
+                    (text.index('r'), "Root", False))
+        for j, name, ungroup in expected:
+            editor.set_index(j)
+            panel.update()
+            assert panel.current.GetLabel() == name, (j, name)
+            assert panel.ungroup.IsShown() == ungroup
+    finally:
+        close(frame)
