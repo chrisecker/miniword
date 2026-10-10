@@ -592,8 +592,11 @@ def math_list(texel, style, device=None, level=0):
             x, shift = limit_place(base, base_x, box, up, size)
         else:
             x = start
-            if up and isinstance(base, AtomBox):
-                # (TeX: the lower one by the italic correction left)
+            if isinstance(base, AtomBox) and base.char in OPS:
+                if not up:  # (OpenType MATH: the lower one left)
+                    x -= base.italic_correction()
+            elif up and isinstance(base, AtomBox):
+                # (TeX: the upper one by the italic correction right)
                 x += base.italic_correction()
             shift = script_shift(base, up, size)
             if stacked:  # keep the gap to the one before (TeX)

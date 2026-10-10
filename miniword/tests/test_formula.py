@@ -563,9 +563,10 @@ def test_M_24():
 
 
 def test_M_25():
-    "M-25: an operator centered on the math axis; its indices beside "
-    "(the upper one by the italic correction to the right) or over and "
-    "under it, centered"
+    "M-25: an operator centered on the math axis; its indices beside - "
+    "the upper one at its end, the lower one by the italic correction to "
+    "the left (OpenType MATH, MathML Core) - or over and under it, "
+    "centered"
     from ..formulas.formula import C
     font = math_font()
     box, _ = formula_box_of(op_formula('∫', {}, (-1, '0'), (1, '1')))
@@ -578,6 +579,7 @@ def test_M_25():
     assert abs(middle - axis) < 1e-6
     ic = font.get_math_glyph_italics_correction(op.gid) * s
     assert abs(pos[one][0] - pos[zero][0] - ic) < 1e-6
+    assert abs(pos[one][0] - (pos[op][0] + op.width)) < 1e-6
     box, _ = formula_box_of(op_formula('∑', {'limits': 'over'},
                                        (-1, 'k'), (1, 'n')))
     op, k, n = all_atoms(box)
