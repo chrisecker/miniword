@@ -1435,7 +1435,7 @@ def test_11():
 def test_12(load=_load_mistune):
     "table import"
     from miniword.textmodel.utils import iter_paragraphs
-    from miniword.textmodel.texeltree import NewLine, get_text
+    from miniword.textmodel.texeltree import get_text
     from miniword.tables import Table as TableTexel
     md = "| A | B |\n| --- | --- |\n| C | D |\n"
     doc = load(md)
@@ -1616,7 +1616,7 @@ def test_20():
 def test_21(load=_load_mistune):
     "footnote import"
     from miniword.textmodel.utils import iter_paragraphs
-    from miniword.textmodel.texeltree import NewLine, get_text
+    from miniword.textmodel.texeltree import get_text
     from miniword.footnotes.footnotes import Footnote
     md = "Hello[^1] world.\n\n[^1]: Footnote text.\n"
     doc = load(md)
@@ -1835,7 +1835,7 @@ def test_34():
 
 
 if __name__ == '__main__':
-    import tempfile, os, sys
+    import tempfile, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
     sample = """\

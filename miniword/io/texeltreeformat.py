@@ -50,7 +50,7 @@ import re
 from ..textmodel.texeltree import (
     Text, Single, Group, Container, NewLine, Tabulator,
     NL, TAB, ENDMARK, EMPTYSTYLE,
-    as_style, grouped, join, length, depth,
+    as_style, grouped, join, length,
     iter_childs, takeout
 )
 from ..textmodel.styles import Style
@@ -974,7 +974,7 @@ def test_04():
 
 def test_07():
     "Roundtrip: BR (forced line break)"
-    from ..textmodel.texeltree import get_text, as_style
+    from ..textmodel.texeltree import get_text
     br = BR()
     root = Group([Text("line1"), br, NL])
     out = serialize(root)
