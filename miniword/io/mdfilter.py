@@ -1086,11 +1086,11 @@ def _table_grid(node):
 def _formula_runs(texel):
     """The text runs of a formula's content texel, also in its
     containers; None for a foreign texel (not a formula's element)."""
-    from miniword.formulas.formula import runs, Formula, Fraction, Root
+    from miniword.formulas.formula import runs, MathGroup, Fraction, Root
     for item in runs(texel):
         if isinstance(item, tuple):
             yield item
-        elif isinstance(item, (Formula, Fraction, Root)):
+        elif isinstance(item, (MathGroup, Fraction, Root)):
             for slot in item.childs[1::2]:
                 yield from _formula_runs(slot)
         else:

@@ -220,7 +220,7 @@ class Factory:
         """Raw, collapsed: only its icon."""
         return self.raw_icon(texel.lang, parstyle)
 
-    def Formula_handler(self, texel, parstyle):
+    def MathGroup_handler(self, texel, parstyle):
         """An inline formula: its characters as math atoms; raised or
         lowered like an index alone in the text."""
         style = self.stylesheet.mk_style(parstyle, {})

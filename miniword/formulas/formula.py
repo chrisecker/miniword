@@ -1,5 +1,5 @@
 """
-Formulas (develnotes/math_plan.md): the texels Formula (a group, also
+Formulas (develnotes/math_plan.md): the texels MathGroup (a group, also
 raised or lowered as an index), Fraction and Root, their LaTeX and their
 layout - characters as math atoms, set by TeX's rules with the font's
 MATH constants. Metrics and glyphs come from HarfBuzz only.
@@ -27,7 +27,7 @@ def math_font():
     return _font
 
 
-class Formula(Container):
+class MathGroup(Container):
     """A formula - a group (develnotes/math_group_concept.md): its
     content in math, each character an atom. Its level: 0, or raised
     (1) or lowered (-1) like an index."""
@@ -84,7 +84,7 @@ class Root(Container):
 
 
 # the math elements; each can also stand alone in the text
-MATH = (Formula, Fraction, Root)
+MATH = (MathGroup, Fraction, Root)
 
 
 def elements(texel):
@@ -182,7 +182,7 @@ def tex(texel):
             result += '%s{%s}' % (script, tex(item.childs[1]))
             scripts += script
             continue
-        if isinstance(item, Formula):  # (pasted) a group
+        if isinstance(item, MathGroup):  # (pasted) a group
             text = '{%s}' % tex(item.childs[1])
         elif isinstance(item, Fraction):
             text = '\\frac{%s}{%s}' % (tex(item.childs[1]),
@@ -204,7 +204,7 @@ def tex(texel):
 
 def element_tex(elem):
     """A math element (alone in the text) in LaTeX, without the $."""
-    if isinstance(elem, Formula) and elem.level == 0:
+    if isinstance(elem, MathGroup) and elem.level == 0:
         return elem.tex
     return tex(elem)
 
@@ -212,7 +212,7 @@ def element_tex(elem):
 def is_script(elem):
     """Is elem an index: a formula raised or lowered? Its base is the
     atom before it; deeper: an index in an index's content."""
-    return isinstance(elem, Formula) and elem.level != 0
+    return isinstance(elem, MathGroup) and elem.level != 0
 
 
 # Atom classes (TeX); a character not listed is an ord
@@ -554,7 +554,7 @@ def math_list(texel, style, device=None, level=0):
                 box = fraction_box(elem, style, device, level)
             elif isinstance(elem, Root):
                 box = root_box(elem, style, device, level)
-            elif isinstance(elem, Formula):  # (pasted) a group
+            elif isinstance(elem, MathGroup):  # (pasted) a group
                 box = FormulaBox([SepBox(size, device),
                                   math_list(elem.childs[1], style, device,
                                             level),

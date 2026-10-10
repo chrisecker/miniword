@@ -7,7 +7,7 @@ degree on and off.
 
 from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
-from .formula import Formula, Fraction, Root, MATH, is_script
+from .formula import MathGroup, Fraction, Root, MATH, is_script
 
 
 def container_at(editor, cls, j1, j2):
@@ -45,7 +45,7 @@ def insert_math(editor, texel, offset):
         i = editor.index
         if not isinstance(texel, (Fraction, Root)) \
                 and container_at(editor, MATH, i, i) is None:
-            texel, offset = Formula(texel), offset + 1
+            texel, offset = MathGroup(texel), offset + 1
         editor.insert_texel(texel)
     editor.set_index(i + offset)
 
@@ -62,7 +62,7 @@ def index_target(editor):
     selection into a new one."""
     j1, j2 = sorted(editor.selection)
     if j1 < j2:
-        found = container_at(editor, Formula, j1, j2)
+        found = container_at(editor, MathGroup, j1, j2)
         if found is None or (j1, j2) != (found[0] + 1,
                                          found[0] + length(found[1]) - 1):
             return None  # the selection is not a group's content
@@ -89,12 +89,12 @@ def step_index(editor, delta):
     with editor.atomic():
         if found is None:
             editor.remove_range(j1, j2)
-            editor.insert_texel(Formula(content, delta))
+            editor.insert_texel(MathGroup(content, delta))
             i, n = j1, j2 - j1
         else:
             i, group = found
             content = group.childs[1]
-            replace(editor, i, group, Formula(content, group.level + delta))
+            replace(editor, i, group, MathGroup(content, group.level + delta))
             n = length(content)
     select(editor, i + 1, i + 1 + n)
 
@@ -103,7 +103,7 @@ def ungroup(editor):
     """Ungroup the innermost group holding the cursor (the selection): it
     is replaced by its content (selected) - an empty one deleted."""
     j1, j2 = sorted(editor.selection)
-    found = container_at(editor, Formula, j1, j2)
+    found = container_at(editor, MathGroup, j1, j2)
     if found is None:
         return
     i, group = found
@@ -119,7 +119,7 @@ def insert_formula(editor):
     with editor.atomic():
         editor.remove()
         i = editor.index
-        editor.insert_texel(Formula())
+        editor.insert_texel(MathGroup())
     editor.set_index(i + 1)
 
 
@@ -127,7 +127,7 @@ def insert_integral(editor):
     """Insert an integral with empty limits (outside math in a new
     formula: the sign alone would be a plain character); the cursor goes
     into the lower limit."""
-    texel = grouped([Text('\u222b'), Formula(None, -1), Formula(None, 1)])
+    texel = grouped([Text('\u222b'), MathGroup(None, -1), MathGroup(None, 1)])
     insert_math(editor, texel, 2)
 
 

@@ -13,7 +13,7 @@ from ..ui.flatbutton import FlatButton
 from ..ui.colours import colours
 from ..mdelements.panel import hint
 from ..textmodel.utils import iter_leafes, get_path
-from .formula import Formula, Fraction, Root, MATH, is_script
+from .formula import MathGroup, Fraction, Root, MATH, is_script
 from .commands import container_at, step_index, index_target, \
     insert_formula, insert_integral, insert_fraction, insert_root, \
     set_degree, ungroup
@@ -62,7 +62,7 @@ def element_name(editor, j1, j2):
     for i1, i2, node in get_path(editor.target.texel, j1):
         if not (isinstance(node, MATH) and i1 < j1 and j2 < i2):
             continue
-        if isinstance(node, Formula):
+        if isinstance(node, MathGroup):
             name = group_name(node, name is not None)
         else:
             name = NAMES[type(node)]
@@ -179,7 +179,7 @@ class MathPanel(SidePanel):
         editor = self.editor
         j1, j2 = sorted(editor.selection)
         in_formula = container_at(editor, MATH, j1, j2) is not None
-        group = container_at(editor, Formula, j1, j2)
+        group = container_at(editor, MathGroup, j1, j2)
         name = element_name(editor, j1, j2)
         self.current.SetLabel(name or "\u2013")
         root = container_at(editor, Root, j1, j2)
@@ -188,7 +188,7 @@ class MathPanel(SidePanel):
         self.degree_row.ShowItems(name == "Root")
         innermost = container_at(editor, MATH, j1, j2)
         is_group = innermost is not None \
-            and isinstance(innermost[1], Formula)
+            and isinstance(innermost[1], MathGroup)
         self.ungroup.Show(is_group)
         if group and is_script(group[1]):
             self.level.ChangeValue(group_name(group[1], True))

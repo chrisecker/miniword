@@ -10,7 +10,7 @@ from ..texteditor.editor import Editor
 from ..textmodel.texeltree import length
 from ..layout.boxes import find_box_at
 from ..textmodel.utils import get_path
-from .formula import Formula, MATH, FormulaBox, RootBox, FractionBox, \
+from .formula import MathGroup, MATH, FormulaBox, RootBox, FractionBox, \
     ScriptBox, place_at
 from .commands import container_at, step_index, ungroup
 
@@ -72,7 +72,7 @@ class FormulaController(ElementController):
         if editor.has_selection():
             return False
         j = editor.index
-        found = container_at(editor, Formula, j, j)
+        found = container_at(editor, MathGroup, j, j)
         if found is None:
             return False
         i, group = found

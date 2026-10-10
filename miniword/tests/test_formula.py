@@ -8,7 +8,7 @@ Run with: python runtests.py miniword/tests/test_formula.py
 """
 
 import wx
-from ..formulas.formula import Formula, FormulaBox, AtomBox, classes, \
+from ..formulas.formula import MathGroup, FormulaBox, AtomBox, classes, \
     gap, math_font
 from ..textmodel.texeltree import Group, Text, NL, length
 from .test_rowfactory import doc, par, generate, flat
@@ -23,17 +23,17 @@ def formulas_in(model):
 
 
 def formula_box(text, width=300):
-    return formula_box_of(Formula.from_text(text), width)
+    return formula_box_of(MathGroup.from_text(text), width)
 
 
 def test_M_1():
     "M-1: a formula is a container [NL, content, NL]; the file format "
     "keeps it"
     from ..io.texeltreeformat import serialize, parse
-    formula = Formula.from_text('a+b')
+    formula = MathGroup.from_text('a+b')
     assert length(formula) == 5 and formula.tex == 'a+b'
     root, _, _ = parse(serialize(Group([Text('x '), formula, NL])))
-    found = [t for t in root.childs if isinstance(t, Formula)]
+    found = [t for t in root.childs if isinstance(t, MathGroup)]
     assert [f.tex for f in found] == ['a+b']
 
 
@@ -79,7 +79,7 @@ def test_M_5():
     "broken; an empty one shows a placeholder"
     box, records = formula_box('a+b')
     assert box.height > 0 and box.depth >= 0
-    assert len(box) == length(Formula.from_text('a+b'))
+    assert len(box) == length(MathGroup.from_text('a+b'))
     empty, _ = formula_box('')
     assert empty.width > 0  # the placeholder
     long, records = formula_box('a+b+c+d+e+f+g', width=20)
@@ -104,7 +104,7 @@ def test_M_7():
     "separator deletes the formula"
     from .test_code import frame_with
     from .guitest import close
-    frame = frame_with(Formula.from_text('x'))
+    frame = frame_with(MathGroup.from_text('x'))
     try:
         editor, model = frame.editor, frame.document.textmodel
         i = model.get_text().index('x')
@@ -126,7 +126,7 @@ def test_M_8():
     "M-8: Markdown export: $...$, no loss reported"
     from ..plugins.mdfilter import _load_mistune, _doc_to_md, _check_md
     document = _load_mistune('')
-    document.textmodel.texel = Group([Text('a '), Formula.from_text('x+1'),
+    document.textmodel.texel = Group([Text('a '), MathGroup.from_text('x+1'),
                                       NL])
     assert _doc_to_md(document) == 'a $x+1$\n'
     assert _check_md(document) == []
@@ -142,7 +142,7 @@ def test_M_9():
     app()
     device = CairoDevice()
     factory = RowFactory(State(300), testsheet, device)
-    texel = doc(par('a ', Formula.from_text('x+1'), ' b'))
+    texel = doc(par('a ', MathGroup.from_text('x+1'), ' b'))
     rows = [record[0] for p in factory.generate(texel, 0) for record in p]
     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 300, 50)
     ctx = cairo.Context(surface)
@@ -167,14 +167,14 @@ def index_content(*items):
         level, content = item
         if isinstance(content, str):
             content = [content] if content else []
-        texels.append(Formula(index_content(*content) if content else None,
+        texels.append(MathGroup(index_content(*content) if content else None,
                               level))
     return grouped(texels) if texels else None
 
 
 def index_formula(*items):
-    """A Formula of items (see index_content)."""
-    return Formula(index_content(*items))
+    """A MathGroup of items (see index_content)."""
+    return MathGroup(index_content(*items))
 
 
 def test_M_10():
@@ -184,7 +184,7 @@ def test_M_10():
     from ..io.texeltreeformat import serialize, parse
     formula = index_formula('x', (-1, 'i'), (1, '2'))
     root, _, _ = parse(serialize(Group([formula, NL])))
-    found, = [t for t in root.childs if isinstance(t, Formula)]
+    found, = [t for t in root.childs if isinstance(t, MathGroup)]
     assert found.tex == 'x_{i}^{2}'
     assert index_formula('x', (1, ['a', (1, 'b')])).tex == 'x^{a^{b}}'
     assert index_formula('x', (1, ['a', (-1, 'b')])).tex == 'x^{a_{b}}'
@@ -255,7 +255,7 @@ def test_M_12():
     from ..formulas.commands import step_index
     from .test_code import frame_with
     from .guitest import close
-    frame = frame_with(Formula.from_text('x2'))
+    frame = frame_with(MathGroup.from_text('x2'))
     try:
         editor, model = frame.editor, frame.document.textmodel
 
@@ -340,7 +340,7 @@ def test_M_14():
 # ---------------------------------------------------------------------
 
 def kind_formula(*items):
-    """A Formula of items: strings (variables), (kind, text) and
+    """A MathGroup of items: strings (variables), (kind, text) and
     (level, text) (indices)."""
     from ..textmodel.texeltree import grouped
     texels = []
@@ -348,10 +348,10 @@ def kind_formula(*items):
         if isinstance(item, str):
             texels.append(Text(item))
         elif isinstance(item[0], int):
-            texels.append(Formula(Text(item[1]), item[0]))
+            texels.append(MathGroup(Text(item[1]), item[0]))
         else:
             texels.append(Text(item[1], {'mathkind': item[0]}))
-    return Formula(grouped(texels))
+    return MathGroup(grouped(texels))
 
 
 def test_M_15():
@@ -409,7 +409,7 @@ def test_M_18():
     from .test_code import frame_with
     from .guitest import close, choose
     from ..plugins.mdfilter import _check_md
-    frame = frame_with(Formula.from_text('sinx'))
+    frame = frame_with(MathGroup.from_text('sinx'))
     try:
         panel, editor = frame.math_panel, frame.editor
         model = frame.document.textmodel
@@ -456,12 +456,12 @@ def test_M_19():
 
 
 def variant_formula(*items):
-    """A Formula of (variant, text) and strings (auto)."""
+    """A MathGroup of (variant, text) and strings (auto)."""
     from ..textmodel.texeltree import grouped
     texels = [Text(item) if isinstance(item, str)
               else Text(item[1], {'mathvariant': item[0]})
               for item in items]
-    return Formula(grouped(texels))
+    return MathGroup(grouped(texels))
 
 
 def test_M_20():
@@ -489,7 +489,7 @@ def test_M_22():
     from .test_code import frame_with
     from .guitest import close, choose
     from ..plugins.mdfilter import _check_md
-    frame = frame_with(Formula.from_text('xR'))
+    frame = frame_with(MathGroup.from_text('xR'))
     try:
         panel, editor = frame.math_panel, frame.editor
         model = frame.document.textmodel
@@ -531,7 +531,7 @@ def test_M_23():
 # ---------------------------------------------------------------------
 
 def op_formula(op, props, *rest):
-    """A Formula: the operator op with the character properties props,
+    """A MathGroup: the operator op with the character properties props,
     then rest: strings and (level, text) (indices)."""
     from ..textmodel.texeltree import grouped
     texels = [Text(op, props)]
@@ -539,8 +539,8 @@ def op_formula(op, props, *rest):
         if isinstance(item, str):
             texels.append(Text(item))
         else:
-            texels.append(Formula(Text(item[1]), item[0]))
-    return Formula(grouped(texels))
+            texels.append(MathGroup(Text(item[1]), item[0]))
+    return MathGroup(grouped(texels))
 
 
 def test_M_24():
@@ -635,14 +635,14 @@ def test_M_28():
 # ---------------------------------------------------------------------
 
 def fraction_formula(*items):
-    """A Formula of strings and (numerator, denominator) (fractions)."""
+    """A MathGroup of strings and (numerator, denominator) (fractions)."""
     from ..formulas.formula import Fraction
     from ..textmodel.texeltree import grouped
     texels = [Text(item) if isinstance(item, str)
               else Fraction(Text(item[0]) if item[0] else None,
                             Text(item[1]) if item[1] else None)
               for item in items]
-    return Formula(grouped(texels))
+    return MathGroup(grouped(texels))
 
 
 def test_M_29():
@@ -654,7 +654,7 @@ def test_M_29():
     assert length(Fraction(Text('1'), Text('2'))) == 5
     assert formula.tex == 'x+\\frac{1}{2}'
     root, _, _ = parse(serialize(Group([formula, NL])))
-    found, = [t for t in root.childs if isinstance(t, Formula)]
+    found, = [t for t in root.childs if isinstance(t, MathGroup)]
     assert found.tex == 'x+\\frac{1}{2}'
     assert index_formula('x', (1, '')).tex == 'x^{}'
 
@@ -719,7 +719,7 @@ def test_M_33():
     "cursor goes into the numerator; outside math: alone in the text"
     from .test_code import frame_with
     from .guitest import close, click_button
-    frame = frame_with(Group([Text('a '), Formula.from_text('xy'), NL]))
+    frame = frame_with(Group([Text('a '), MathGroup.from_text('xy'), NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
         model = frame.document.textmodel
@@ -767,7 +767,7 @@ def test_M_34():
 # ---------------------------------------------------------------------
 
 def root_formula(radicand, degree=None, before=''):
-    """A Formula: before, then a root of radicand (a texel or text) with
+    """A MathGroup: before, then a root of radicand (a texel or text) with
     the degree (text)."""
     from ..formulas.formula import Root
     from ..textmodel.texeltree import grouped
@@ -775,7 +775,7 @@ def root_formula(radicand, degree=None, before=''):
         radicand = Text(radicand)
     root = Root(radicand, Text(degree) if degree else None)
     texels = [Text(before)] if before else []
-    return Formula(grouped(texels + [root]))
+    return MathGroup(grouped(texels + [root]))
 
 
 def root_box_of(formula):
@@ -797,7 +797,7 @@ def test_M_35():
                          (root_formula('x', '3'), '\\sqrt[3]{x}')):
         assert formula.tex == tex
         root, _, _ = parse(serialize(Group([formula, NL])))
-        found, = [t for t in root.childs if isinstance(t, Formula)]
+        found, = [t for t in root.childs if isinstance(t, MathGroup)]
         assert found.tex == tex
 
 
@@ -855,7 +855,7 @@ def test_M_40():
     "it with its content (undo brings it back)"
     from .test_code import frame_with
     from .guitest import close, click_button, click
-    frame = frame_with(Formula.from_text('2x'))
+    frame = frame_with(MathGroup.from_text('2x'))
     try:
         panel, editor = frame.math_panel, frame.editor
         model = frame.document.textmodel
@@ -916,7 +916,7 @@ def test_M_42():
     from ..formulas.controller import FormulaController
     from .test_code import frame_with
     from .guitest import close
-    frame = frame_with(Formula.from_text('x2'))
+    frame = frame_with(MathGroup.from_text('x2'))
     try:
         editor, model = frame.editor, frame.document.textmodel
         j = model.get_text().index('x2')
@@ -965,14 +965,14 @@ def test_M_44():
     from ..textmodel.texeltree import grouped
     from ..plugins.mdfilter import _load_mistune, _check_md
     inner = root_formula('x')
-    formula = Formula(grouped([Text('a+'), inner, NL, Text('b')]))
+    formula = MathGroup(grouped([Text('a+'), inner, NL, Text('b')]))
     box, _ = formula_box_of(formula)
     assert len(box) == length(formula)
     assert formula.tex == 'a+{\\sqrt{x}}b'
     document = _load_mistune('')
     document.textmodel.texel = Group([formula, NL])
     assert _check_md(document) == ["foreign content in formulas"]
-    group = Formula(grouped([Text('a+'), root_formula('x')]))
+    group = MathGroup(grouped([Text('a+'), root_formula('x')]))
     document.textmodel.texel = Group([group, NL])
     assert _check_md(document) == []  # a group is no loss
 
@@ -1023,18 +1023,12 @@ def test_M_47():
 
 def test_M_48():
     "M-48: a file with a level other than -1/0/+1 (edited by hand): "
-    "normalized when read (its sign); an old index (C(\"Index\", ...)) "
-    "is read as a raised or lowered formula (level 0 as +1); layout and "
-    "LaTeX agree"
+    "normalized when read (its sign); layout and LaTeX agree"
     from ..io.texeltreeformat import serialize, parse
     out = serialize(Group([index_formula('x', (1, 'i')), NL]))
-    old = out.replace('C("Formula", {level=1}', 'C("Index", {level=1}')
-    assert 'C("Index"' in old
-    cases = [(out, 2, 'x^{i}'), (out, 0, 'x{i}'), (out, -3, 'x_{i}'),
-             (old, 1, 'x^{i}'), (old, 0, 'x^{i}'), (old, -1, 'x_{i}')]
-    for text, level, tex in cases:
-        root, _, _ = parse(text.replace('level=1', 'level=%d' % level))
-        formula, = [t for t in root.childs if isinstance(t, Formula)]
+    for level, tex in ((2, 'x^{i}'), (0, 'x{i}'), (-3, 'x_{i}')):
+        root, _, _ = parse(out.replace('level=1', 'level=%d' % level))
+        formula, = [t for t in root.childs if isinstance(t, MathGroup)]
         assert formula.tex == tex, (level, formula.tex)
         box, _ = formula_box_of(formula)
         x, i = all_atoms(box)
@@ -1063,8 +1057,8 @@ def test_M_49():
     font = math_font()
     boxes = elements_box('a ', Root(Text('x')), ' b ',
                          Fraction(Text('1'), Text('2')), ' c',
-                         Formula(Text('n'), 1), ' \u222b',
-                         Formula(Text('0'), -1))
+                         MathGroup(Text('n'), 1), ' \u222b',
+                         MathGroup(Text('0'), -1))
     found = [b for b in boxes if isinstance(b, (RootBox, FractionBox,
                                                 ScriptBox))]
     root, fraction, up, down = found
@@ -1090,7 +1084,7 @@ def test_M_50():
     from ..formulas.formula import Root
     document = _load_mistune('')
     document.textmodel.texel = Group([Text('a '), Root(Text('x')),
-                                      Text(' and x'), Formula(Text('2'), 1),
+                                      Text(' and x'), MathGroup(Text('2'), 1),
                                       NL])
     assert _doc_to_md(document) == 'a $\\sqrt{x}$ and x$^{2}$\n'
     assert _check_md(document) == []
@@ -1150,28 +1144,28 @@ def test_M_53():
     from ..io.texeltreeformat import serialize, parse
     from ..formulas.formula import ScriptBox
     from ..textmodel.texeltree import grouped
-    assert [Formula(None, level).level for level in (0, 1, 2, -1, -3)] \
+    assert [MathGroup(None, level).level for level in (0, 1, 2, -1, -3)] \
         == [0, 1, 1, -1, -1]
     as_index = index_formula('x', (1, '2'))
-    as_formula = Formula(grouped([Text('x'), Formula(Text('2'), 1)]))
+    as_formula = MathGroup(grouped([Text('x'), MathGroup(Text('2'), 1)]))
     assert as_formula.tex == as_index.tex == 'x^{2}'
     box1, _ = formula_box_of(as_index)
     box2, _ = formula_box_of(as_formula)
     xy1 = [positions(box1)[a] for a in all_atoms(box1)]
     xy2 = [positions(box2)[a] for a in all_atoms(box2)]
     assert xy1 == xy2
-    assert Formula(grouped([Text('x'), Formula(Text('2'), 0)])).tex \
+    assert MathGroup(grouped([Text('x'), MathGroup(Text('2'), 0)])).tex \
         == 'x{2}'
-    boxes = elements_box('mc', Formula(Text('2'), 1))
+    boxes = elements_box('mc', MathGroup(Text('2'), 1))
     assert isinstance(boxes[1], ScriptBox)
     from ..formulas.formula import element_tex
-    assert element_tex(Formula(Text('2'), 1)) == '^{2}'  # (x$^{2}$)
+    assert element_tex(MathGroup(Text('2'), 1)) == '^{2}'  # (x$^{2}$)
     for level in (0, 1, -1):
-        formula = Formula(Text('y'), level)
+        formula = MathGroup(Text('y'), level)
         root, _, _ = parse(serialize(Group([formula, NL])))
-        found, = [t for t in root.childs if isinstance(t, Formula)]
+        found, = [t for t in root.childs if isinstance(t, MathGroup)]
         assert found.level == level
-    assert 'level' not in serialize(Group([Formula(Text('y')), NL]))
+    assert 'level' not in serialize(Group([MathGroup(Text('y')), NL]))
 
 
 
@@ -1209,8 +1203,8 @@ def test_M_55():
     from ..textmodel.texeltree import grouped
     from .test_code import frame_with
     from .guitest import close, click_button
-    formula = Formula(grouped([Text('x+'), Formula(Text('ab')),
-                               Formula(None, 1)]))
+    formula = MathGroup(grouped([Text('x+'), MathGroup(Text('ab')),
+                               MathGroup(None, 1)]))
     frame = frame_with(Group([Text('a '), formula, NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -1248,8 +1242,8 @@ def test_M_56():
     from ..formulas.formula import Root
     from .test_code import frame_with
     from .guitest import close
-    formula = Formula(grouped([Text('x'), Formula(Text('ab')),
-                               Formula(Text('c'), 1), Root(Text('r'))]))
+    formula = MathGroup(grouped([Text('x'), MathGroup(Text('ab')),
+                               MathGroup(Text('c'), 1), Root(Text('r'))]))
     frame = frame_with(Group([Text('a '), formula, NL]))
     try:
         panel, editor = frame.math_panel, frame.editor

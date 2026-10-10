@@ -23,35 +23,35 @@
 T('Atoms and spacing')
 NL({base="h2"})
 T('Bin and rel: ')
-C("Formula",
+C("MathGroup",
   [T('a+b=c')]
 )
 T(', a minus sign: ')
-C("Formula",
+C("MathGroup",
   [T('-x')]
 )
 T(', after a relation: ')
-C("Formula",
+C("MathGroup",
   [T('y=-x')]
 )
 T('.')
 NL
 T('Sets: ')
-C("Formula",
+C("MathGroup",
   [T('x∈A∪B')]
 )
 T(', ')
-C("Formula",
+C("MathGroup",
   [T('A⊆B⇒x∉C')]
 )
 T(', punctuation: ')
-C("Formula",
+C("MathGroup",
   [T('f(x,y)')]
 )
 T('.')
 NL
 T('An empty formula (placeholder): ')
-C("Formula",
+C("MathGroup",
   [T('')]
 )
 T('.')
@@ -59,11 +59,11 @@ NL
 T('Italic automatic')
 NL({base="h2"})
 T('Latin letters italic, digits upright: ')
-C("Formula",
+C("MathGroup",
   [T('x1h')]
 )
 T(', Greek: ')
-C("Formula",
+C("MathGroup",
   [T('αβ+ΓΔ')]
 )
 T('.')
@@ -71,56 +71,56 @@ NL
 T('Indices')
 NL({base="h2"})
 T('Sub and superscript stacked: ')
-C("Formula",
-  [T('x'), C("Formula", {level=-1},
+C("MathGroup",
+  [T('x'), C("MathGroup", {level=-1},
   [T('i')]
-), C("Formula", {level=1},
+), C("MathGroup", {level=1},
   [T('2')]
 )]
 )
 T(', ')
-C("Formula",
-  [T('e'), C("Formula", {level=1},
+C("MathGroup",
+  [T('e'), C("MathGroup", {level=1},
   [T('-x')]
 )]
 )
 T(', ')
-C("Formula",
-  [T('(a+b)'), C("Formula", {level=1},
+C("MathGroup",
+  [T('(a+b)'), C("MathGroup", {level=1},
   [T('2')]
 )]
 )
 T('.')
 NL
 T('Nested (an index in an index): ')
-C("Formula",
-  [T('x'), C("Formula", {level=1},
-  [T('a'), C("Formula", {level=1},
+C("MathGroup",
+  [T('x'), C("MathGroup", {level=1},
+  [T('a'), C("MathGroup", {level=1},
   [T('b')]
 )]
 )]
 )
 T(', ')
-C("Formula",
-  [T('A'), C("Formula", {level=-1},
-  [T('k'), C("Formula", {level=-1},
+C("MathGroup",
+  [T('A'), C("MathGroup", {level=-1},
+  [T('k'), C("MathGroup", {level=-1},
   [T('n')]
 )]
 )]
 )
 T(', mixed: ')
-C("Formula",
-  [T('x'), C("Formula", {level=1},
-  [T('a'), C("Formula", {level=-1},
+C("MathGroup",
+  [T('x'), C("MathGroup", {level=1},
+  [T('a'), C("MathGroup", {level=-1},
   [T('b')]
 )]
 )]
 )
 T(', two superscripts: ')
-C("Formula",
-  [T('x'), C("Formula", {level=1},
+C("MathGroup",
+  [T('x'), C("MathGroup", {level=1},
   [T('a')]
-), C("Formula", {level=1},
+), C("MathGroup", {level=1},
   [T('b')]
 )]
 )
@@ -129,29 +129,29 @@ NL
 T('Kind: name and text')
 NL({base="h2"})
 T('Names: ')
-C("Formula",
-  [T('sin', {mathkind="name"}), C("Formula", {level=1},
+C("MathGroup",
+  [T('sin', {mathkind="name"}), C("MathGroup", {level=1},
   [T('2')]
-), T('x+'), T('cos', {mathkind="name"}), C("Formula", {level=1},
+), T('x+'), T('cos', {mathkind="name"}), C("MathGroup", {level=1},
   [T('2')]
 ), T('x=1')]
 )
 T(', ')
-C("Formula",
-  [T('lim', {mathkind="name"}), C("Formula", {level=-1},
+C("MathGroup",
+  [T('lim', {mathkind="name"}), C("MathGroup", {level=-1},
   [T('n')]
-), T('a'), C("Formula", {level=-1},
+), T('a'), C("MathGroup", {level=-1},
   [T('n')]
 ), T('=0')]
 )
 T(', unknown name: ')
-C("Formula",
+C("MathGroup",
   [T('foo', {mathkind="name"}), T('(x)')]
 )
 T('.')
 NL
 T('Text: ')
-C("Formula",
+C("MathGroup",
   [T('x>0'), T(' for all ', {mathkind="text"}), T('x')]
 )
 T('.')
@@ -159,31 +159,31 @@ NL
 T('Variants')
 NL({base="h2"})
 T('Bold, double-struck: ')
-C("Formula",
+C("MathGroup",
   [T('v', {mathvariant="bold"}), T('∈'), T('R', {mathvariant="double-struck"})]
 )
 T(', fraktur: ')
-C("Formula",
+C("MathGroup",
   [T('g', {mathvariant="fraktur"})]
 )
 T(', script: ')
-C("Formula",
+C("MathGroup",
   [T('L', {mathvariant="script"})]
 )
 T(', sans-serif: ')
-C("Formula",
+C("MathGroup",
   [T('x', {mathvariant="sans-serif"})]
 )
 T(', monospace: ')
-C("Formula",
+C("MathGroup",
   [T('x', {mathvariant="monospace"})]
 )
 T(', bold italic: ')
-C("Formula",
+C("MathGroup",
   [T('x', {mathvariant="bold-italic"})]
 )
 T(', upright d: ')
-C("Formula",
+C("MathGroup",
   [T('d', {mathvariant="normal"}), T('x')]
 )
 T('.')
@@ -191,52 +191,52 @@ NL
 T('Large operators')
 NL({base="h2"})
 T('Integral: ')
-C("Formula",
-  [T('∫'), C("Formula", {level=-1},
+C("MathGroup",
+  [T('∫'), C("MathGroup", {level=-1},
   [T('0')]
-), C("Formula", {level=1},
+), C("MathGroup", {level=1},
   [T('1')]
 ), T('f(x)'), T('d', {mathvariant="normal"}), T('x')]
 )
 T(', contour: ')
-C("Formula",
-  [T('∮'), C("Formula", {level=-1},
+C("MathGroup",
+  [T('∮'), C("MathGroup", {level=-1},
   [T('C')]
 ), T('f')]
 )
 T(', sum beside: ')
-C("Formula",
-  [T('∑'), C("Formula", {level=-1},
+C("MathGroup",
+  [T('∑'), C("MathGroup", {level=-1},
   [T('k=1')]
-), C("Formula", {level=1},
+), C("MathGroup", {level=1},
   [T('n')]
 ), T('k')]
 )
 T('.')
 NL
 T('Limits over/under: ')
-C("Formula",
-  [T('∑', {limits="over"}), C("Formula", {level=-1},
+C("MathGroup",
+  [T('∑', {limits="over"}), C("MathGroup", {level=-1},
   [T('k=1')]
-), C("Formula", {level=1},
+), C("MathGroup", {level=1},
   [T('n')]
 ), T('k')]
 )
 T(', ')
-C("Formula",
-  [T('∏', {limits="over"}), C("Formula", {level=-1},
+C("MathGroup",
+  [T('∏', {limits="over"}), C("MathGroup", {level=-1},
   [T('i')]
-), T('x'), C("Formula", {level=-1},
+), T('x'), C("MathGroup", {level=-1},
   [T('i')]
 )]
 )
 T('.')
 NL
 T('Size large: ')
-C("Formula",
-  [T('∫', {opsize="large"}), C("Formula", {level=-1},
+C("MathGroup",
+  [T('∫', {opsize="large"}), C("MathGroup", {level=-1},
   [T('a')]
-), C("Formula", {level=1},
+), C("MathGroup", {level=1},
   [T('b')]
 ), T('g(t)'), T('d', {mathvariant="normal"}), T('t')]
 )
@@ -245,14 +245,14 @@ NL
 T('Fractions')
 NL({base="h2"})
 T('Simple: ')
-C("Formula",
+C("MathGroup",
   [T('x='), C("Frac",
   [T('a+b')],
   [T('2c')]
 )]
 )
 T(', empty: ')
-C("Formula",
+C("MathGroup",
   [C("Frac",
   [T('')],
   [T('')]
@@ -261,8 +261,8 @@ C("Formula",
 T('.')
 NL
 T('In an index: ')
-C("Formula",
-  [T('e'), C("Formula", {level=1},
+C("MathGroup",
+  [T('e'), C("MathGroup", {level=1},
   [C("Frac",
   [T('1')],
   [T('2')]
@@ -270,7 +270,7 @@ C("Formula",
 )]
 )
 T(', nested: ')
-C("Formula",
+C("MathGroup",
   [C("Frac",
   [T('1')],
   [T('1+'), C("Frac",
@@ -280,12 +280,12 @@ C("Formula",
 )]
 )
 T(', with indices: ')
-C("Formula",
+C("MathGroup",
   [C("Frac",
-  [T('x'), C("Formula", {level=1},
+  [T('x'), C("MathGroup", {level=1},
   [T('2')]
 )],
-  [T('y'), C("Formula", {level=-1},
+  [T('y'), C("MathGroup", {level=-1},
   [T('i')]
 )]
 )]
@@ -295,20 +295,20 @@ NL
 T('Roots')
 NL({base="h2"})
 T('Square root: ')
-C("Formula",
+C("MathGroup",
   [C("Root",
   [T('x')]
 )]
 )
 T(', with a degree: ')
-C("Formula",
+C("MathGroup",
   [C("Root",
   [T('3')],
   [T('x')]
 )]
 )
 T(', empty: ')
-C("Formula",
+C("MathGroup",
   [C("Root",
   [T('')]
 )]
@@ -316,7 +316,7 @@ C("Formula",
 T('.')
 NL
 T('Taller radicands: ')
-C("Formula",
+C("MathGroup",
   [C("Root",
   [C("Frac",
   [T('1')],
@@ -325,17 +325,17 @@ C("Formula",
 )]
 )
 T(', ')
-C("Formula",
+C("MathGroup",
   [C("Root",
-  [T('x'), C("Formula", {level=1},
+  [T('x'), C("MathGroup", {level=1},
   [T('2')]
-), T('+y'), C("Formula", {level=1},
+), T('+y'), C("MathGroup", {level=1},
   [T('2')]
 )]
 )]
 )
 T(', nested: ')
-C("Formula",
+C("MathGroup",
   [C("Root",
   [T('n')],
   [T('1+'), C("Root",
@@ -346,7 +346,7 @@ C("Formula",
 T('.')
 NL
 T('Nested deeper: ')
-C("Formula",
+C("MathGroup",
   [C("Root",
   [T('1+'), C("Root",
   [T('1+'), C("Root",
@@ -358,7 +358,7 @@ C("Formula",
 )]
 )
 T(', with a fraction: ')
-C("Formula",
+C("MathGroup",
   [C("Root",
   [T('x+'), C("Frac",
   [T('1')],
@@ -371,7 +371,7 @@ C("Formula",
 )]
 )
 T(', with degrees: ')
-C("Formula",
+C("MathGroup",
   [C("Root",
   [T('n')],
   [T('a+'), C("Root",
@@ -383,7 +383,7 @@ C("Formula",
 T('.')
 NL
 T('Very tall (assembled from parts): ')
-C("Formula",
+C("MathGroup",
   [C("Root",
   [C("Frac",
   [C("Frac",
