@@ -113,6 +113,26 @@ def ungroup(editor):
     select(editor, i, i + length(content))
 
 
+def leave_group(editor):
+    """Space in math (develnotes/math_group_concept.md): in an inner
+    group (an index, a group in math) a new empty group after it, the
+    cursor in it; in an empty group, directly in a formula or in a
+    fraction's or root's place nothing (as in LaTeX)."""
+    j = editor.index
+    path = get_path(editor.target.texel, j)
+    found = [(i1, i2, node) for i1, i2, node in path
+             if isinstance(node, MATH) and i1 < j < i2]
+    if len(found) < 2 or not isinstance(found[-1][2], MathGroup):
+        return  # (not an inner group)
+    i1, i2, group = found[-1]
+    if length(group.childs[1]) == 0:
+        return
+    with editor.atomic():
+        editor.set_index(i2)
+        editor.insert_texel(MathGroup())
+    editor.set_index(i2 + 1)
+
+
 def insert_formula(editor):
     """Insert an empty formula at the cursor (it replaces the selection);
     the cursor goes into it."""

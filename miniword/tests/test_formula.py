@@ -1290,3 +1290,47 @@ def test_M_57():
     m, x = all_atoms(box)
     pos = positions(box)
     assert abs(pos[x][0] - pos[m][0] - m.width) < 1e-6  # no bin space
+
+
+# ---------------------------------------------------------------------
+# Groups, step 6: Space leaves a group (a new one after it)
+# ---------------------------------------------------------------------
+
+def space(editor):
+    """Type a space: the controller's answer (True: handled)."""
+    from types import SimpleNamespace
+    event = SimpleNamespace(GetUnicodeKey=lambda: ord(' '))
+    return editor.controller.on_key(ord(' '), event)
+
+
+def test_M_58():
+    "M-58: Space in an inner group (an index, a group in math): a new "
+    "empty group after it, the cursor in it; in an empty group, directly "
+    "in a formula or in a fraction's place: nothing (as in LaTeX); in a "
+    "text run: a plain space"
+    from ..textmodel.texeltree import grouped
+    from ..formulas.formula import Fraction
+    from .test_code import frame_with
+    from .guitest import close
+    formula = MathGroup(grouped([
+        Text('x'), MathGroup(Text('n+1'), 1), Text('a'),
+        Fraction(Text('p'), Text('q')), MathGroup(None),
+        Text(' for all ', {'mathkind': 'text'})]))
+    frame = frame_with(Group([Text('t '), formula, NL]))
+    try:
+        editor, model = frame.editor, frame.document.textmodel
+        text = model.get_text()
+        before = formulas_in(model)
+        for j in (text.index('a', text.index('n+1')), text.index('p') + 1,
+                  text.index('q') + 3):  # formula, numerator, empty group
+            editor.set_index(j)
+            assert space(editor)  # handled: nothing
+            assert formulas_in(model) == before
+        editor.set_index(text.index('all'))
+        assert not space(editor)  # a plain space (typed by the canvas)
+        editor.set_index(text.index('n+1') + 3)  # end of the superscript
+        assert space(editor)
+        editor.insert_text('y')
+        assert formulas_in(model)[0].startswith('x^{n+1}{y}a')
+    finally:
+        close(frame)

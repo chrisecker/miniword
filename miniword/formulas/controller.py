@@ -2,7 +2,8 @@
 The cursor in math (a formula or another math element, also alone in
 the text): its place (the innermost slot) framed; Alt+Up and Alt+Down
 raise and lower (instead of moving the paragraph); Backspace at a
-group's start and Delete at its end ungroup it; Enter does nothing.
+group's start and Delete at its end ungroup it; Space leaves an inner
+group (leave_group), in a text run it is a space; Enter does nothing.
 """
 
 from ..texteditor.controller import ElementController
@@ -12,7 +13,7 @@ from ..layout.boxes import find_box_at
 from ..textmodel.utils import get_path
 from .formula import MathGroup, MATH, FormulaBox, RootBox, FractionBox, \
     ScriptBox, place_at
-from .commands import container_at, step_index, ungroup
+from .commands import container_at, step_index, ungroup, leave_group
 
 # the boxes of math elements in a row
 ROW_BOXES = (FormulaBox, RootBox, FractionBox, ScriptBox)
@@ -53,6 +54,15 @@ class FormulaController(ElementController):
             x, y, slot = place
             slot.device.draw_rect(x - 1, y - 1, slot.width + 2,
                                   slot.height + slot.depth + 2, painter)
+
+    def on_key(self, key, event):
+        if event.GetUnicodeKey() != ord(' '):
+            return False
+        style = self.editor.get_current_style()
+        if style.get('mathkind') == 'text':
+            return False  # (a plain space)
+        leave_group(self.editor)
+        return True
 
     def handle_action(self, action, shift):
         if action == 'insert_newline':
