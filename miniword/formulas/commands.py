@@ -9,7 +9,8 @@ import os
 import re
 from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
-from .formula import MathGroup, Fraction, Root, MATH, is_script, NAMES
+from .formula import MathGroup, Fraction, Root, Fence, MATH, is_script, \
+    NAMES
 from .symbols import SYMBOLS
 
 
@@ -41,12 +42,12 @@ def selected_texel(editor):
 
 def insert_math(editor, texel, offset):
     """Insert texel at the cursor, replacing the selection; outside math
-    in a new formula, unless it is a fraction or a root (alone in the
-    text). The cursor goes to offset in it."""
+    in a new formula, unless it is a fraction, a root or brackets (alone
+    in the text). The cursor goes to offset in it."""
     with editor.atomic():
         editor.remove()
         i = editor.index
-        if not isinstance(texel, (Fraction, Root)) \
+        if not isinstance(texel, (Fraction, Root, Fence)) \
                 and container_at(editor, MATH, i, i) is None:
             texel, offset = MathGroup(texel), offset + 1
         editor.insert_texel(texel)
@@ -102,11 +103,12 @@ def step_index(editor, delta):
     select(editor, i + 1, i + 1 + n)
 
 
-def ungroup(editor):
-    """Ungroup the innermost group holding the cursor (the selection): it
-    is replaced by its content (selected) - an empty one deleted."""
+def ungroup(editor, cls=MathGroup):
+    """Ungroup the innermost group (or other container of class cls)
+    holding the cursor (the selection): it is replaced by its content
+    (selected) - an empty one deleted."""
     j1, j2 = sorted(editor.selection)
-    found = container_at(editor, MathGroup, j1, j2)
+    found = container_at(editor, cls, j1, j2)
     if found is None:
         return
     i, group = found
@@ -177,6 +179,28 @@ def insert_root(editor):
         return  # (across container borders)
     n = length(radicand)
     insert_math(editor, Root(radicand if n else None), 1 + n)
+
+
+def insert_fence(editor):
+    """Insert brackets (outside math alone in the text): the selection
+    becomes their content, the cursor goes after it."""
+    content = selected_texel(editor)
+    if content is None:
+        return  # (across container borders)
+    n = length(content)
+    insert_math(editor, Fence(content if n else None), 1 + n)
+
+
+def set_fence(editor, **attributes):
+    """Change the attributes (left, right, size) of the brackets at the
+    cursor, in one undo step; the selection stays."""
+    j1, j2 = editor.selection
+    found = container_at(editor, Fence, *sorted(editor.selection))
+    if found is None:
+        return
+    i, fence = found
+    editor.set_texel_attributes(editor.abs_idx(i), fence, **attributes)
+    select(editor, j1, j2)
 
 
 def set_degree(editor, on):

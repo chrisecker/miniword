@@ -59,7 +59,7 @@ from ..mdelements.rule import Rule
 from ..mdelements.checkbox import Checkbox
 from ..mdelements.raw import Raw, RawIcon
 from ..mdelements.code import Code
-from ..formulas.formula import MathGroup, Fraction, Root
+from ..formulas.formula import MathGroup, Fraction, Root, Fence
 from ..textmodel.submodel import Footnote
 
 
@@ -267,6 +267,19 @@ def serialize_container(texel, indent=0):
         head = '%sC("MathGroup",' % pad
         if texel.level:
             head += ' %s,' % serialize_style({'level': texel.level})
+        slot = _serialize_slot(texel.childs[1], None, indent + 1)
+        return '\n'.join([head, slot, pad + ')'])
+
+    # C("Fence", {left=..., right=..., size=...}, [...]), the defaults
+    # not written
+    if isinstance(texel, Fence):
+        default = Fence()
+        props = {key: getattr(texel, key)
+                 for key in ('left', 'right', 'size')
+                 if getattr(texel, key) != getattr(default, key)}
+        head = '%sC("Fence",' % pad
+        if props:
+            head += ' %s,' % serialize_style(props)
         slot = _serialize_slot(texel.childs[1], None, indent + 1)
         return '\n'.join([head, slot, pad + ')'])
 
@@ -676,6 +689,11 @@ class _Parser:
         if ctype == 'MathGroup':
             return MathGroup(slots[0][1] if slots else Group([]),
                              dict(sep0_style or {}).get('level', 0))
+        if ctype == 'Fence':
+            d = dict(sep0_style or {})
+            return Fence(slots[0][1] if slots else None,
+                         d.get('left', '('), d.get('right', ')'),
+                         d.get('size', 'auto'))
         if ctype == 'Frac':
             return Fraction(*[content for _, content in slots[:2]])
         if ctype == 'Root' and len(slots) == 2:

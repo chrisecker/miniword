@@ -6,6 +6,7 @@ MATH constants. Metrics and glyphs come from HarfBuzz only.
 """
 
 import re
+from copy import copy as shallow_copy
 import uharfbuzz as hb
 from ..core.respath import package_dir
 from ..core.styles import VPOS_SCALE, VPOS_RAISE, VPOS_LOWER
@@ -83,8 +84,36 @@ class Root(Container):
         return None
 
 
+class Fence(Container):
+    """Brackets around the content (develnotes/math_fence_concept.md):
+    [NL, content, NL]; the brackets are attributes - left, right (a
+    character, '' none) and their size (auto: as tall as the content,
+    normal, big, Big, bigg, Bigg: TeX's fixed sizes)."""
+
+    def __init__(self, content=None, left='(', right=')', size='auto'):
+        self.childs = [NL, content or NULL_TEXEL, NL]
+        self.left, self.right, self.size = left, right, size
+        self.compute_weights()
+
+    def changed(self, key, value):
+        """A copy with the attribute key changed."""
+        clone = shallow_copy(self)
+        setattr(clone, key, value)
+        return clone
+
+    # (for editor.set_texel_attributes)
+    def set_left(self, left):
+        return self.changed('left', left)
+
+    def set_right(self, right):
+        return self.changed('right', right)
+
+    def set_size(self, size):
+        return self.changed('size', size)
+
+
 # the math elements; each can also stand alone in the text
-MATH = (MathGroup, Fraction, Root)
+MATH = (MathGroup, Fraction, Root, Fence)
 
 
 def elements(texel):
@@ -142,6 +171,11 @@ OPS = {'\u222b': 'int', '\u222c': 'iint', '\u222d': 'iiint',
        '\u22c1': 'bigvee', '\u22c0': 'bigwedge', '\u2a01': 'bigoplus',
        '\u2a02': 'bigotimes'}
 LIMITS_TEX = {'over': '\\limits', 'beside': '\\nolimits'}
+# brackets: their LaTeX (others as they are), none: '.'
+DELIMITER_TEX = {'': '.', '{': '\\{', '}': '\\}', '\u27e8': '\\langle',
+                 '\u27e9': '\\rangle', '\u2016': '\\|',
+                 '\u230a': '\\lfloor', '\u230b': '\\rfloor',
+                 '\u2308': '\\lceil', '\u2309': '\\rceil'}
 
 
 def tex_run(props, text):
@@ -191,15 +225,36 @@ def tex(texel):
             text = '\\sqrt[%s]{%s}' % (tex(item.degree), tex(item.radicand))
         elif isinstance(item, Root):
             text = '\\sqrt{%s}' % tex(item.radicand)
+        elif isinstance(item, Fence):
+            text = fence_tex(item)
         elif isinstance(item, tuple):
             text = tex_run(*item)
         else:  # foreign
             continue
-        if re.search(r'\\[a-zA-Z]+$', result) and text[:1].isalpha():
-            result += ' '  # (\\sin x)
-        result += text
+        result = tex_join(result, text)
         scripts = ''
     return result
+
+
+def tex_join(a, b):
+    """a and b, a space between a command and a letter (\\sin x)."""
+    if re.search(r'\\[a-zA-Z]+$', a) and b[:1].isalpha():
+        return a + ' ' + b
+    return a + b
+
+
+def fence_tex(fence):
+    """\\left( ... \\right), ( ... ) or \\bigl( ... \\bigr)."""
+    left, right = fence.left, fence.right
+    content = tex(fence.childs[1])
+    if fence.size == 'normal':
+        return left + content + right
+    left = DELIMITER_TEX.get(left, left)
+    right = DELIMITER_TEX.get(right, right)
+    before, after = '\\left', '\\right'
+    if fence.size != 'auto':
+        before, after = '\\%sl' % fence.size, '\\%sr' % fence.size
+    return tex_join(tex_join(before + left, content), after + right)
 
 
 def element_tex(elem):
@@ -256,7 +311,13 @@ def fixed(result):
 
 def gap(left, right):
     """The space between atoms of the classes left and right, in mu
-    (TeX: thin 3, med 4, thick 5)."""
+    (TeX: thin 3, med 4, thick 5). Brackets (fence) to the left like an
+    opening one, to the right like a closing one (as Word, MathML; TeX:
+    inner)."""
+    if left == 'fence':
+        left = 'close'
+    if right == 'fence':
+        right = 'open'
     if 'bin' in (left, right):
         return 4
     if 'rel' in (left, right):
@@ -485,6 +546,8 @@ def item_class(item):
     groups)."""
     if isinstance(item, Fraction):
         return 'inner'
+    if isinstance(item, Fence):
+        return 'fence'  # (open to the left, close to the right)
     if isinstance(item, tuple):
         return atom_class(*item)
     if isinstance(item, MathGroup):
@@ -566,6 +629,8 @@ def math_list(texel, style, device=None, level=0):
                 box = fraction_box(elem, style, device, level)
             elif isinstance(elem, Root):
                 box = root_box(elem, style, device, level)
+            elif isinstance(elem, Fence):
+                box = fence_box(elem, style, device, level)
             elif isinstance(elem, MathGroup):  # (pasted) a group
                 box = FormulaBox([SepBox(size, device),
                                   math_list(elem.childs[1], style, device,
@@ -799,11 +864,16 @@ class RootBox(MathList):
 
 
 def radical_sign(height):
-    """The radical sign at least height (font units) tall: (glyphs, top,
+    """The radical sign at least height (font units) tall."""
+    return stretched('\u221a', height)
+
+
+def stretched(char, height):
+    """The sign of char at least height (font units) tall: (glyphs, top,
     bottom, width) - glyphs: (gid, y). A variant of the font, or, taller,
     the assembly of its parts."""
     font = math_font()
-    base = gid = font.get_nominal_glyph(0x221A)
+    base = gid = font.get_nominal_glyph(ord(char))
     for variant in font.get_math_glyph_variants(base, 'TTB'):
         gid = variant.glyph
         if -font.get_glyph_extents(gid).height >= height:
@@ -890,6 +960,62 @@ def root_box(root, style, device, level):
     box.width = x + radicand.width
     box.rule = (box.height - rule_top, thickness)
     box.rule_x, box.sign = x, sign
+    return box
+
+
+class FenceBox(MathList):
+    """Brackets: the signs left and right (SignBoxes), the content
+    between; its separators at its ends."""
+    left = right = None
+
+    def can_leftappend(self):
+        return False
+
+    def get_index(self, x, y):
+        """In the content."""
+        for j1, _, x1, y1, box in self.iter_boxes(0, 0, 0):
+            if type(box) is MathList:
+                return j1 + box.get_index(x - x1, y - y1)
+
+
+# TeX's fixed sizes of brackets (\big ...): their height in em
+FENCE_SIZES = {'big': 0.85, 'Big': 1.15, 'bigg': 1.45, 'Bigg': 1.75}
+
+
+def fence_box(fence, style, device, level):
+    """The FenceBox of fence at level: auto - the brackets centred on
+    the math axis, as tall as the content above and below it (TeX:
+    \\delimiterfactor 901, \\delimitershortfall 5pt); fixed sizes the
+    same; normal: the plain glyph, as typed; none: a small gap
+    (\\nulldelimiterspace)."""
+    font = math_font()
+    size = style['font_size'] * scale(level)
+    s = size / font.face.upem
+    content = math_list(fence.childs[1], style, device, level)
+    axis = font.get_math_constant(C.AXIS_HEIGHT) * s
+    delta = max(content.height - axis, content.depth + axis)
+    height = max(2 * delta * 0.901, 2 * delta - 0.5 * size)
+    if fence.size in FENCE_SIZES:
+        height = FENCE_SIZES[fence.size] * size
+    if fence.size == 'normal':
+        height = 0
+    signs = []
+    for char in (fence.left, fence.right):
+        sign = [], 0, 0, 0.12 * font.face.upem  # (none: a gap)
+        lift = 0
+        if char:
+            sign = stretched(char, height / s)
+            _, top, bottom, _ = sign
+            if fence.size != 'normal':  # (centred; normal: as typed)
+                lift = axis - (top + bottom) / 2 * s
+        signs.append(SignBox(sign, size, lift, device))
+    left, right = signs
+    x = left.width
+    end = x + content.width
+    box = FenceBox([(SepBox(size, device), x, 0), (left, 0, 0),
+                    (content, x, 0), (SepBox(size, device), end, 0),
+                    (right, end, 0)], device)
+    box.left, box.right = left, right
     return box
 
 

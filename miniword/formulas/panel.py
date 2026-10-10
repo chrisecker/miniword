@@ -3,8 +3,9 @@ The Math panel (develnotes/math_properties_concept.md): inserting
 formulas and their elements; the math box at the cursor (the innermost
 group: its index level, ungrouping) and the properties of the selection
 (kind, variant, an operator's limits and size); the element at the
-cursor (the innermost fraction or root: a root's degree, shown only
-there). The rows of the math box stay, disabled where they don't apply.
+cursor (the innermost fraction, root or brackets: a root's degree,
+the brackets' characters and height, shown only there). The rows of the
+math box stay, disabled where they don't apply.
 """
 
 import wx
@@ -14,10 +15,10 @@ from ..ui.design import make_panel, add_section, add_row, \
 from ..ui.flatbutton import FlatButton
 from ..ui.colours import colours
 from ..textmodel.utils import iter_leafes, get_path
-from .formula import MathGroup, Fraction, Root, MATH, is_script
+from .formula import MathGroup, Fraction, Root, Fence, MATH, is_script
 from .commands import container_at, step_index, index_target, \
     insert_formula, insert_integral, insert_fraction, insert_root, \
-    set_degree, ungroup
+    insert_fence, set_degree, set_fence, ungroup
 
 # the choices of Format: property, its values (the first the default)
 CHOICES = {
@@ -41,9 +42,20 @@ INSERTS = {'formula': ("Formula", "Insert a formula", insert_formula),
            'fraction': ("Fraction", "Insert a fraction (the selection "
                         "becomes its numerator)", insert_fraction),
            'root': ("Root", "Insert a root (the selection becomes its "
-                    "radicand)", insert_root)}
+                    "radicand)", insert_root),
+           'brackets': ("Brackets", "Insert brackets (the selection "
+                        "becomes their content)", insert_fence)}
 
-NAMES = {Fraction: "Fraction", Root: "Root"}
+# the settings of brackets: attribute: label, its values (as in the
+# file), shown as they are but these
+FENCE_CHOICES = {
+    'left': ("Left", list('([{\u27e8|\u2016\u230a\u2308') + ['']),
+    'right': ("Right", list(')]}\u27e9|\u2016\u230b\u2309') + ['']),
+    'size': ("Height", ['auto', 'normal', 'big', 'Big', 'bigg', 'Bigg'])}
+LABELS = {'': "None", 'auto': "Auto", 'normal': "Normal"}
+
+NAMES = {Fraction: "Fraction", Root: "Root", Fence: "Brackets"}
+ELEMENTS = tuple(NAMES)
 NONE = "<None>"
 
 
@@ -60,8 +72,8 @@ def group_name(group, in_math):
 
 def names_at(editor, j1, j2):
     """The names of the math box (the innermost group) and of the
-    element (the innermost fraction or root) holding [j1, j2]; NONE:
-    none."""
+    element (the innermost fraction, root or brackets) holding [j1, j2];
+    NONE: none."""
     box = element = NONE
     in_math = False
     for i1, i2, node in get_path(editor.target.texel, j1):
@@ -169,6 +181,16 @@ class MathPanel(SidePanel):
         self.degree.Bind(wx.EVT_CHECKBOX, lambda event: set_degree(
             self.editor, self.degree.GetValue()))
         add_row(sizer, self.degree_label, self.degree)
+        # brackets: left, right, height
+        self.fence_rows = {}  # key: (label, choice)
+        for key, (caption, values) in FENCE_CHOICES.items():
+            label = wx.StaticText(self, label=caption)
+            choice = wx.Choice(self, choices=[LABELS.get(value, value)
+                                              for value in values])
+            choice.Bind(wx.EVT_CHOICE,
+                        lambda event, key=key: self.on_fence(key))
+            add_row(sizer, label, choice)
+            self.fence_rows[key] = label, choice
 
     def update(self):
         editor = self.editor
@@ -178,11 +200,20 @@ class MathPanel(SidePanel):
         box, element = names_at(editor, j1, j2)
         self.box_heading.SetLabel("Math box: " + box)
         self.element_heading.SetLabel("Element: " + element)
-        root = container_at(editor, Root, j1, j2)
-        self.degree.SetValue(root is not None
-                             and root[1].degree is not None)
-        self.degree.Show(root is not None)
-        self.degree_label.Show(root is not None)
+        found = container_at(editor, ELEMENTS, j1, j2)
+        elem = None
+        if found:
+            elem = found[1]
+        is_root, is_fence = isinstance(elem, Root), isinstance(elem, Fence)
+        self.degree.SetValue(is_root and elem.degree is not None)
+        self.degree.Show(is_root)
+        self.degree_label.Show(is_root)
+        for key, (label, choice) in self.fence_rows.items():
+            label.Show(is_fence)
+            choice.Show(is_fence)
+            if is_fence:
+                values = FENCE_CHOICES[key][1]
+                choice.SetSelection(values.index(getattr(elem, key)))
         if group and is_script(group[1]):
             self.level.ChangeValue(group_name(group[1], True))
         elif in_formula:
@@ -213,6 +244,12 @@ class MathPanel(SidePanel):
         else:  # the next input
             editor.current_style = dict(editor.get_current_style(),
                                         **{key: value})
+        self.update()
+
+    def on_fence(self, key):
+        values = FENCE_CHOICES[key][1]
+        choice = self.fence_rows[key][1]
+        set_fence(self.editor, **{key: values[choice.GetSelection()]})
         self.update()
 
     def on_level(self, delta):

@@ -1,11 +1,12 @@
 """
 The cursor in math (a formula or another math element, also alone in
 the text): its place (the innermost slot) framed; Alt+Up and Alt+Down
-raise and lower (instead of moving the paragraph); Backspace at a
-group's start and Delete at its end ungroup it; Space leaves an inner
-group (leave_group), in a text run it is a space; Tab completes \\name,
-when it completes nothing, it lists the matching commands (popup.py);
-Shift-Tab replaces \\name; Enter does nothing.
+raise and lower (instead of moving the paragraph); Backspace at the
+start and Delete at the end of a group or brackets ungroup it (remove
+them); Space leaves an inner group (leave_group), in a text run it is a
+space; Tab completes \\name, when it completes nothing, it lists the
+matching commands (popup.py); Shift-Tab replaces \\name; Enter does
+nothing.
 """
 
 import wx
@@ -15,15 +16,18 @@ from ..textmodel.texeltree import length
 from ..layout.boxes import find_box_at
 from ..textmodel.utils import get_path
 from .formula import MathGroup, MATH, FormulaBox, RootBox, FractionBox, \
-    ScriptBox, place_at
+    ScriptBox, Fence, FenceBox, place_at
 from .commands import container_at, step_index, ungroup, leave_group, \
     complete, replace_command, completions
 from .popup import CommandList
 
 # the boxes of math elements in a row
-ROW_BOXES = (FormulaBox, RootBox, FractionBox, ScriptBox)
+ROW_BOXES = (FormulaBox, RootBox, FractionBox, ScriptBox, FenceBox)
 
 STEPS = {'move_par_up': 1, 'move_par_down': -1}
+
+# removed at their content's edge, the content stays
+UNWRAPPED = (MathGroup, Fence)
 
 
 class FormulaController(ElementController):
@@ -84,7 +88,7 @@ class FormulaController(ElementController):
         if action == 'insert_newline':
             return True  # (no paragraph break in math)
         if action in ('del_left', 'delete') and self.at_group_edge(action):
-            ungroup(self.editor)
+            ungroup(self.editor, UNWRAPPED)
             return True
         if action not in STEPS:
             return ElementController.handle_action(self, action, shift)
@@ -93,12 +97,12 @@ class FormulaController(ElementController):
 
     def at_group_edge(self, action):
         """Is the cursor (no selection) at the start (del_left) or the
-        end (delete) of the innermost group's content?"""
+        end (delete) of the innermost group's (brackets') content?"""
         editor = self.editor
         if editor.has_selection():
             return False
         j = editor.index
-        found = container_at(editor, MathGroup, j, j)
+        found = container_at(editor, UNWRAPPED, j, j)
         if found is None:
             return False
         i, group = found

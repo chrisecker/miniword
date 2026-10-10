@@ -1455,3 +1455,196 @@ def test_M_62():
         assert completions(editor) == []  # (none matching)
     finally:
         close(frame)
+
+
+# ---------------------------------------------------------------------
+# Brackets (develnotes/math_fence_concept.md), step 1: model, file, LaTeX
+# ---------------------------------------------------------------------
+
+def test_M_63():
+    "M-63: brackets: a container [NL, content, NL] with the attributes "
+    "left, right and size (copies by set_*); LaTeX \\left( \\right), "
+    "without a bracket \\left., fixed sizes \\bigl( \\bigr); the file "
+    "format keeps them, the defaults not written"
+    from ..io.texeltreeformat import serialize, parse
+    from ..formulas.formula import Fence
+    fence = Fence(Text('a'))
+    assert length(fence) == 3 and length(Fence()) == 2
+    assert (fence.left, fence.right, fence.size) == ('(', ')', 'auto')
+    other = fence.set_left('[').set_size('Big')
+    assert (other.left, other.size, fence.left) == ('[', 'Big', '(')
+    cases = ((fence, '\\left(a\\right)'),
+             (fence.set_left('').set_right('|'), '\\left.a\\right|'),
+             (fence.set_left('{').set_right('}'), '\\left\\{a\\right\\}'),
+             (fence.set_left('⟨').set_right('⟩'),
+              '\\left\\langle a\\right\\rangle'),
+             (fence.set_size('normal'), '(a)'),
+             (fence.set_left('').set_size('normal'), 'a)'),
+             (fence.set_left('[').set_size('big'), '\\bigl[a\\bigr)'),
+             (fence.set_left('').set_size('Bigg'), '\\Biggl.a\\Biggr)'))
+    for elem, tex in cases:
+        formula = MathGroup(Group([Text('x'), elem, Text('+y')]))
+        assert formula.tex == 'x' + tex + '+y', (formula.tex, tex)
+        root, _, _ = parse(serialize(Group([formula, NL])))
+        found, = [t for t in root.childs if isinstance(t, MathGroup)]
+        assert found.tex == formula.tex
+    assert 'left' not in serialize(Group([MathGroup(Group([fence])), NL]))
+    from ..plugins.mdfilter import _formula_runs
+    assert None not in _formula_runs(Group([fence]))  # (not foreign)
+
+
+# ---------------------------------------------------------------------
+# Brackets, step 2: layout
+# ---------------------------------------------------------------------
+
+def fence_box_of(content, **attributes):
+    """The formula box of x and a fence of content (a texel or text),
+    its FenceBox, the positions."""
+    from ..formulas.formula import Fence, FenceBox
+    if isinstance(content, str):
+        content = Text(content)
+    fence = Fence(content)
+    for key, value in attributes.items():
+        fence = getattr(fence, 'set_' + key)(value)
+    box, _ = formula_box_of(MathGroup(Group([Text('x'), fence])))
+    pos = positions(box)
+    found = [b for b in pos if isinstance(b, FenceBox)][0]
+    return box, found, pos
+
+
+def test_M_64():
+    "M-64: brackets around the content: auto - centred on the math axis, "
+    "as tall as the content (TeX's tolerance), a taller variant for a "
+    "fraction; fixed sizes big < Big < bigg < Bigg, at least 0.85, 1.15, "
+    "1.45, 1.75 em; normal: the plain glyph; none: a small gap"
+    from ..formulas.formula import C, Fraction
+    font = math_font()
+    box, fence, pos = fence_box_of('a')
+    x, a = all_atoms(box)
+    size = a.size
+    s = size / font.face.upem
+    axis = font.get_math_constant(C.AXIS_HEIGHT) * s
+    line = pos[a][1] + a.height  # the baseline
+    for sign in (fence.left, fence.right):
+        top = line - pos[sign][1]  # its top above the baseline
+        middle = top - (sign.height + sign.depth) / 2
+        assert abs(middle - axis) < 0.5, (middle, axis)
+    assert pos[fence.left][0] + fence.left.width <= pos[a][0]
+    assert pos[fence.right][0] >= pos[a][0] + a.width
+    _, tall, _ = fence_box_of(Fraction(Text('1'), Text('2')))
+    content = [b for b in positions(tall)
+               if type(b).__name__ == 'FractionBox'][0]
+    delta = max(content.height - axis, content.depth + axis)
+    need = max(2 * delta * 0.901, 2 * delta - 0.5 * size)
+    total = tall.left.height + tall.left.depth
+    assert total >= need - 1e-6
+    assert total > fence.left.height + fence.left.depth
+    totals = []
+    for name, em in (('big', 0.85), ('Big', 1.15), ('bigg', 1.45),
+                     ('Bigg', 1.75)):
+        _, fixed, _ = fence_box_of('a', size=name)
+        totals.append(fixed.left.height + fixed.left.depth)
+        assert totals[-1] >= em * size - 1e-6
+    assert totals == sorted(set(totals))  # (each taller)
+    _, normal, _ = fence_box_of('a', size='normal')
+    paren = font.get_nominal_glyph(ord('('))
+    assert normal.left.glyphs == [(paren, 0)]
+    _, none, _ = fence_box_of('a', left='')
+    assert none.left.glyphs == [] and abs(none.left.width - 0.12 * size) \
+        < 1e-6
+
+
+def test_M_65():
+    "M-65: brackets alone in the text: set; to the left like an opening "
+    "bracket, to the right like a closing one (as Word and MathML, not "
+    "TeX's inner): f(x) without a space, a bin after them a bin"
+    from ..formulas.formula import Fence, FenceBox, item_class
+    boxes = elements_box('a ', Fence(Text('x')), ' b')
+    assert [b for b in boxes if isinstance(b, FenceBox)]
+    assert item_class(Fence(Text('x'))) == 'fence'
+    box, fence, pos = fence_box_of('a')
+    x = all_atoms(box)[0]
+    assert abs(pos[fence][0] - (pos[x][0] + x.width)) < 1e-6  # f(x)
+    box, _ = formula_box_of(MathGroup(Group([Fence(Text('a')),
+                                             Text('+b')])))
+    pos = positions(box)
+    fence = [b for b in pos if isinstance(b, FenceBox)][0]
+    plus = all_atoms(box)[1]
+    gap = pos[plus][0] - (pos[fence][0] + fence.width)
+    assert abs(gap - 4 * plus.size / 18) < 1e-6  # medium: a bin
+
+
+# ---------------------------------------------------------------------
+# Brackets, step 3: inserting, the panel, removing
+# ---------------------------------------------------------------------
+
+def test_M_66():
+    "M-66: the palette's Brackets: the selection becomes the content, "
+    "the cursor after it; outside math alone in the text. The panel: "
+    "Element: Brackets with Left, Right, Height (only there), changing "
+    "the brackets in one undo step, the cursor kept"
+    from .test_code import frame_with
+    from .guitest import close, click_button
+    from ..formulas.formula import Fence, elements
+    frame = frame_with(Group([Text('a '), MathGroup(Text('2x+1')), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        j = model.get_text().index('x+1')
+        editor.set_index(j)
+        editor.set_index(j + 3, extend=True)
+        click_button(panel.buttons['brackets'])
+        assert formulas_in(model) == ['2\\left(x+1\\right)']
+        editor.insert_text('y')
+        assert formulas_in(model) == ['2\\left(x+1y\\right)']
+        panel.update()
+        assert panel.element_heading.GetLabel() == 'Element: Brackets'
+        assert panel.fence_rows['left'][1].IsShown()
+        for key, k in (('left', 1), ('right', 8), ('size', 3)):
+            choice = panel.fence_rows[key][1]
+            choice.SetSelection(k)
+            panel.on_fence(key)
+        assert formulas_in(model) == ['2\\Bigl[x+1y\\Bigr.']
+        editor.insert_text('z')  # (the cursor kept in the content)
+        assert formulas_in(model) == ['2\\Bigl[x+1yz\\Bigr.']
+        editor.undo()  # z
+        editor.undo()  # the height
+        assert formulas_in(model) == ['2\\left[x+1y\\right.']
+        editor.set_index(model.get_text().index('a '))
+        panel.update()
+        assert not panel.fence_rows['left'][1].IsShown()
+        click_button(panel.buttons['brackets'])  # alone in the text
+        editor.insert_text('t')
+        assert any(isinstance(t, Fence) for t in elements(model.texel))
+        assert formulas_in(model)[0] == '\\left(t\\right)'
+    finally:
+        close(frame)
+
+
+def test_M_67():
+    "M-67: Backspace at the start or Delete at the end of the brackets' "
+    "content removes the brackets, the content stays (selected); empty "
+    "brackets disappear"
+    from .test_code import frame_with
+    from .guitest import close
+    from ..formulas.formula import Fence
+    formula = MathGroup(Group([Text('x'), Fence(Text('ab')),
+                               Fence(None)]))
+    frame = frame_with(Group([Text('t '), formula, NL]))
+    try:
+        editor, model = frame.editor, frame.document.textmodel
+        j = model.get_text().index('ab')
+        editor.set_index(j)
+        editor.controller.handle_action('del_left', False)
+        assert formulas_in(model) == ['xab\\left(\\right)']
+        assert sorted(editor.selection) == [j - 1, j + 1]
+        editor.undo()
+        editor.set_index(j + 2)
+        editor.controller.handle_action('delete', False)
+        assert formulas_in(model) == ['xab\\left(\\right)']
+        j = model.get_text().index('ab') + 2  # in the empty brackets
+        editor.set_index(j + 1)
+        editor.controller.handle_action('del_left', False)
+        assert formulas_in(model) == ['xab']
+    finally:
+        close(frame)

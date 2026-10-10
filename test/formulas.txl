@@ -436,4 +436,96 @@ C("MathGroup",
 )
 T('.')
 NL
+T('Brackets')
+NL({base="h2"})
+T('Growing with the content: ')
+C("MathGroup",
+  [T('f'), C("Fence",
+  [T('x')]
+)]
+)
+T(', ')
+C("MathGroup",
+  [C("Fence", {left="[", right="]"},
+  [C("Frac",
+  [T('1')],
+  [T('x+1')]
+)]
+), T('+'), C("Fence", {left="{", right="}"},
+  [C("Frac",
+  [C("Frac",
+  [T('1')],
+  [T('2')]
+)],
+  [T('3')]
+)]
+)]
+)
+T(', ')
+C("MathGroup",
+  [C("Fence", {left="⟨", right="⟩"},
+  [T('a,b')]
+)]
+)
+T(', ')
+C("MathGroup",
+  [C("Fence", {left="|", right="|"},
+  [C("Frac",
+  [T('x')],
+  [T('y')]
+)]
+)]
+)
+T('.')
+NL
+T('Fixed heights: ')
+C("MathGroup",
+  [C("Fence", {size="normal"},
+  [T('x')]
+), C("Fence", {size="big"},
+  [T('x')]
+), C("Fence", {size="Big"},
+  [T('x')]
+), C("Fence", {size="bigg"},
+  [T('x')]
+), C("Fence", {size="Bigg"},
+  [T('x')]
+)]
+)
+T(', an interval: ')
+C("MathGroup",
+  [C("Fence", {left="["},
+  [T('0,1')]
+)]
+)
+T(', one side only: ')
+C("MathGroup",
+  [C("Fence", {left="", right="|"},
+  [C("Frac",
+  [T('a')],
+  [T('b')]
+)]
+), C("MathGroup", {level=-1},
+  [T('x=0')]
+)]
+)
+T('.')
+NL
+T('Alone in the text: ')
+C("Fence",
+  [T('x+y')]
+)
+T(', nested: ')
+C("MathGroup",
+  [C("Fence",
+  [T('a+'), C("Fence", {left="[", right="]"},
+  [C("Frac",
+  [T('b')],
+  [T('c')]
+)]
+)]
+)]
+)
+T('.')
+NL
 ENDMARK

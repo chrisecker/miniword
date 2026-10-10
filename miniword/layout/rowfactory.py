@@ -59,7 +59,7 @@ from ..mdelements.checkbox import CheckboxBox
 from ..mdelements.code import CodeBox, shown
 from ..mdelements.raw import Raw, RawIconBox, LABELS
 from ..formulas.formula import formula_box, index_alone_box, \
-    fraction_box, root_box
+    fraction_box, root_box, fence_box
 from .page import ForceBreakBox, Page, FootnoteBox
 from .testdevice import TESTDEVICE
 from .counters import set_counter, inc_counter, format_number, copy_counters
@@ -236,6 +236,10 @@ class Factory:
     def Root_handler(self, texel, parstyle):
         style = self.stylesheet.mk_style(parstyle, {})
         return root_box(texel, style, self.device, 0)
+
+    def Fence_handler(self, texel, parstyle):
+        style = self.stylesheet.mk_style(parstyle, {})
+        return fence_box(texel, style, self.device, 0)
 
     def raw_icon(self, lang, parstyle):
         """The icon of Raw in lang, as large as the text."""
