@@ -864,3 +864,54 @@ def test_M_40():
         assert not panel.degree.IsShown()
     finally:
         close(frame)
+
+
+# ---------------------------------------------------------------------
+# The cursor's place framed; Alt+Up/Down
+# ---------------------------------------------------------------------
+
+def test_M_41():
+    "M-41: the active place: the innermost slot holding the cursor (the "
+    "formula's content, an index, a numerator ...)"
+    from ..formulas.formula import place_at, MathList
+    formula = index_formula('x', (1, '2'))
+    box, _ = formula_box_of(formula)
+    content = box.childs[1]
+    index = [b for b in positions(box) if b is not content
+             and type(b) is MathList][0]
+    # positions: 0 | 1 x 2 [NL 3 '2' 4 NL] 5 | 6
+    assert place_at(box, 2, 0, 0)[2] is content  # after x
+    assert place_at(box, 3, 0, 0)[2] is index
+    assert place_at(box, 4, 0, 0)[2] is index  # end of the index
+    assert place_at(box, 5, 0, 0)[2] is content  # after the index
+    x, y, found = place_at(box, 3, 10, 20)
+    pos = positions(box)
+    assert (x, y) == (pos[index][0] + 10, pos[index][1] + 20)
+    box, _ = formula_box_of(fraction_formula(('a', 'b')))
+    numerator, denominator = [b for b in positions(box)
+                              if type(b) is MathList][1:]
+    assert place_at(box, 3, 0, 0)[2] is numerator  # after a
+    assert place_at(box, 4, 0, 0)[2] is denominator
+
+
+def test_M_42():
+    "M-42: in a formula Alt+Up/Down (move_par_up/down) raise and lower "
+    "like the arrows; outside one they move paragraphs as before"
+    from ..formulas.controller import FormulaController
+    from .test_code import frame_with
+    from .guitest import close
+    frame = frame_with(Formula.from_text('x2'))
+    try:
+        editor, model = frame.editor, frame.document.textmodel
+        j = model.get_text().index('x2')
+        editor.set_index(j + 1)
+        editor.set_index(j + 2, extend=True)
+        assert isinstance(editor.controller, FormulaController)
+        editor.controller.handle_action('move_par_up', False)
+        assert formulas_in(model) == ['x^{2}']
+        editor.controller.handle_action('move_par_down', False)
+        assert formulas_in(model) == ['x2']
+        editor.set_index(0)
+        assert not isinstance(editor.controller, FormulaController)
+    finally:
+        close(frame)

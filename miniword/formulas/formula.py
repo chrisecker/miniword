@@ -794,6 +794,20 @@ def root_box(root, style, device, level):
     return box
 
 
+def place_at(box, i, x, y):
+    """(x, y, place) of the innermost place (a MathList: the content of
+    a formula, an index, a numerator ...) of box at (x, y) holding index
+    i, or None."""
+    for j1, j2, x1, y1, child in box.iter_boxes(0, x, y):
+        if j1 <= i <= j2:
+            found = place_at(child, i - j1, x1, y1)
+            if found:
+                return found
+    if type(box) is MathList:  # (not a fraction or root)
+        return x, y, box
+    return None
+
+
 def formula_box(formula, style, device=None):
     """The FormulaBox of formula; style: the text style around it."""
     size = style['font_size']

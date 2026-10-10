@@ -34,6 +34,7 @@ from ..hyphenation import system_language
 
 from ..images import image_controllers  # registers controllers
 from ..tables import table_controllers  # registers controllers
+from ..formulas import controller as formula_controller  # registers
 
 
 
