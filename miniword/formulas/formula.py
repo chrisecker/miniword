@@ -217,10 +217,11 @@ def is_script(elem):
 
 # Atom classes (TeX); a character not listed is an ord
 BIN = set('+-\u2212\u00d7\u00b7\u00b1\u2213\u00f7\u2218\u222a\u2229'
-          '\u22c5')
+          '\u22c5\u2216\u2227\u2228\u2295\u2297')
 REL = set('=<>\u2264\u2265\u2260\u2248\u2261\u2192\u2190\u2208\u2209'
           '\u220b\u2282\u2283\u2286\u2287\u221d\u223c\u2245\u21d2'
-          '\u21d4\u2194\u226a\u226b')
+          '\u21d4\u2194\u226a\u226b\u2243\u22a5\u2225\u2223\u21d0'
+          '\u21a6\u27f9\u27fa')
 OPEN, CLOSE, PUNCT = set('([{'), set(')]}'), set(',;')
 
 
@@ -293,6 +294,9 @@ for variant, chars, codes in (
         ('double-struck', 'CHNPQRZ', (0x2102, 0x210D, 0x2115, 0x2119,
                                       0x211A, 0x211D, 0x2124))):
     HOLES.update(((variant, char), code) for char, code in zip(chars, codes))
+# epsilon, theta, kappa, phi, rho, pi as symbols (their order in the
+# math alphanumerics)
+GREEK_SYMBOLS = '\u03f5\u03d1\u03f0\u03d5\u03f1\u03d6'
 
 
 def math_char(char, variant='auto'):
@@ -302,7 +306,7 @@ def math_char(char, variant='auto'):
     c = ord(char)
     if char == '-':
         return 0x2212
-    small_greek = 0x3B1 <= c <= 0x3C9
+    small_greek = 0x3B1 <= c <= 0x3C9 or char in GREEK_SYMBOLS
     if variant == 'auto' and (char.isascii() and char.isalpha()
                               or small_greek):
         variant = 'italic'
@@ -318,6 +322,8 @@ def math_char(char, variant='auto'):
     capital, small = GREEK.get(variant, (None, None))
     if capital and 0x391 <= c <= 0x3A9:
         return capital + c - 0x391
+    if small and char in GREEK_SYMBOLS:  # (after omega and partial)
+        return small + 26 + GREEK_SYMBOLS.index(char)
     if small and small_greek:
         return small + c - 0x3B1
     return c

@@ -2,12 +2,15 @@
 The commands of the Math panel: inserting formulas and their elements;
 raising and lowering (develnotes/math_group_concept.md) wrap the
 selection into a group or change a group's level; ungrouping; a root's
-degree on and off.
+degree on and off; completing and replacing \\name (Tab, Shift-Tab).
 """
 
+import os
+import re
 from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
-from .formula import MathGroup, Fraction, Root, MATH, is_script
+from .formula import MathGroup, Fraction, Root, MATH, is_script, NAMES
+from .symbols import SYMBOLS
 
 
 def container_at(editor, cls, j1, j2):
@@ -191,3 +194,66 @@ def set_degree(editor, on):
     with editor.atomic():
         replace(editor, i, root, Root(root.radicand, degree))
     editor.set_index(i + 1)
+
+
+# commands inserting an element
+STRUCTURES = {'frac': insert_fraction, 'sqrt': insert_root}
+
+
+def command_names():
+    return sorted(set(SYMBOLS) | NAMES | set(STRUCTURES))
+
+
+def command_before(editor):
+    """(index, name) of \\name directly before the cursor, or None."""
+    j = editor.index
+    text = editor.target.get_text(max(0, j - 30), j)
+    found = re.search(r'\\([A-Za-z]*)$', text)
+    if found is None:
+        return None
+    return j - len(found.group(0)), found.group(1)
+
+
+def matching(prefix):
+    return [name for name in command_names() if name.startswith(prefix)]
+
+
+def complete(editor):
+    """Tab: complete \\name before the cursor as far as unique (as in
+    Bash). Did it?"""
+    found = command_before(editor)
+    if found is None or editor.has_selection():
+        return False
+    prefix = found[1]
+    common = os.path.commonprefix(matching(prefix))
+    if len(common) <= len(prefix):
+        return False
+    editor.insert_text(common[len(prefix):])
+    return True
+
+
+def replace_command(editor):
+    """Shift-Tab: replace \\name before the cursor - a command or the
+    start of only one - by its character (in the name's style), a
+    function name (kind name), a fraction or a root."""
+    found = command_before(editor)
+    if found is None or editor.has_selection():
+        return
+    i, name = found
+    names = matching(name)
+    if name not in names:
+        if len(names) != 1:
+            return
+        name = names[0]
+    style = dict(editor.target.get_style(i))
+    with editor.atomic():
+        editor.remove_range(i, editor.index)
+        editor.set_index(i)
+        if name in STRUCTURES:
+            STRUCTURES[name](editor)
+            return
+        text = SYMBOLS.get(name, name)
+        if name not in SYMBOLS:
+            style['mathkind'] = 'name'
+        editor.insert_texel(Text(text, style))
+    editor.set_index(i + len(text))

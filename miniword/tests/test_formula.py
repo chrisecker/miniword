@@ -1296,11 +1296,18 @@ def test_M_57():
 # Groups, step 6: Space leaves a group (a new one after it)
 # ---------------------------------------------------------------------
 
-def space(editor):
-    """Type a space: the controller's answer (True: handled)."""
+def press(editor, code, shift=False):
+    """Press the key code: the controller's answer (True: handled)."""
     from types import SimpleNamespace
-    event = SimpleNamespace(GetUnicodeKey=lambda: ord(' '))
-    return editor.controller.on_key(ord(' '), event)
+    event = SimpleNamespace(GetKeyCode=lambda: code,
+                            GetUnicodeKey=lambda: code,
+                            ControlDown=lambda: False,
+                            ShiftDown=lambda: shift)
+    return editor.controller.on_key(code, event)
+
+
+def space(editor):
+    return press(editor, ord(' '))
 
 
 def test_M_58():
@@ -1334,3 +1341,71 @@ def test_M_58():
         assert formulas_in(model)[0].startswith('x^{n+1}{y}a')
     finally:
         close(frame)
+
+
+# ---------------------------------------------------------------------
+# Groups, step 7a: Tab completes \name, Shift-Tab replaces it
+# ---------------------------------------------------------------------
+
+def tab(word, shift=False, style=None, times=1):
+    """Type word after x (in style) in a formula, then Tab (Shift-Tab)
+    times: (handled, the formula's text, the LaTeX, the text after one
+    undo)."""
+    from .test_code import frame_with
+    from .guitest import close
+    formula = MathGroup(Text('x', style or {}))
+    frame = frame_with(Group([Text('t '), formula, NL]))
+    try:
+        editor, model = frame.editor, frame.document.textmodel
+        editor.set_index(model.get_text().index('x') + 1)
+        editor.insert_text(word)
+        for i in range(times):
+            handled = press(editor, wx.WXK_TAB, shift)
+        content = model.get_text().split('t ', 1)[1].split('\n')[1]
+        latex = formulas_in(model)
+        editor.undo()
+        undone = model.get_text().split('t ', 1)[1].split('\n')[1]
+        return handled, content, latex, undone
+    finally:
+        close(frame)
+
+
+def test_M_59():
+    "M-59: Tab completes \\name strictly as in Bash: one command - its "
+    "name, several - their common start, none or no \\name - nothing; "
+    "it never replaces; in a text run it is not handled"
+    assert tab('\\alp')[:2] == (True, 'x\\alpha')
+    assert tab('\\alp', times=2)[1] == 'x\\alpha'  # (no list yet)
+    assert tab('\\sub')[1] == 'x\\subset'
+    assert tab('\\in')[1] == 'x\\in'  # in, inf, infty, int
+    assert tab('\\nosuch')[1] == 'x\\nosuch'
+    assert tab('')[:2] == (True, 'x')  # no tab character in math
+    assert not tab('\\alp', style={'mathkind': 'text'})[0]
+
+
+def test_M_60():
+    "M-60: Shift-Tab replaces \\name: a whole command or the start of "
+    "only one, in one undo step, in the style of the name; a name gets "
+    "the kind name, \\frac and \\sqrt insert a fraction and a root"
+    handled, text, latex, undone = tab('\\in', shift=True)
+    assert handled and text == 'x\u2208' and undone == 'x\\in'
+    assert tab('\\alp', shift=True)[1] == 'x\u03b1'
+    assert tab('\\i', shift=True)[1] == 'x\\i'  # ambiguous
+    assert tab('\\sin', shift=True)[2] == ['x\\sin']
+    assert tab('\\beta', shift=True, style={'mathvariant': 'bold'})[2] \
+        == ['\\mathbf{x\u03b2}']
+    assert tab('\\frac', shift=True)[2][0] == 'x\\frac{}{}'
+    assert tab('\\sqrt', shift=True)[2][0] == 'x\\sqrt{}'
+
+
+def test_M_61():
+    "M-61: the commands' characters: one each, with their atom class; "
+    "the Greek symbol variants (phi, epsilon ...) italic as the letters"
+    from ..formulas.symbols import SYMBOLS
+    from ..formulas.formula import char_class, math_char
+    assert all(len(char) == 1 for char in SYMBOLS.values())
+    assert char_class(SYMBOLS['setminus']) == 'bin'
+    assert char_class(SYMBOLS['mapsto']) == 'rel'
+    assert char_class(SYMBOLS['sum']) == 'op'
+    assert math_char(SYMBOLS['phi']) == 0x1D719  # italic phi symbol
+    assert math_char(SYMBOLS['varphi']) == 0x1D711  # italic phi
