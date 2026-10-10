@@ -164,15 +164,21 @@ T('Kind: name and text')
 NL({base="h2"})
 T('Names: ')
 C("MathGroup",
-  [T('sin', {mathkind="name"}), C("MathGroup", {level=1},
+  [C("MathGroup", {kind="name"},
+  [T('sin')]
+), C("MathGroup", {level=1},
   [T('2')]
-), T('x+'), T('cos', {mathkind="name"}), C("MathGroup", {level=1},
+), T('x+'), C("MathGroup", {kind="name"},
+  [T('cos')]
+), C("MathGroup", {level=1},
   [T('2')]
 ), T('x=1')]
 )
 T(', ')
 C("MathGroup",
-  [T('lim', {mathkind="name"}), C("MathGroup", {level=-1},
+  [C("MathGroup", {kind="name"},
+  [T('lim')]
+), C("MathGroup", {level=-1},
   [T('n')]
 ), T('a'), C("MathGroup", {level=-1},
   [T('n')]
@@ -180,13 +186,17 @@ C("MathGroup",
 )
 T(', unknown name: ')
 C("MathGroup",
-  [T('foo', {mathkind="name"}), T('(x)')]
+  [C("MathGroup", {kind="name"},
+  [T('foo')]
+), T('(x)')]
 )
 T('.')
 NL
 T('Text: ')
 C("MathGroup",
-  [T('x>0'), T(' for all ', {mathkind="text"}), T('x')]
+  [T('x>0'), C("MathGroup", {kind="text"},
+  [T(' for all ')]
+), T('x')]
 )
 T('.')
 NL
@@ -194,31 +204,47 @@ T('Variants')
 NL({base="h2"})
 T('Bold, double-struck: ')
 C("MathGroup",
-  [T('v', {mathvariant="bold"}), T('∈'), T('R', {mathvariant="double-struck"})]
+  [C("MathGroup", {variant="bold"},
+  [T('v')]
+), T('∈'), C("MathGroup", {variant="double-struck"},
+  [T('R')]
+)]
 )
 T(', fraktur: ')
 C("MathGroup",
-  [T('g', {mathvariant="fraktur"})]
+  [C("MathGroup", {variant="fraktur"},
+  [T('g')]
+)]
 )
 T(', script: ')
 C("MathGroup",
-  [T('L', {mathvariant="script"})]
+  [C("MathGroup", {variant="script"},
+  [T('L')]
+)]
 )
 T(', sans-serif: ')
 C("MathGroup",
-  [T('x', {mathvariant="sans-serif"})]
+  [C("MathGroup", {variant="sans-serif"},
+  [T('x')]
+)]
 )
 T(', monospace: ')
 C("MathGroup",
-  [T('x', {mathvariant="monospace"})]
+  [C("MathGroup", {variant="monospace"},
+  [T('x')]
+)]
 )
 T(', bold italic: ')
 C("MathGroup",
-  [T('x', {mathvariant="bold-italic"})]
+  [C("MathGroup", {variant="bold-italic"},
+  [T('x')]
+)]
 )
 T(', upright d: ')
 C("MathGroup",
-  [T('d', {mathvariant="normal"}), T('x')]
+  [C("MathGroup", {variant="normal"},
+  [T('d')]
+), T('x')]
 )
 T('.')
 NL
@@ -230,7 +256,9 @@ C("MathGroup",
   [T('0')]
 ), C("MathGroup", {level=1},
   [T('1')]
-), T('f(x)'), T('d', {mathvariant="normal"}), T('x')]
+), T('f(x)'), C("MathGroup", {variant="normal"},
+  [T('d')]
+), T('x')]
 )
 T(', contour: ')
 C("MathGroup",
@@ -272,7 +300,9 @@ C("MathGroup",
   [T('a')]
 ), C("MathGroup", {level=1},
   [T('b')]
-), T('g(t)'), T('d', {mathvariant="normal"}), T('t')]
+), T('g(t)'), C("MathGroup", {variant="normal"},
+  [T('d')]
+), T('t')]
 )
 T('.')
 NL

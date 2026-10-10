@@ -10,7 +10,7 @@ import re
 from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
 from .formula import MathGroup, Fraction, Root, Fence, MATH, is_script, \
-    NAMES
+    NAMES, GROUP_DEFAULTS, VARIANT_TEX, changed
 from .symbols import SYMBOLS
 
 
@@ -78,6 +78,46 @@ def index_target(editor):
     return found
 
 
+def group_value(editor, key):
+    """The kind or variant (key) at the cursor (the selection): of the
+    innermost group holding it that sets it, else the default."""
+    j1, j2 = sorted(editor.selection)
+    value = GROUP_DEFAULTS[key]
+    for i1, i2, node in get_path(editor.target.texel, j1):
+        if isinstance(node, MathGroup) and i1 < j1 and j2 < i2 \
+                and getattr(node, key):
+            value = getattr(node, key)
+    return value
+
+
+def set_group(editor, key, value):
+    """Set the kind or variant (key) of the box at the cursor - the
+    innermost group around it, or the one whose content is selected; any
+    other selection becomes a new group with it, still selected
+    (develnotes/math_box_concept.md)."""
+    j1, j2 = sorted(editor.selection)
+    if j1 == j2:
+        found = container_at(editor, MathGroup, j1, j2)
+        if found:
+            i, group = found
+            replace(editor, i, group, changed(group, key, value))
+            editor.set_index(j1)
+        return
+    found = index_target(editor)  # (the group whose content is selected)
+    content = selected_texel(editor)
+    if found is None and content is None:
+        return  # (across container borders)
+    with editor.atomic():
+        if found is None:
+            editor.remove_range(j1, j2)
+            editor.insert_texel(MathGroup(content, **{key: value}))
+            i = j1
+        else:
+            i, group = found
+            replace(editor, i, group, changed(group, key, value))
+    select(editor, i + 1, i + 1 + j2 - j1)
+
+
 def step_index(editor, delta):
     """Raise (delta 1) or lower (-1): change the index_target's level
     (+1, -1; at 0 the group stays); without one wrap the selection into
@@ -136,6 +176,19 @@ def leave_group(editor):
         editor.set_index(i2)
         editor.insert_texel(MathGroup())
     editor.set_index(i2 + 1)
+
+
+def make_group(editor):
+    """The button Group: the selection becomes a new group, still
+    selected; without one an empty group, the cursor in it."""
+    j1, j2 = sorted(editor.selection)
+    content = selected_texel(editor)
+    if content is None:
+        return  # (across container borders)
+    with editor.atomic():
+        editor.remove_range(j1, j2)
+        editor.insert_texel(MathGroup(content))
+    select(editor, j1 + 1, j2 + 1)
 
 
 def insert_formula(editor):
@@ -223,9 +276,14 @@ def set_degree(editor, on):
 # commands inserting an element
 STRUCTURES = {'frac': insert_fraction, 'sqrt': insert_root}
 
+# commands inserting an empty group with an attribute: key, value
+GROUPS = {command: ('variant', variant)
+          for variant, command in VARIANT_TEX.items()}
+GROUPS.update(text=('kind', 'text'), operatorname=('kind', 'name'))
+
 
 def command_names():
-    return sorted(set(SYMBOLS) | NAMES | set(STRUCTURES))
+    return sorted(set(SYMBOLS) | NAMES | set(STRUCTURES) | set(GROUPS))
 
 
 def command_before(editor):
@@ -272,7 +330,9 @@ def completions(editor):
 def replace_command(editor):
     """Shift-Tab: replace \\name before the cursor - a command or the
     start of only one - by its character (in the name's style), a
-    function name (kind name), a fraction or a root."""
+    function name (a group of the kind name), a fraction or a root, an
+    empty group with a variant or kind (\\mathbf, \\text: the cursor in
+    it)."""
     found = command_before(editor)
     if found is None or editor.has_selection():
         return
@@ -289,8 +349,14 @@ def replace_command(editor):
         if name in STRUCTURES:
             STRUCTURES[name](editor)
             return
-        text = SYMBOLS.get(name, name)
-        if name not in SYMBOLS:
-            style['mathkind'] = 'name'
-        editor.insert_texel(Text(text, style))
-    editor.set_index(i + len(text))
+        if name in GROUPS:
+            key, value = GROUPS[name]
+            editor.insert_texel(MathGroup(**{key: value}))
+            n = 1
+        elif name in SYMBOLS:
+            editor.insert_texel(Text(SYMBOLS[name], style))
+            n = 1
+        else:  # a name: one atom
+            editor.insert_texel(MathGroup(Text(name, style), kind='name'))
+            n = len(name) + 2
+    editor.set_index(i + n)

@@ -3,7 +3,7 @@ The cursor in math (a formula or another math element, also alone in
 the text): its place (the innermost slot) framed; Alt+Up and Alt+Down
 raise and lower (instead of moving the paragraph); Backspace at the
 start and Delete at the end of a group or brackets ungroup it (remove
-them); Space leaves an inner group (leave_group), in a text run it is a
+them); Space leaves an inner group (leave_group), in a text group it is a
 space; Tab completes \\name, when it completes nothing, it lists the
 matching commands (popup.py); Shift-Tab replaces \\name; Enter does
 nothing.
@@ -18,7 +18,7 @@ from ..textmodel.utils import get_path
 from .formula import MathGroup, MATH, FormulaBox, RootBox, FractionBox, \
     ScriptBox, Fence, FenceBox, place_at
 from .commands import container_at, step_index, ungroup, leave_group, \
-    complete, replace_command, completions
+    complete, replace_command, completions, group_value
 from .popup import CommandList
 
 # the boxes of math elements in a row
@@ -68,8 +68,7 @@ class FormulaController(ElementController):
         if event.GetKeyCode() not in (ord(' '), wx.WXK_TAB) \
                 or event.ControlDown():
             return False  # (Ctrl+I is a Tab, too)
-        style = self.editor.get_current_style()
-        if style.get('mathkind') == 'text':
+        if group_value(self.editor, 'kind') == 'text':
             return False  # (as in the text)
         if event.GetKeyCode() == ord(' '):
             leave_group(self.editor)

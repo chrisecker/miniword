@@ -15,22 +15,24 @@ from ..ui.design import make_panel, add_section, add_row, \
 from ..ui.flatbutton import FlatButton
 from ..ui.colours import colours
 from ..textmodel.utils import iter_leafes, get_path
-from .formula import MathGroup, Fraction, Root, Fence, MATH, is_script
+from .formula import MathGroup, Fraction, Root, Fence, MATH, is_script, \
+    GROUP_DEFAULTS
 from .commands import container_at, step_index, index_target, \
     insert_formula, insert_integral, insert_fraction, insert_root, \
-    insert_fence, set_degree, set_fence, ungroup
+    insert_fence, set_degree, set_fence, make_group, ungroup, group_value, \
+    set_group
 
-# the choices of Format: property, its values (the first the default)
+# the choices: a group's attribute (kind, variant) or a character
+# property (limits, opsize), its values (the first the default)
 CHOICES = {
-    'mathkind': [('variable', "Variable"), ('name', "Name"),
-                 ('text', "Text")],
-    'mathvariant': [('auto', "Auto"), ('normal', "Normal"),
-                    ('italic', "Italic"), ('bold', "Bold"),
-                    ('bold-italic', "Bold italic"),
-                    ('double-struck', "Double-struck"),
-                    ('script', "Script"), ('fraktur', "Fraktur"),
-                    ('sans-serif', "Sans-serif"),
-                    ('monospace', "Monospace")],
+    'kind': [('variable', "Variable"), ('name', "Name"),
+             ('text', "Text")],
+    'variant': [('auto', "Auto"), ('normal', "Normal"),
+                ('italic', "Italic"), ('bold', "Bold"),
+                ('bold-italic', "Bold italic"),
+                ('double-struck', "Double-struck"),
+                ('script', "Script"), ('fraktur', "Fraktur"),
+                ('sans-serif', "Sans-serif"), ('monospace', "Monospace")],
     'limits': [('auto', "Auto"), ('beside', "Beside"),
                ('over', "Over/under")],
     'opsize': [('normal', "Normal"), ('large', "Large")]}
@@ -148,19 +150,22 @@ class MathPanel(SidePanel):
         self.up.Bind(wx.EVT_BUTTON, lambda event: self.on_level(1))
         add_row(sizer, label, self.level, self.down, self.up)
         self.format_controls = [label, self.level, self.down, self.up]
-        # the math box ungrouped, its content stays
+        # the selection into a new group; the math box ungrouped, its
+        # content stays
         label = wx.StaticText(self, label="Group")
-        self.ungroup = flat_button(self, "Ungroup", (dip(100), dip(24)))
+        self.group = flat_button(self, "Group", (dip(70), dip(24)))
+        self.group.Bind(wx.EVT_BUTTON,
+                        lambda event: make_group(self.editor))
+        self.ungroup = flat_button(self, "Ungroup", (dip(70), dip(24)))
         self.ungroup.Bind(wx.EVT_BUTTON,
                           lambda event: ungroup(self.editor))
-        add_row(sizer, label, self.ungroup)
-        self.format_controls += [label]
-        # kind: variable (italic), name (sin: upright, one atom), text;
-        # variant: the glyphs (bold, double-struck ...); an operator's
-        # limits and size
+        add_row(sizer, label, self.group, self.ungroup)
+        self.format_controls += [label, self.group]
+        # the box's kind: variable (italic), name (sin: upright, one
+        # atom), text; its variant: the glyphs (bold, double-struck ...);
+        # an operator's limits and size
         self.choices = {}
-        for key, caption in (('mathkind', "Kind"),
-                             ('mathvariant', "Variant"),
+        for key, caption in (('kind', "Kind"), ('variant', "Variant"),
                              ('limits', "Limits"), ('opsize', "Size")):
             label = wx.StaticText(self, label=caption)
             choice = wx.Choice(self, choices=[name for _, name
@@ -221,7 +226,10 @@ class MathPanel(SidePanel):
         else:
             self.level.ChangeValue('')
         for key, choice in self.choices.items():
-            values = selected_values(editor, key)
+            if key in GROUP_DEFAULTS:
+                values = {group_value(editor, key)}
+            else:
+                values = selected_values(editor, key)
             choice.SetSelection(wx.NOT_FOUND)  # mixed
             if len(values) == 1 and in_formula:
                 keys = [value for value, _ in CHOICES[key]]
@@ -239,7 +247,9 @@ class MathPanel(SidePanel):
     def on_choice(self, key):
         value = CHOICES[key][self.choices[key].GetSelection()][0]
         editor = self.editor
-        if editor.has_selection():
+        if key in GROUP_DEFAULTS:
+            set_group(editor, key, value)
+        elif editor.has_selection():
             editor.set_properties(**{key: value})
         else:  # the next input
             editor.current_style = dict(editor.get_current_style(),

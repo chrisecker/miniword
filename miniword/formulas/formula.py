@@ -28,18 +28,27 @@ def math_font():
     return _font
 
 
+def changed(texel, key, value):
+    """A copy of texel with the attribute key changed."""
+    clone = shallow_copy(texel)
+    setattr(clone, key, value)
+    return clone
+
+
 class MathGroup(Container):
     """A formula - a group (develnotes/math_group_concept.md): its
     content in math, each character an atom. Its level: 0, or raised
-    (1) or lowered (-1) like an index."""
+    (1) or lowered (-1) like an index; its kind and variant
+    (develnotes/math_box_concept.md), None: those around it."""
 
-    def __init__(self, content=None, level=0):
+    def __init__(self, content=None, level=0, kind=None, variant=None):
         self.childs = [NL, content or NULL_TEXEL, NL]
         self.level = 0  # (other values, e.g. from a file: their sign)
         if level > 0:
             self.level = 1
         if level < 0:
             self.level = -1
+        self.kind, self.variant = kind, variant
         self.compute_weights()
 
     @classmethod
@@ -49,7 +58,7 @@ class MathGroup(Container):
     @property
     def tex(self):
         """The formula in LaTeX."""
-        return tex(self.childs[1])
+        return group_tex(self)
 
 
 class Fraction(Container):
@@ -95,21 +104,15 @@ class Fence(Container):
         self.left, self.right, self.size = left, right, size
         self.compute_weights()
 
-    def changed(self, key, value):
-        """A copy with the attribute key changed."""
-        clone = shallow_copy(self)
-        setattr(clone, key, value)
-        return clone
-
     # (for editor.set_texel_attributes)
     def set_left(self, left):
-        return self.changed('left', left)
+        return changed(self, 'left', left)
 
     def set_right(self, right):
-        return self.changed('right', right)
+        return changed(self, 'right', right)
 
     def set_size(self, size):
-        return self.changed('size', size)
+        return changed(self, 'size', size)
 
 
 # the math elements; each can also stand alone in the text
@@ -126,8 +129,16 @@ def elements(texel):
 
 
 # the character properties of formulas, their defaults
-PROPERTIES = {'mathkind': 'variable', 'mathvariant': 'auto',
-              'limits': 'auto', 'opsize': 'normal'}
+PROPERTIES = {'limits': 'auto', 'opsize': 'normal'}
+# a group's attributes passed inwards (in the layout's style), their
+# defaults
+GROUP_DEFAULTS = {'kind': 'variable', 'variant': 'auto'}
+
+
+def group_style(style, group):
+    """style with the group's kind and variant (if set)."""
+    return dict(style, **{key: getattr(group, key) for key in GROUP_DEFAULTS
+                          if getattr(group, key)})
 
 
 def runs(texel):
@@ -178,19 +189,24 @@ DELIMITER_TEX = {'': '.', '{': '\\{', '}': '\\}', '\u27e8': '\\langle',
                  '\u2308': '\\lceil', '\u2309': '\\rceil'}
 
 
-def tex_run(props, text):
-    kind, variant = props['mathkind'], props['mathvariant']
-    if kind == 'text':
-        return '\\text{%s}' % text
-    if kind == 'name' and text in NAMES:
+def group_tex(group):
+    """A group's content in LaTeX with its kind (\\sin,
+    \\operatorname{...}, \\text{...}) and variant (\\mathbf{...})."""
+    text = tex(group.childs[1])
+    if group.kind == 'text':
+        text = '\\text{%s}' % text
+    if group.kind == 'name' and text in NAMES:
         text = '\\' + text
-    elif kind == 'name':
+    elif group.kind == 'name':
         text = '\\operatorname{%s}' % text
-    else:
-        text = ''.join(op_tex(char, props) for char in text)
-    if variant in VARIANT_TEX:
-        return '\\%s{%s}' % (VARIANT_TEX[variant], text)
+    if group.variant in VARIANT_TEX:
+        text = '\\%s{%s}' % (VARIANT_TEX[group.variant], text)
     return text
+
+
+def has_command(group):
+    """Is a group a command in LaTeX (else: in braces)?"""
+    return group.kind in ('name', 'text') or group.variant in VARIANT_TEX
 
 
 def op_tex(char, props):
@@ -213,11 +229,13 @@ def tex(texel):
                 script = '_'
             if script in scripts:  # a second one: on an empty base
                 result, scripts = result + '{}', ''
-            result += '%s{%s}' % (script, tex(item.childs[1]))
+            result += '%s{%s}' % (script, group_tex(item))
             scripts += script
             continue
-        if isinstance(item, MathGroup):  # (pasted) a group
-            text = '{%s}' % tex(item.childs[1])
+        if isinstance(item, MathGroup):
+            text = group_tex(item)
+            if not has_command(item):
+                text = '{%s}' % text
         elif isinstance(item, Fraction):
             text = '\\frac{%s}{%s}' % (tex(item.childs[1]),
                                         tex(item.childs[3]))
@@ -228,7 +246,8 @@ def tex(texel):
         elif isinstance(item, Fence):
             text = fence_tex(item)
         elif isinstance(item, tuple):
-            text = tex_run(*item)
+            props, chars = item
+            text = ''.join(op_tex(char, props) for char in chars)
         else:  # foreign
             continue
         result = tex_join(result, text)
@@ -361,7 +380,7 @@ GREEK_SYMBOLS = '\u03f5\u03d1\u03f0\u03d5\u03f1\u03d6'
 
 
 def math_char(char, variant='auto'):
-    """The character as set in variant (style mathvariant); auto: Latin
+    """The character as set in variant; auto: Latin
     letters and small Greek ones italic, others upright (TeX). A hyphen
     is the minus sign."""
     c = ord(char)
@@ -528,22 +547,29 @@ class FormulaBox(SlotBox):
     """An inline formula: its separators and content (unbroken)."""
 
 
-def atoms(texel):
+def atoms(texel, style=GROUP_DEFAULTS):
     """The atoms and indices of a formula's content: (props, text) - a
-    variable's character, a name, a text - and containers."""
+    variable's character, a name, a text (kind and variant from style) -
+    and containers."""
+    context = {key: style.get(key, value)
+               for key, value in GROUP_DEFAULTS.items()}
     for item in runs(texel):
-        if not isinstance(item, tuple) or item[0]['mathkind'] != 'variable':
+        if not isinstance(item, tuple):
             yield item
+            continue
+        props, text = item
+        props = dict(props, **context)
+        if props['kind'] != 'variable':
+            yield props, text
         else:
-            props, text = item
             for char in text:
                 yield props, char
 
 
-def item_class(item):
+def item_class(item, style=GROUP_DEFAULTS):
     """The class of an atom (TeX: a fraction inner, others ord); a group
     of exactly one atom has its class (as in Word: a + b typed as
-    groups)."""
+    groups); style: the kind and variant around it."""
     if isinstance(item, Fraction):
         return 'inner'
     if isinstance(item, Fence):
@@ -551,14 +577,14 @@ def item_class(item):
     if isinstance(item, tuple):
         return atom_class(*item)
     if isinstance(item, MathGroup):
-        found = list(atoms(item.childs[1]))
+        found = list(atoms(item.childs[1], group_style(style, item)))
         if len(found) == 1 and not is_script(found[0]):
             return item_class(found[0])
     return 'ord'  # a root, a group of more, foreign texels
 
 
 def atom_class(props, text):
-    kind = props['mathkind']
+    kind = props['kind']
     if kind == 'name':
         return 'op'
     if kind == 'text':
@@ -570,7 +596,7 @@ def atom_box(props, text, cls, style, device=None):
     """The box of an atom: a glyph, a name's glyphs (auto: upright), a
     text in the text font."""
     size = style['font_size']
-    kind, variant = props['mathkind'], props['mathvariant']
+    kind, variant = props['kind'], props['variant']
     if kind == 'text':
         return TextBox(text, style, device)
     if kind == 'variable':
@@ -612,8 +638,8 @@ def math_list(texel, style, device=None, level=0):
     prev = None  # the class of the atom before
     base, base_x = Box(), 0  # the atom before
     stacked = False
-    found = list(atoms(texel))
-    atom_classes = iter(fixed([item_class(item) for item in found
+    found = list(atoms(texel, style))
+    atom_classes = iter(fixed([item_class(item, style) for item in found
                                if not is_script(item)]))
     for elem in found:
         if not is_script(elem):
@@ -631,10 +657,11 @@ def math_list(texel, style, device=None, level=0):
                 box = root_box(elem, style, device, level)
             elif isinstance(elem, Fence):
                 box = fence_box(elem, style, device, level)
-            elif isinstance(elem, MathGroup):  # (pasted) a group
+            elif isinstance(elem, MathGroup):  # a group
                 box = FormulaBox([SepBox(size, device),
-                                  math_list(elem.childs[1], style, device,
-                                            level),
+                                  math_list(elem.childs[1],
+                                            group_style(style, elem),
+                                            device, level),
                                   SepBox(size, device)], device)
             elif isinstance(elem, tuple):
                 box = atom_box(*elem, cls, atom_style, device)
@@ -727,7 +754,8 @@ def script_shift(base, up, size):
 def index_box(index, style, device, level):
     size = style['font_size'] * scale(level)
     return IndexBox([SepBox(size, device),
-                     math_list(index.childs[1], style, device, level),
+                     math_list(index.childs[1], group_style(style, index),
+                               device, level),
                      SepBox(size, device)], device)
 
 
@@ -1037,7 +1065,8 @@ def formula_box(formula, style, device=None):
     """The FormulaBox of formula; style: the text style around it."""
     size = style['font_size']
     return FormulaBox([SepBox(size, device),
-                       math_list(formula.childs[1], style, device),
+                       math_list(formula.childs[1],
+                                 group_style(style, formula), device),
                        SepBox(size, device)], device)
 
 

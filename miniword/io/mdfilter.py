@@ -1115,8 +1115,7 @@ def _check_md(doc):
     _OK_PTYPES = {'normal', 'list', 'numbered', 'continued'}
     _OK_PAR    = {'base', 'paragraph_type', 'start_number', 'quote_level'}
     _OK_CHAR   = {'bold', 'italic', 'font_family', 'href', 'strike',
-                  'vertical_position',
-                  'mathkind', 'mathvariant'}  # (only in formulas)
+                  'vertical_position'}
     _MONO      = {'courier', 'courier new', 'monospace', 'consolas',
                   'lucida console'}
 

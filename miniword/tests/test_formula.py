@@ -341,8 +341,8 @@ def test_M_14():
 # ---------------------------------------------------------------------
 
 def kind_formula(*items):
-    """A MathGroup of items: strings (variables), (kind, text) and
-    (level, text) (indices)."""
+    """A MathGroup of items: strings (variables), (kind, text) (a group
+    of that kind) and (level, text) (indices)."""
     from ..textmodel.texeltree import grouped
     texels = []
     for item in items:
@@ -351,7 +351,7 @@ def kind_formula(*items):
         elif isinstance(item[0], int):
             texels.append(MathGroup(Text(item[1]), item[0]))
         else:
-            texels.append(Text(item[1], {'mathkind': item[0]}))
+            texels.append(MathGroup(Text(item[1]), kind=item[0]))
     return MathGroup(grouped(texels))
 
 
@@ -365,8 +365,9 @@ def test_M_15():
         == '\\operatorname{foo}(x)'
     assert kind_formula('x', ('text', ' for all ')).tex \
         == 'x\\text{ for all }'
-    # one run across texels of the same kind
-    assert kind_formula(('name', 's'), ('name', 'in')).tex == '\\sin'
+    # one name across texels
+    name = MathGroup(Group([Text('s'), Text('in')]), kind='name')
+    assert MathGroup(Group([name])).tex == '\\sin'
 
 
 def test_M_16():
@@ -405,8 +406,9 @@ def test_M_17():
 
 
 def test_M_18():
-    "M-18: the Math panel: Kind sets mathkind on the selection (undo); "
-    "mixed: empty; Markdown export without a reported loss"
+    "M-18: the Math panel: Kind on a selection makes it a group of that "
+    "kind (undo); the panel shows the kind of the box at the cursor; "
+    "Markdown export without a reported loss"
     from .test_code import frame_with
     from .guitest import close, choose
     from ..plugins.mdfilter import _check_md
@@ -418,13 +420,13 @@ def test_M_18():
         editor.set_index(j)
         editor.set_index(j + 3, extend=True)
         panel.update()
-        assert panel.choices['mathkind'].GetStringSelection() == 'Variable'
-        choose(panel.choices['mathkind'], 'Name')
+        assert panel.choices['kind'].GetStringSelection() == 'Variable'
+        choose(panel.choices['kind'], 'Name')
         assert formulas_in(model) == ['\\sin x']
-        editor.set_index(j + 2)
-        editor.set_index(j + 4, extend=True)  # 'n' and 'x'
+        assert panel.choices['kind'].GetStringSelection() == 'Name'
+        editor.set_index(model.get_text().index('x'))
         panel.update()
-        assert panel.choices['mathkind'].GetSelection() == wx.NOT_FOUND  # mixed
+        assert panel.choices['kind'].GetStringSelection() == 'Variable'
         assert _check_md(frame.document) == []
         editor.undo()
         assert formulas_in(model) == ['sinx']
@@ -433,7 +435,7 @@ def test_M_18():
 
 
 # ---------------------------------------------------------------------
-# Format: the variant (mathvariant)
+# Format: the variant
 # ---------------------------------------------------------------------
 
 def test_M_19():
@@ -457,22 +459,23 @@ def test_M_19():
 
 
 def variant_formula(*items):
-    """A MathGroup of (variant, text) and strings (auto)."""
+    """A MathGroup of (variant, text) (a group in that variant) and
+    strings (auto)."""
     from ..textmodel.texeltree import grouped
     texels = [Text(item) if isinstance(item, str)
-              else Text(item[1], {'mathvariant': item[0]})
+              else MathGroup(Text(item[1]), variant=item[0])
               for item in items]
     return MathGroup(grouped(texels))
 
 
 def test_M_20():
-    "M-20: LaTeX of the variants; runs across texels"
+    "M-20: LaTeX of the variants, also across texels"
     assert variant_formula(('bold', 'v'), '+w').tex == '\\mathbf{v}+w'
     assert variant_formula('x', ('double-struck', 'R')).tex \
         == 'x\\mathbb{R}'
     assert variant_formula(('normal', 'd'), 'x').tex == '\\mathrm{d}x'
-    assert variant_formula(('fraktur', 'g'), ('fraktur', 'h')).tex \
-        == '\\mathfrak{gh}'
+    gh = MathGroup(Group([Text('g'), Text('h')]), variant='fraktur')
+    assert MathGroup(Group([gh])).tex == '\\mathfrak{gh}'
 
 
 def test_M_21():
@@ -485,8 +488,8 @@ def test_M_21():
 
 
 def test_M_22():
-    "M-22: the Math panel: Variant sets mathvariant on the selection; "
-    "Markdown export without a reported loss"
+    "M-22: the Math panel: Variant on the selection makes it a group in "
+    "that variant; Markdown export without a reported loss"
     from .test_code import frame_with
     from .guitest import close, choose
     from ..plugins.mdfilter import _check_md
@@ -498,8 +501,8 @@ def test_M_22():
         editor.set_index(j + 1)
         editor.set_index(j + 2, extend=True)
         panel.update()
-        assert panel.choices['mathvariant'].GetStringSelection() == 'Auto'
-        choose(panel.choices['mathvariant'], 'Double-struck')
+        assert panel.choices['variant'].GetStringSelection() == 'Auto'
+        choose(panel.choices['variant'], 'Double-struck')
         assert formulas_in(model) == ['x\\mathbb{R}']
         assert _check_md(frame.document) == []
     finally:
@@ -522,7 +525,7 @@ def test_M_23():
             editor.set_index(j1)
             editor.set_index(j2, extend=True)
             panel.update()
-        assert panel.choices['mathkind'].GetStringSelection() == 'Variable'
+        assert panel.choices['kind'].GetStringSelection() == 'Variable'
     finally:
         close(frame)
 
@@ -1329,7 +1332,7 @@ def test_M_58():
     formula = MathGroup(grouped([
         Text('x'), MathGroup(Text('n+1'), 1), Text('a'),
         Fraction(Text('p'), Text('q')), MathGroup(None),
-        Text(' for all ', {'mathkind': 'text'})]))
+        MathGroup(Text(' for all '), kind='text')]))
     frame = frame_with(Group([Text('t '), formula, NL]))
     try:
         editor, model = frame.editor, frame.document.textmodel
@@ -1354,13 +1357,13 @@ def test_M_58():
 # Groups, step 7a: Tab completes \name, Shift-Tab replaces it
 # ---------------------------------------------------------------------
 
-def tab(word, shift=False, style=None, times=1):
-    """Type word after x (in style) in a formula, then Tab (Shift-Tab)
-    times: (handled, the formula's text, the LaTeX, the text after one
-    undo)."""
+def tab(word, shift=False, times=1, **attributes):
+    """Type word after x in a formula (with the attributes), then Tab
+    (Shift-Tab) times: (handled, the formula's text, the LaTeX, the text
+    after one undo)."""
     from .test_code import frame_with
     from .guitest import close
-    formula = MathGroup(Text('x', style or {}))
+    formula = MathGroup(Text('x'), **attributes)
     frame = frame_with(Group([Text('t '), formula, NL]))
     try:
         editor, model = frame.editor, frame.document.textmodel
@@ -1387,7 +1390,7 @@ def test_M_59():
     assert tab('\\in')[1] == 'x\\in'  # in, inf, infty, int
     assert tab('\\nosuch')[1] == 'x\\nosuch'
     assert tab('')[:2] == (True, 'x')  # no tab character in math
-    assert not tab('\\alp', style={'mathkind': 'text'})[0]
+    assert not tab('\\alp', kind='text')[0]
 
 
 def test_M_60():
@@ -1399,7 +1402,7 @@ def test_M_60():
     assert tab('\\alp', shift=True)[1] == 'x\u03b1'
     assert tab('\\i', shift=True)[1] == 'x\\i'  # ambiguous
     assert tab('\\sin', shift=True)[2] == ['x\\sin']
-    assert tab('\\beta', shift=True, style={'mathvariant': 'bold'})[2] \
+    assert tab('\\beta', shift=True, variant='bold')[2] \
         == ['\\mathbf{x\u03b2}']
     assert tab('\\frac', shift=True)[2][0] == 'x\\frac{}{}'
     assert tab('\\sqrt', shift=True)[2][0] == 'x\\sqrt{}'
@@ -1646,5 +1649,124 @@ def test_M_67():
         editor.set_index(j + 1)
         editor.controller.handle_action('del_left', False)
         assert formulas_in(model) == ['xab']
+    finally:
+        close(frame)
+
+
+# ---------------------------------------------------------------------
+# Box properties (develnotes/math_box_concept.md): kind and variant
+# are attributes of groups
+# ---------------------------------------------------------------------
+
+def test_M_68():
+    "M-68: kind and variant attributes of a group, inherited by inner "
+    "groups (and elements); LaTeX by the group; the file format keeps "
+    "them; character styles mathkind/mathvariant have no effect"
+    from ..io.texeltreeformat import serialize, parse
+    from ..formulas.formula import Fraction, item_class
+    font = math_font()
+    inner = MathGroup(Text('b'), variant='normal')
+    formula = MathGroup(Group([Text('a'), inner,
+                               Fraction(Text('c'), Text('d'))]),
+                        variant='bold')
+    assert (formula.kind, formula.variant, inner.variant) \
+        == (None, 'bold', 'normal')
+    assert formula.tex == '\\mathbf{a\\mathrm{b}\\frac{c}{d}}'
+    box, _ = formula_box_of(formula)
+    a, b, c, d = all_atoms(box)
+    assert a.gid == font.get_nominal_glyph(0x1D41A)  # bold a
+    assert b.gid == font.get_nominal_glyph(ord('b'))  # normal b
+    assert c.gid == font.get_nominal_glyph(0x1D41C)  # bold c (inherited)
+    root, _, _ = parse(serialize(Group([formula, NL])))
+    found, = [t for t in root.childs if isinstance(t, MathGroup)]
+    assert found.tex == formula.tex
+    assert 'variant' in serialize(Group([formula, NL]))
+    assert item_class(MathGroup(Text('+'), kind='text')) == 'ord'
+    assert item_class(MathGroup(Text('sin'), kind='name')) == 'op'
+    styled = MathGroup(Text('x', {'mathvariant': 'bold',
+                                  'mathkind': 'name'}))
+    assert styled.tex == 'x'
+    x, = all_atoms(formula_box_of(styled)[0])
+    assert x.gid == font.get_nominal_glyph(0x1D465)  # italic
+
+
+def test_M_69():
+    "M-69: the Math panel without a selection: Kind and Variant set the "
+    "box at the cursor (the formula, or the group around the cursor); a "
+    "selection that is a group's content: that group"
+    from .test_code import frame_with
+    from .guitest import close, choose
+    formula = MathGroup(Group([Text('x+'), MathGroup(Text('R'))]))
+    frame = frame_with(Group([Text('t '), formula, NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        editor.set_index(model.get_text().index('R'))
+        panel.update()
+        choose(panel.choices['variant'], 'Double-struck')
+        assert formulas_in(model) == ['x+\\mathbb{R}']
+        editor.set_index(model.get_text().index('x'))
+        panel.update()
+        choose(panel.choices['variant'], 'Bold')
+        assert formulas_in(model) == ['\\mathbf{x+\\mathbb{R}}']
+        j = model.get_text().index('R')
+        editor.set_index(j)
+        editor.set_index(j + 1, extend=True)  # the group's content
+        panel.update()
+        assert panel.choices['variant'].GetStringSelection() \
+            == 'Double-struck'
+        choose(panel.choices['kind'], 'Text')
+        assert formulas_in(model) == ['\\mathbf{x+\\mathbb{\\text{R}}}']
+    finally:
+        close(frame)
+
+
+def test_M_70():
+    "M-70: Shift-Tab on \\mathbf, \\mathbb ... \\text, \\operatorname: an "
+    "empty group with that variant or kind, the cursor in it; Tab "
+    "completes these names too"
+    from ..formulas.commands import matching
+    from .test_code import frame_with
+    from .guitest import close
+    assert {'mathbf', 'mathbb', 'text', 'operatorname'} \
+        <= set(matching(''))
+    assert tab('\\mathb')[1] == 'x\\mathb'  # mathbb, mathbf
+    for command, latex in (('\\mathbf', '\\mathbf{v}'),
+                           ('\\mathbb', '\\mathbb{v}'),
+                           ('\\mathrm', '\\mathrm{v}'),
+                           ('\\text', '\\text{v}'),
+                           ('\\operatorname', '\\operatorname{v}')):
+        frame = frame_with(Group([Text('t '), MathGroup(Text('x')), NL]))
+        try:
+            editor, model = frame.editor, frame.document.textmodel
+            editor.set_index(model.get_text().index('x') + 1)
+            editor.insert_text(command)
+            press(editor, wx.WXK_TAB, True)
+            editor.insert_text('v')
+            assert formulas_in(model) == ['x' + latex], command
+        finally:
+            close(frame)
+
+
+def test_M_71():
+    "M-71: the button Group: the selection becomes a new group, still "
+    "selected; without a selection an empty group, the cursor in it"
+    from .test_code import frame_with
+    from .guitest import close, click_button
+    frame = frame_with(Group([Text('t '), MathGroup(Text('a+b')), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        j = model.get_text().index('a+b')
+        editor.set_index(j)
+        editor.set_index(j + 3, extend=True)
+        panel.update()
+        click_button(panel.group)
+        assert formulas_in(model) == ['{a+b}']
+        assert sorted(editor.selection) == [j + 1, j + 4]
+        editor.set_index(j + 5)  # after the group
+        click_button(panel.group)
+        editor.insert_text('c')
+        assert formulas_in(model) == ['{a+b}{c}']
     finally:
         close(frame)
