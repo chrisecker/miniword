@@ -7,6 +7,7 @@ import uharfbuzz as hb
 
 
 from ..core.units import mm, cm, pt, inch
+from ..core.styles import VPOS_SCALE, VPOS_RAISE, VPOS_LOWER
 from ..core.fontfinder import resolve_font_path, find_fallback_info, init_preload
 from .cache import LRUCache
 from ..textmodel.texeltree import Style
@@ -20,9 +21,6 @@ defaultstyle = Style(
     underline=False, font_family='Arial', italic=False, bold=False)
 
 
-_VPOS_SCALE = 0.65
-
-
 def _visible(text):
     """text without soft hyphens (cairo's toy text API would draw them;
     HarfBuzz already hides them)."""
@@ -33,7 +31,7 @@ def filled(style, defaultstyle=defaultstyle):
     new = defaultstyle.copy()
     new.update(style)
     if new.get('vertical_position', 'normal') != 'normal':
-        new['font_size'] *= _VPOS_SCALE
+        new['font_size'] *= VPOS_SCALE
     return new
 
 
@@ -503,9 +501,9 @@ class CairoDevice:
     def draw_text(self, text, x, y, ctx):
         vpos = self._current_style.get('vertical_position', 'normal')
         if vpos == 'superscript':
-            y -= self._current_style['font_size'] * 0.3
+            y -= self._current_style['font_size'] * VPOS_RAISE
         elif vpos == 'subscript':
-            y += self._current_style['font_size'] * 0.2
+            y += self._current_style['font_size'] * VPOS_LOWER
 
         height, depth = self._vmetrics(self._temp_ctx.font_extents())
 

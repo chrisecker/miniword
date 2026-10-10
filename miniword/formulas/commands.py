@@ -7,7 +7,7 @@ level 0 dissolves the index; a root's degree on and off.
 
 from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
-from .formula import Formula, Index, Fraction, Root, elements
+from .formula import Formula, Index, Fraction, Root, MATH
 
 
 def container_at(editor, cls, j1, j2):
@@ -37,28 +37,17 @@ def selected_texel(editor):
 
 
 def insert_math(editor, texel, offset):
-    """Insert texel at the cursor, replacing the selection (outside a
-    formula: in a new one); the cursor goes to offset in it."""
+    """Insert texel at the cursor, replacing the selection; outside math
+    in a new formula, unless it is a fraction or a root (alone in the
+    text). The cursor goes to offset in it."""
     with editor.atomic():
         editor.remove()
         i = editor.index
-        if container_at(editor, Formula, i, i) is None:
+        if not isinstance(texel, (Fraction, Root)) \
+                and container_at(editor, MATH, i, i) is None:
             texel, offset = Formula(texel), offset + 1
         editor.insert_texel(texel)
     editor.set_index(i + offset)
-
-
-def for_formula(texel):
-    """texel to be inserted into a formula: formulas in it unwrapped,
-    all but text and the formula's elements (paragraph breaks ...)
-    dropped."""
-    found = []
-    for elem in elements(texel):
-        if isinstance(elem, Formula):
-            found.extend(elements(for_formula(elem.childs[1])))
-        elif elem.is_text or isinstance(elem, (Index, Fraction, Root)):
-            found.append(elem)
-    return grouped(found)
 
 
 def select(editor, j1, j2):
@@ -118,14 +107,15 @@ def insert_formula(editor):
 
 
 def insert_integral(editor):
-    """Insert an integral with empty limits (outside a formula: in a new
-    one); the cursor goes into the lower limit."""
+    """Insert an integral with empty limits (outside math in a new
+    formula: the sign alone would be a plain character); the cursor goes
+    into the lower limit."""
     texel = grouped([Text('\u222b'), Index(None, -1), Index(None, 1)])
     insert_math(editor, texel, 2)
 
 
 def insert_fraction(editor):
-    """Insert a fraction (outside a formula: in a new one): the selection
+    """Insert a fraction (outside math alone in the text): the selection
     becomes its numerator, the cursor goes into the denominator; without
     a selection into the numerator."""
     numerator = selected_texel(editor)
@@ -139,7 +129,7 @@ def insert_fraction(editor):
 
 
 def insert_root(editor):
-    """Insert a square root (outside a formula: in a new one): the
+    """Insert a square root (outside math alone in the text): the
     selection becomes its radicand, the cursor goes after it; without a
     selection into the empty radicand."""
     radicand = selected_texel(editor)

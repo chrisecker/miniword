@@ -320,7 +320,7 @@ def _elems_to_inline(elems, footnotes=None, plain=False):
     from miniword.core.texels import BR
     from miniword.mdelements.checkbox import Checkbox
     from miniword.mdelements.raw import Raw, RawIcon
-    from miniword.formulas.formula import Formula
+    from miniword.formulas.formula import MATH, element_tex
     pieces = []  # (Markdown, its marks; None: keep the open ones)
     for i, elem in enumerate(elems):
         marks = None if plain else _marks(getattr(elem, 'style', {}))
@@ -328,8 +328,8 @@ def _elems_to_inline(elems, footnotes=None, plain=False):
             pieces.append(('[x] ' if elem.checked else '[ ] ', None))
         elif isinstance(elem, (Raw, RawIcon)):  # in the text: inline
             pieces.append(('\n'.join(raw_md(elem)), None))
-        elif isinstance(elem, Formula):  # $LaTeX$
-            pieces.append(('$%s$' % elem.tex, None))
+        elif isinstance(elem, MATH):  # $LaTeX$
+            pieces.append(('$%s$' % element_tex(elem), None))
         elif isinstance(elem, BR):
             pieces.append(('\n' if plain else '\\\n', None))
         elif isinstance(elem, FootnoteTexel):
@@ -1108,7 +1108,7 @@ def _check_md(doc):
     from miniword.mdelements.rule import Rule
     from miniword.mdelements.checkbox import Checkbox
     from miniword.mdelements.raw import Raw, RawIcon
-    from miniword.formulas.formula import Formula
+    from miniword.formulas.formula import MATH
 
     _OK_BASES  = set(_ALERTS) | {
         'normal', 'body', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
@@ -1167,8 +1167,8 @@ def _check_md(doc):
                 if len(elems) != 2 and re.search(r'\n\s*\n', elem.source):
                     issues.add("raw with a blank line within text")
                 continue
-            if isinstance(elem, Formula):
-                found = list(_formula_runs(elem.childs[1]))
+            if isinstance(elem, MATH):
+                found = list(_formula_runs(elem))
                 if None in found:
                     issues.add("foreign content in formulas")
                 if any(item[0]['opsize'] != 'normal'  # (LaTeX: none)

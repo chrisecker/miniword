@@ -8,6 +8,7 @@ from HarfBuzz only.
 import re
 import uharfbuzz as hb
 from ..core.respath import package_dir
+from ..core.styles import VPOS_SCALE, VPOS_RAISE, VPOS_LOWER
 from ..textmodel.texeltree import Container, Text, NL, NULL_TEXEL, \
     length
 from ..layout.boxes import Box, SingleBox, HBox, TextBox
@@ -85,6 +86,10 @@ class Root(Container):
         if len(self.childs) == 5:
             return self.childs[1]
         return None
+
+
+# the math elements; each can also stand alone in the text
+MATH = (Formula, Index, Fraction, Root)
 
 
 def elements(texel):
@@ -200,6 +205,13 @@ def tex(texel):
         result += text
         scripts = ''
     return result
+
+
+def element_tex(elem):
+    """A math element (alone in the text) in LaTeX, without the $."""
+    if isinstance(elem, Formula):
+        return elem.tex
+    return tex(elem)
 
 
 # Atom classes (TeX); a character not listed is an ord
@@ -636,6 +648,25 @@ def index_box(index, style, device, level):
     return IndexBox([SepBox(size, device),
                      math_list(index.childs[1], style, device, level),
                      SepBox(size, device)], device)
+
+
+class ScriptBox(MathList):
+    """An index alone in the text: raised or lowered against the text's
+    baseline; the position before it belongs to the text."""
+
+    def can_leftappend(self):
+        return False
+
+
+def index_alone_box(index, style, device=None):
+    """The ScriptBox of index alone in the text: like super-/subscript
+    text (vertical_position), its content in math."""
+    size = style['font_size'] * VPOS_SCALE
+    box = index_box(index, dict(style, font_size=size), device, 0)
+    shift = VPOS_RAISE * size
+    if index.level < 0:
+        shift = -VPOS_LOWER * size
+    return ScriptBox([(box, 0, shift)], device)
 
 
 class FractionBox(MathList):

@@ -1,15 +1,20 @@
 """
-The cursor in a formula: its place (the innermost slot) framed; Alt+Up
-and Alt+Down raise and lower (instead of moving the paragraph); Enter
-does nothing, pasted content is cleaned (for_formula).
+The cursor in math (a formula or another math element, also alone in
+the text): its place (the innermost slot) framed; Alt+Up and Alt+Down
+raise and lower (instead of moving the paragraph); Enter does nothing.
 """
 
 from ..texteditor.controller import ElementController
 from ..texteditor.editor import Editor
 from ..textmodel.texeltree import length
 from ..layout.boxes import find_box_at
-from .formula import Formula, FormulaBox, place_at
-from .commands import container_at, step_index, for_formula
+from ..textmodel.utils import get_path
+from .formula import MATH, FormulaBox, RootBox, FractionBox, ScriptBox, \
+    place_at
+from .commands import container_at, step_index
+
+# the boxes of math elements in a row
+ROW_BOXES = (FormulaBox, RootBox, FractionBox, ScriptBox)
 
 STEPS = {'move_par_up': 1, 'move_par_down': -1}
 
@@ -20,7 +25,7 @@ class FormulaController(ElementController):
     @classmethod
     def match(cls, editor, path):
         j = editor.index
-        found = container_at(editor, Formula, j, j)
+        found = container_at(editor, MATH, j, j)
         if found is None:
             return None
         i, texel = found
@@ -32,8 +37,13 @@ class FormulaController(ElementController):
         canvas = editor.canvas
         if canvas is None:
             return
-        found = find_box_at(canvas.layout, editor.abs_idx(self.i1),
-                            FormulaBox, editor.flow)
+        i = editor.index
+        outer = [i1 for i1, i2, node in get_path(editor.target.texel, i)
+                 if isinstance(node, MATH) and i1 < i < i2]
+        if not outer:
+            return
+        found = find_box_at(canvas.layout, editor.abs_idx(outer[0]),
+                            ROW_BOXES, editor.flow)
         if found is None:
             return
         j, (x, y), box = found
@@ -45,26 +55,11 @@ class FormulaController(ElementController):
 
     def handle_action(self, action, shift):
         if action == 'insert_newline':
-            return True  # (no paragraph break in a formula)
-        if action == 'paste':
-            self.paste()
-            return True
+            return True  # (no paragraph break in math)
         if action not in STEPS:
             return ElementController.handle_action(self, action, shift)
         step_index(self.editor, STEPS[action])
         return True
-
-    def paste(self):
-        editor = self.editor
-        if editor.canvas is None:
-            return
-        new = editor.canvas.read_clipboard()
-        if new is None:
-            return
-        new.texel = for_formula(new.texel)
-        with editor.atomic():
-            editor.remove()
-            editor.insert_model(new)
 
 
 Editor.controller_registry.insert(0, FormulaController)  # innermost

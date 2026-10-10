@@ -15,9 +15,11 @@ from .test_rowfactory import doc, par, generate, flat
 
 
 def formulas_in(model):
-    """The formulas (LaTeX) in model, at any depth of the tree."""
-    from ..formulas.formula import elements
-    return [t.tex for t in elements(model.texel) if isinstance(t, Formula)]
+    """The math elements (LaTeX) in model's text - formulas and others
+    standing alone -, at any depth of the tree."""
+    from ..formulas.formula import elements, element_tex, MATH
+    return [element_tex(t) for t in elements(model.texel)
+            if isinstance(t, MATH)]
 
 
 def formula_box(text, width=300):
@@ -717,7 +719,7 @@ def test_M_32():
 def test_M_33():
     "M-33: the Math panel: Fraction - the selection becomes the "
     "numerator, the cursor goes into the denominator; without one the "
-    "cursor goes into the numerator; outside a formula: a new one"
+    "cursor goes into the numerator; outside math: alone in the text"
     from .test_code import frame_with
     from .guitest import close, click_button
     frame = frame_with(Group([Text('a '), Formula.from_text('xy'), NL]))
@@ -734,6 +736,9 @@ def test_M_33():
         click_button(panel.buttons['fraction'])
         editor.insert_text('1')
         assert formulas_in(model) == ['\\frac{1}{}', 'x\\frac{y}{2}']
+        from ..formulas.formula import Fraction, elements
+        assert any(isinstance(t, Fraction)  # alone, no formula around
+                   for t in elements(model.texel))
         panel.update()
         assert panel.current.GetLabel() == 'Fraction'
     finally:
@@ -975,21 +980,9 @@ def test_M_44():
     assert _check_md(document) == []  # a group is no loss
 
 
-def test_M_45():
-    "M-45: pasted into a formula: formulas unwrapped (their content "
-    "inserted), paragraph breaks and other foreign texels dropped"
-    from ..formulas.commands import for_formula
-    from ..formulas.formula import Root, elements
-    from ..textmodel.texeltree import grouped
-    texel = grouped([Text('a '), root_formula('x'), NL, Text('b')])
-    found = list(elements(for_formula(texel)))
-    assert [type(e).__name__ for e in found] == ['Text', 'Root', 'Text']
-    assert isinstance(found[1], Root)
-
-
 def test_M_46():
-    "M-46: in a formula Enter does nothing; pasting goes through "
-    "for_formula"
+    "M-46: in math Enter does nothing; pasting is not changed (a formula "
+    "pasted into one is a group)"
     from .test_code import frame_with
     from .guitest import close
     frame = frame_with(Group([Text('a '), root_formula('x'), NL]))
@@ -1003,7 +996,7 @@ def test_M_46():
         clipboard = model.copy(before.index('a '), before.index('x') + 3)
         frame.canvas.read_clipboard = lambda: clipboard
         editor.controller.handle_action('paste', False)
-        assert formulas_in(model) == ['\\sqrt{xa \\sqrt{x}}']
+        assert formulas_in(model) == ['\\sqrt{xa {\\sqrt{x}}}']
     finally:
         close(frame)
 
@@ -1049,3 +1042,98 @@ def test_M_48():
         pos = positions(box)
         raised = pos[i][1] + i.height < pos[x][1] + x.height
         assert raised == (tex == 'x^{i}')
+
+
+# ---------------------------------------------------------------------
+# Math elements standing alone in the text
+# ---------------------------------------------------------------------
+
+def elements_box(*texels, width=300):
+    """The row's boxes of a paragraph of texels."""
+    records = flat(generate(doc(par(*texels)), width=width)[0])
+    return [box for row, *_ in records for box in row.childs]
+
+
+def test_M_49():
+    "M-49: a root, a fraction, an index alone in the text: set (their "
+    "places in math); the index like super-/subscript text (its size and "
+    "shift), its content in math; an integral sign is a plain character"
+    from ..formulas.formula import Root, Fraction, Index, RootBox, \
+        FractionBox, ScriptBox
+    from ..core.styles import VPOS_SCALE, VPOS_RAISE, VPOS_LOWER
+    font = math_font()
+    boxes = elements_box('a ', Root(Text('x')), ' b ',
+                         Fraction(Text('1'), Text('2')), ' c',
+                         Index(Text('n'), 1), ' \u222b', Index(Text('0'), -1))
+    found = [b for b in boxes if isinstance(b, (RootBox, FractionBox,
+                                                ScriptBox))]
+    root, fraction, up, down = found
+    x, = all_atoms(root)
+    assert x.gid == font.get_nominal_glyph(0x1D465)  # math italic
+    n, = all_atoms(up)
+    zero, = all_atoms(down)
+    assert n.gid == font.get_nominal_glyph(0x1D45B)
+    assert abs(n.size - x.size * VPOS_SCALE) < 1e-6
+    pos_up, pos_down = positions(up), positions(down)
+    raised = up.height - (pos_up[n][1] + n.height)  # its baseline
+    lowered = pos_down[zero][1] + zero.height - down.height
+    assert abs(raised - VPOS_RAISE * n.size) < 1e-6
+    assert abs(lowered - VPOS_LOWER * zero.size) < 1e-6
+    for box in found:
+        assert not box.can_leftappend()
+
+
+def test_M_50():
+    "M-50: Markdown export of elements alone in the text: $...$, an index "
+    "after the text it belongs to"
+    from ..plugins.mdfilter import _load_mistune, _doc_to_md, _check_md
+    from ..formulas.formula import Root, Index
+    document = _load_mistune('')
+    document.textmodel.texel = Group([Text('a '), Root(Text('x')),
+                                      Text(' and x'), Index(Text('2'), 1),
+                                      NL])
+    assert _doc_to_md(document) == 'a $\\sqrt{x}$ and x$^{2}$\n'
+    assert _check_md(document) == []
+
+
+def test_M_51():
+    "M-51: the Math panel and the controller in a root alone in the "
+    "text: Format active, the current element named, Alt+Up wraps; "
+    "Integral outside math gets a formula, Root none"
+    from ..formulas.formula import Root
+    from ..formulas.controller import FormulaController
+    from .test_code import frame_with
+    from .guitest import close, click_button
+    frame = frame_with(Group([Text('a '), Root(Text('xy')), Text(' b'),
+                              NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        j = model.get_text().index('xy')
+        editor.set_index(j + 1)
+        editor.set_index(j + 2, extend=True)  # y
+        panel.update()
+        assert panel.current.GetLabel() == 'Root'
+        assert panel.up.IsEnabled()
+        assert isinstance(editor.controller, FormulaController)
+        editor.controller.handle_action('move_par_up', False)
+        assert formulas_in(model) == ['\\sqrt{x^{y}}']
+        editor.set_index(model.get_text().index(' b') + 2)
+        click_button(panel.buttons['integral'])
+        click_button(panel.buttons['root'])  # in the formula
+        editor.set_index(0)
+        click_button(panel.buttons['root'])  # alone
+        assert formulas_in(model) == ['\\sqrt{}', '\\sqrt{x^{y}}',
+                                      '\\int_{\\sqrt{}}^{}']
+    finally:
+        close(frame)
+
+
+def test_M_52():
+    "M-52: the frame: the cursor's place also in an element alone in the "
+    "text (found in the row)"
+    from ..formulas.formula import Root, MathList, place_at
+    boxes = elements_box('a ', Root(Text('x')))
+    root = boxes[1]
+    radicand = [b for b in positions(root) if type(b) is MathList][0]
+    assert place_at(root, 1, 0, 0)[2] is radicand

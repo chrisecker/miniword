@@ -13,7 +13,7 @@ from ..ui.flatbutton import FlatButton
 from ..ui.colours import colours
 from ..mdelements.panel import hint
 from ..textmodel.utils import iter_leafes, get_path
-from .formula import Formula, Index, Fraction, Root
+from .formula import Formula, Index, Fraction, Root, MATH
 from .commands import container_at, step_index, index_target, \
     insert_formula, insert_integral, insert_fraction, insert_root, \
     set_degree
@@ -152,14 +152,14 @@ class MathPanel(SidePanel):
         content.Add(self.degree_row, 0, wx.EXPAND)
         self.no_settings = hint(card, "No settings.")
         content.Add(self.no_settings, 0)
-        self.hint = hint(card, "Place the cursor in a formula to see it "
-                         "here, with its settings.")
+        self.hint = hint(card, "Place the cursor in a formula or a math "
+                         "element to see it here, with its settings.")
         content.Add(self.hint, 0)
 
     def update(self):
         editor = self.editor
         j1, j2 = sorted(editor.selection)
-        in_formula = container_at(editor, Formula, j1, j2) is not None
+        in_formula = container_at(editor, MATH, j1, j2) is not None
         index = container_at(editor, Index, j1, j2)
         name = element_name(editor, j1, j2)
         self.current.SetLabel(name or "\u2013")

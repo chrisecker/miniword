@@ -31,10 +31,17 @@ directly in ParStyle, and keep layout parameters in a separate
 attribute.
 """
 
-from collections import OrderedDict
-from .units import pt, inch, cm, mm
+from .units import cm
 
 n_levels = 9  # 0–8, displayed as 1–9
+
+# vertical_position superscript/subscript: the font size scaled, the
+# baseline raised/lowered by a part of that size (also an index alone in
+# the text, formulas/formula.py)
+VPOS_SCALE = 0.65
+VPOS_RAISE = 0.3
+VPOS_LOWER = 0.2
+
 defaultbullets = ("▪", "•", "◦", "–")
 
 

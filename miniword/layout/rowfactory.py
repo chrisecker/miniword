@@ -58,7 +58,8 @@ from ..mdelements.rule import RuleBox
 from ..mdelements.checkbox import CheckboxBox
 from ..mdelements.code import CodeBox, shown
 from ..mdelements.raw import Raw, RawIconBox, LABELS
-from ..formulas.formula import formula_box
+from ..formulas.formula import formula_box, index_alone_box, \
+    fraction_box, root_box
 from .page import ForceBreakBox, Page, FootnoteBox
 from .testdevice import TESTDEVICE
 from .counters import set_counter, inc_counter, format_number, copy_counters
@@ -223,6 +224,19 @@ class Factory:
         """An inline formula: its characters as math atoms."""
         style = self.stylesheet.mk_style(parstyle, {})
         return formula_box(texel, style, self.device)
+
+    # math elements alone in the text (develnotes/math_index_concept.md)
+    def Index_handler(self, texel, parstyle):
+        style = self.stylesheet.mk_style(parstyle, {})
+        return index_alone_box(texel, style, self.device)
+
+    def Fraction_handler(self, texel, parstyle):
+        style = self.stylesheet.mk_style(parstyle, {})
+        return fraction_box(texel, style, self.device, 0)
+
+    def Root_handler(self, texel, parstyle):
+        style = self.stylesheet.mk_style(parstyle, {})
+        return root_box(texel, style, self.device, 0)
 
     def raw_icon(self, lang, parstyle):
         """The icon of Raw in lang, as large as the text."""
