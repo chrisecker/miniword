@@ -66,19 +66,30 @@ def select(editor, j1, j2):
     editor.set_index(j2, extend=True)
 
 
-def step_index(editor, delta):
-    """Raise (delta 1) or lower (-1): with a selection that is an index's
-    content, or without one in an index, change that index's level;
-    else wrap the selection into a new index (an empty one at the
-    cursor). Its content is selected afterwards."""
+def index_target(editor):
+    """(index, texel) of the index raising and lowering change: the one
+    whose content is selected, or without a selection the one around the
+    cursor; None: they wrap the selection into a new one."""
     j1, j2 = sorted(editor.selection)
     found = container_at(editor, Index, j1, j2)
     if j1 < j2 and found is not None \
             and (j1, j2) != (found[0] + 1, found[0] + length(found[1]) - 1):
-        found = None  # the selection is not the index's content
+        return None  # the selection is not the index's content
+    return found
+
+
+def step_index(editor, delta):
+    """Raise (delta 1) or lower (-1): change the index_target's level
+    (+1, -1; 0 dissolves it); without one wrap the selection into a new
+    index (an empty one at the cursor). Its content is selected
+    afterwards."""
+    j1, j2 = sorted(editor.selection)
+    found = index_target(editor)
     content = selected_texel(editor)
     if found is None and content is None:
         return  # (across container borders)
+    if found is not None and abs(found[1].level + delta) > 1:
+        return  # (deeper: an index in the index)
     with editor.atomic():
         if found is None:
             editor.remove_range(j1, j2)

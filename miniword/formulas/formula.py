@@ -44,13 +44,14 @@ class Formula(Container):
 
 
 class Index(Container):
-    """An index: its content raised (level > 0) or lowered (< 0). Its
-    base is what is before it; a level 2 has the index before it as its
-    base (a level 1 there, else it acts as 1)."""
+    """An index: its content raised (level 1) or lowered (-1). Its base
+    is the atom before it; deeper: an index in an index's content."""
 
     def __init__(self, content=None, level=1):
         self.childs = [NL, content or NULL_TEXEL, NL]
-        self.level = level
+        self.level = 1  # (other values, e.g. from a file: their sign)
+        if level < 0:
+            self.level = -1
         self.compute_weights()
 
 
@@ -93,12 +94,6 @@ def elements(texel):
             yield from elements(child)
     else:
         yield texel
-
-
-def depth(level, open):
-    """The depth an index of level is set at, open: the depth of the
-    index before it (0: none)."""
-    return min(abs(level), open + 1)
 
 
 # the character properties of formulas, their defaults
@@ -175,13 +170,17 @@ def op_tex(char, props):
 def tex(texel):
     """texel (a formula's content) in LaTeX: x_{i}^{2}, x^{a^{b}},
     \\sin x."""
-    result, open = '', 0  # open: braces still open
+    result = ''
+    scripts = ''  # ^ and _ of the base so far
     for item in runs(texel):
         if isinstance(item, Index):
-            d = depth(item.level, open)
-            result += '}' * (open - d + 1)
-            result += ('^{' if item.level > 0 else '_{') + tex(item.childs[1])
-            open = d
+            script = '^'
+            if item.level < 0:
+                script = '_'
+            if script in scripts:  # a second one: on an empty base
+                result, scripts = result + '{}', ''
+            result += '%s{%s}' % (script, tex(item.childs[1]))
+            scripts += script
             continue
         if isinstance(item, Formula):  # (pasted) a group
             text = '{%s}' % tex(item.childs[1])
@@ -196,12 +195,11 @@ def tex(texel):
             text = tex_run(*item)
         else:  # foreign
             continue
-        result += '}' * open
         if re.search(r'\\[a-zA-Z]+$', result) and text[:1].isalpha():
             result += ' '  # (\\sin x)
         result += text
-        open = 0
-    return result + '}' * open
+        scripts = ''
+    return result
 
 
 # Atom classes (TeX); a character not listed is an ord
@@ -524,8 +522,7 @@ def math_list(texel, style, device=None, level=0):
     items = []
     end = 0  # the right edge so far
     prev = None  # the class of the atom before
-    chain = [(Box(), 0, 0, size)]  # the bases: an atom, its indices
-                                   # (box, x, shift, size)
+    base, base_x = Box(), 0  # the atom before
     stacked = False
     found = list(atoms(texel))
     atom_classes = iter(fixed([item_class(item) for item in found
@@ -555,34 +552,29 @@ def math_list(texel, style, device=None, level=0):
                 box = foreign_box(elem, size, device)
             items.append((box, x, 0))
             end, prev = x + box.width, cls
-            chain = [(box, x, 0, size)]
+            base, base_x = box, x
             continue
-        d = depth(elem.level, len(chain) - 1)
-        base, base_x, base_shift, base_size = chain[d - 1]
         last = items[-1][0] if items else None
-        if isinstance(last, IndexBox) and last.script_depth == d \
-                and last.level * elem.level < 0 and not stacked:
+        if isinstance(last, IndexBox) and last.level * elem.level < 0 \
+                and not stacked:
             stacked = True  # under/over the one before
         else:
             stacked, start = False, end
-        index_size = style['font_size'] * scale(level + d)
-        box = index_box(elem, style, device, level + d)
-        box.script_depth, box.level = d, elem.level
+        box = index_box(elem, style, device, level + 1)
+        box.level = elem.level
         up = elem.level > 0
         if getattr(base, 'limits', 'auto') == 'over':
-            x, shift = limit_place(base, base_x, base_shift, box, up,
-                                   base_size)
+            x, shift = limit_place(base, base_x, box, up, size)
         else:
             x = start
             if up and isinstance(base, AtomBox):
                 # (TeX: the lower one by the italic correction left)
                 x += base.italic_correction()
-            shift = base_shift + script_shift(base, up, base_size)
+            shift = script_shift(base, up, size)
             if stacked:  # keep the gap to the one before (TeX)
-                shift += stack_lack(items[-1], box, shift, up, base_size)
+                shift += stack_lack(items[-1], box, shift, up, size)
         items.append((box, x, shift))
         end = max(end, x + box.width)
-        chain = chain[:d] + [(box, x, shift, index_size)]
     if not items:
         items = [(PlaceholderBox(size, device), 0, 0)]
     return MathList(items, device)
@@ -606,7 +598,7 @@ def stack_lack(other, box, shift, up, size):
     return -lack
 
 
-def limit_place(base, base_x, base_shift, box, up, size):
+def limit_place(base, base_x, box, up, size):
     """(x, shift) of a limit box over (up) or under an operator base,
     centered, size: the base's size (TeX, the font's MATH constants)."""
     font = math_font()
@@ -618,11 +610,11 @@ def limit_place(base, base_x, base_shift, box, up, size):
                    + box.depth,
                    font.get_math_constant(C.UPPER_LIMIT_BASELINE_RISE_MIN)
                    * s)
-        return x + ic, base_shift + base.height + rise
+        return x + ic, base.height + rise
     drop = max(font.get_math_constant(C.LOWER_LIMIT_GAP_MIN) * s
                + box.height,
                font.get_math_constant(C.LOWER_LIMIT_BASELINE_DROP_MIN) * s)
-    return x - ic, base_shift - base.depth - drop
+    return x - ic, -base.depth - drop
 
 
 def script_shift(base, up, size):

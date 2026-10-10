@@ -92,27 +92,35 @@ C("Formula",
 )
 T('.')
 NL
-T('Nested (level 2): ')
+T('Nested (an index in an index): ')
 C("Formula",
   [T('x'), C("Index", {level=1},
-  [T('a')]
-), C("Index", {level=2},
+  [T('a'), C("Index", {level=1},
   [T('b')]
+)]
 )]
 )
 T(', ')
 C("Formula",
   [T('A'), C("Index", {level=-1},
-  [T('k')]
-), C("Index", {level=-2},
+  [T('k'), C("Index", {level=-1},
   [T('n')]
+)]
 )]
 )
 T(', mixed: ')
 C("Formula",
   [T('x'), C("Index", {level=1},
+  [T('a'), C("Index", {level=-1},
+  [T('b')]
+)]
+)]
+)
+T(', two superscripts: ')
+C("Formula",
+  [T('x'), C("Index", {level=1},
   [T('a')]
-), C("Index", {level=-2},
+), C("Index", {level=1},
   [T('b')]
 )]
 )

@@ -153,32 +153,43 @@ def test_M_9():
 # Step 1: the index (develnotes/math_index_concept.md)
 # ---------------------------------------------------------------------
 
-def index_formula(*items):
-    """A Formula of items: strings (text) and (level, text) (indices)."""
+def index_content(*items):
+    """A texel of items: strings (text) and (level, text or list of
+    items) (indices)."""
     from ..formulas.formula import Index
     from ..textmodel.texeltree import grouped
     texels = []
     for item in items:
         if isinstance(item, str):
             texels.append(Text(item))
-        else:
-            level, text = item
-            texels.append(Index(Text(text) if text else None, level))
-    return Formula(grouped(texels))
+            continue
+        level, content = item
+        if isinstance(content, str):
+            content = [content] if content else []
+        texels.append(Index(index_content(*content) if content else None,
+                            level))
+    return grouped(texels) if texels else None
+
+
+def index_formula(*items):
+    """A Formula of items (see index_content)."""
+    return Formula(index_content(*items))
 
 
 def test_M_10():
-    "M-10: an index is a container with a level; the file format keeps "
-    "it; LaTeX: _{...}/^{...}, a level ±2 nested in the index before"
+    "M-10: an index is a container with a level (+1, -1); the file "
+    "format keeps it; LaTeX: _{...}/^{...}, nested in an index's content; "
+    "a second superscript after one: {}^{...}"
     from ..io.texeltreeformat import serialize, parse
     formula = index_formula('x', (-1, 'i'), (1, '2'))
     root, _, _ = parse(serialize(Group([formula, NL])))
     found, = [t for t in root.childs if isinstance(t, Formula)]
     assert found.tex == 'x_{i}^{2}'
-    assert index_formula('x', (1, 'a'), (2, 'b')).tex == 'x^{a^{b}}'
-    assert index_formula('x', (2, 'a')).tex == 'x^{a}'  # 2 as 1
-    assert index_formula('x', (1, 'a'), (-2, 'b')).tex == 'x^{a_{b}}'
-    assert index_formula('x', (-1, 'a'), (2, 'b')).tex == 'x_{a^{b}}'
+    assert index_formula('x', (1, ['a', (1, 'b')])).tex == 'x^{a^{b}}'
+    assert index_formula('x', (1, ['a', (-1, 'b')])).tex == 'x^{a_{b}}'
+    assert index_formula('x', (1, 'a'), (1, 'b')).tex == 'x^{a}{}^{b}'
+    assert index_formula('x', (-1, 'i'), (1, '2'), (-1, 'j')).tex \
+        == 'x_{i}^{2}{}_{j}'
 
 
 def positions(box):
@@ -195,7 +206,8 @@ def positions(box):
 
 def test_M_11():
     "M-11: a superscript is raised and smaller, a subscript lowered; "
-    "both after one base stacked at the same x; level 2 above level 1"
+    "both after one base stacked at the same x; an index in an index "
+    "above it"
     box, _ = formula_box_of(index_formula('x', (1, '2')))
     x, two = all_atoms(box)
     pos = positions(box)
@@ -208,7 +220,7 @@ def test_M_11():
     assert abs(pos[i][0] - pos[two][0]) < 1  # stacked (italic corr.)
     gap = (pos[i][1]) - (pos[two][1] + two.height + two.depth)
     assert gap >= 150 / 1000 * x.size - 1e-6  # SUB_SUPERSCRIPT_GAP_MIN
-    box, _ = formula_box_of(index_formula('x', (1, 'a'), (2, 'b')))
+    box, _ = formula_box_of(index_formula('x', (1, ['a', (1, 'b')])))
     x, a, b = all_atoms(box)
     pos = positions(box)
     assert base_line(b) < base_line(a) < base_line(x)
@@ -264,26 +276,28 @@ def test_M_12():
 
 
 def test_M_13():
-    "M-13: without a selection: the index around the cursor changes "
-    "(level 2 without an index before it acts as 1); outside one an "
-    "empty index is inserted, the cursor in it"
+    "M-13: without a selection the index around the cursor changes - up "
+    "on a superscript does nothing (only +1, -1); outside one an empty "
+    "index is inserted, the cursor in it; part of an index's content "
+    "selected: wrapped into an index in the index"
     from ..formulas.commands import step_index
     from .test_code import frame_with
     from .guitest import close
-    frame = frame_with(index_formula('x', (1, '2')))
+    frame = frame_with(index_formula('x', (1, 'ab')))
     try:
         editor, model = frame.editor, frame.document.textmodel
-
-
-        j = model.get_text().index('2')
+        j = model.get_text().index('ab')
         editor.set_index(j)  # in the index
-        step_index(editor, 1)  # level 2: as 1 (no index before it)
-        assert formulas_in(model) == ['x^{2}']
-        x = model.get_text().index('x')
-        editor.set_index(x + 1)  # after the x, before the index
+        step_index(editor, 1)
+        assert formulas_in(model) == ['x^{ab}']
+        editor.set_index(j + 1)
+        editor.set_index(j + 2, extend=True)  # b
+        step_index(editor, 1)
+        assert formulas_in(model) == ['x^{a^{b}}']
+        editor.set_index(model.get_text().index('x') + 1)
         step_index(editor, -1)
         editor.insert_text('i')
-        assert formulas_in(model) == ['x_{i^{2}}']  # i: base of level 2
+        assert formulas_in(model) == ['x_{i}^{a^{b}}']
     finally:
         close(frame)
 
@@ -310,10 +324,10 @@ def test_M_14():
         assert formulas_in(model) == ['x^{2}']
         panel.update()
         assert panel.current.GetLabel() == 'Index'
-        assert panel.level.GetValue() == '1'
+        assert panel.level.GetValue() == 'Superscript'
         click_button(panel.down)  # level 0: dissolved
         assert formulas_in(model) == ['x2']
-        assert panel.level.GetValue() == '0'
+        assert panel.level.GetValue() == 'None'
         editor.insert_text('^')
         assert formulas_in(model) == ['x2^']  # (after the selection)
     finally:
@@ -992,3 +1006,46 @@ def test_M_46():
         assert formulas_in(model) == ['\\sqrt{xa \\sqrt{x}}']
     finally:
         close(frame)
+
+
+def test_M_47():
+    "M-47: the Math panel shows the index position by name; an arrow "
+    "without effect is disabled (up on a superscript, down on a "
+    "subscript)"
+    from .test_code import frame_with
+    from .guitest import close
+    frame = frame_with(index_formula('x', (1, '2'), '+y', (-1, 'k')))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        text = frame.document.textmodel.get_text()
+        expected = ((text.index('2'), "Superscript", False, True),
+                    (text.index('k'), "Subscript", True, False),
+                    (text.index('x'), "None", True, True))
+        for j, name, up, down in expected:
+            editor.set_index(j)
+            panel.update()
+            assert panel.level.GetValue() == name
+            assert (panel.up.IsEnabled(), panel.down.IsEnabled()) \
+                == (up, down)
+    finally:
+        close(frame)
+
+
+def test_M_48():
+    "M-48: a file with an index level other than +1/-1 (edited by hand, "
+    "0): normalized when read - its sign, 0 as +1; layout and LaTeX "
+    "agree"
+    from ..io.texeltreeformat import serialize, parse
+    from ..formulas.formula import Index
+    assert [Index(None, level).level for level in (2, 1, 0, -1, -3)] \
+        == [1, 1, 1, -1, -1]
+    out = serialize(Group([index_formula('x', (1, 'i')), NL]))
+    for level, tex in ((2, 'x^{i}'), (0, 'x^{i}'), (-3, 'x_{i}')):
+        root, _, _ = parse(out.replace('level=1', 'level=%d' % level))
+        formula, = [t for t in root.childs if isinstance(t, Formula)]
+        assert formula.tex == tex
+        box, _ = formula_box_of(formula)
+        x, i = all_atoms(box)
+        pos = positions(box)
+        raised = pos[i][1] + i.height < pos[x][1] + x.height
+        assert raised == (tex == 'x^{i}')

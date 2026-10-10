@@ -14,8 +14,9 @@ from ..ui.colours import colours
 from ..mdelements.panel import hint
 from ..textmodel.utils import iter_leafes, get_path
 from .formula import Formula, Index, Fraction, Root
-from .commands import container_at, step_index, insert_formula, \
-    insert_integral, insert_fraction, insert_root, set_degree
+from .commands import container_at, step_index, index_target, \
+    insert_formula, insert_integral, insert_fraction, insert_root, \
+    set_degree
 
 # the choices of Format: property, its values (the first the default)
 CHOICES = {
@@ -102,9 +103,9 @@ class MathPanel(SidePanel):
         # (develnotes/math_properties_concept.md)
         sizer.AddSpacer(dip(16))
         add_section("Format", self, sizer)
-        # the index level (0: none); the arrows also wrap a selection
-        label = wx.StaticText(self, label="Level")
-        self.level = wx.TextCtrl(self, size=(50, -1))
+        # the index position; the arrows also wrap a selection
+        label = wx.StaticText(self, label="Index")
+        self.level = wx.TextCtrl(self, size=(100, -1))
         self.level.SetEditable(False)
         self.down = flat_button(self, "\u2193", (dip(24), dip(24)))
         self.up = flat_button(self, "\u2191", (dip(24), dip(24)))
@@ -166,10 +167,12 @@ class MathPanel(SidePanel):
         if root:
             self.degree.SetValue(root[1].degree is not None)
         self.degree_row.ShowItems(name == "Root")
-        if index:
-            self.level.ChangeValue(str(index[1].level))
+        if index and index[1].level > 0:
+            self.level.ChangeValue("Superscript")
+        elif index:
+            self.level.ChangeValue("Subscript")
         elif in_formula:
-            self.level.ChangeValue('0')
+            self.level.ChangeValue("None")
         else:
             self.level.ChangeValue('')
         for key, choice in self.choices.items():
@@ -180,6 +183,11 @@ class MathPanel(SidePanel):
                 choice.SetSelection(keys.index(values.pop()))
         for control in self.format_controls:
             control.Enable(in_formula)
+        target = index_target(editor)  # (its level at the limit)
+        if target and target[1].level > 0:
+            self.up.Enable(False)
+        if target and target[1].level < 0:
+            self.down.Enable(False)
         self.no_settings.Show(in_formula and name != "Root")
         self.hint.Show(not in_formula)
         self.card.Layout()
