@@ -232,6 +232,19 @@ def complete(editor):
     return True
 
 
+def completions(editor):
+    """The commands matching \\name before the cursor if Tab completes
+    nothing and there are several (for the list), else []."""
+    found = command_before(editor)
+    if found is None or editor.has_selection():
+        return []
+    prefix = found[1]
+    names = matching(prefix)
+    if len(names) < 2 or os.path.commonprefix(names) != prefix:
+        return []
+    return names
+
+
 def replace_command(editor):
     """Shift-Tab: replace \\name before the cursor - a command or the
     start of only one - by its character (in the name's style), a

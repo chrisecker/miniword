@@ -30,26 +30,26 @@ RELATIONS = {
     'll': '≪', 'gg': '≫', 'in': '∈', 'notin': '∉',
     'ni': '∋', 'subset': '⊂', 'supset': '⊃',
     'subseteq': '⊆', 'supseteq': '⊇', 'perp': '⊥',
-    'parallel': '∥', 'mid': '∣'}
+    'parallel': '∥', 'mid': '∣', 'le': '≤', 'ge': '≥', 'ne': '≠'}
 
 ARROWS = {
     'to': '→', 'rightarrow': '→', 'leftarrow': '←',
     'leftrightarrow': '↔', 'Rightarrow': '⇒',
     'Leftarrow': '⇐', 'Leftrightarrow': '⇔',
-    'mapsto': '↦', 'implies': '⟹', 'iff': '⟺'}
+    'mapsto': '↦', 'implies': '⟹', 'iff': '⟺', 'gets': '←'}
 
 BINARY = {
     'pm': '±', 'mp': '∓', 'times': '×', 'cdot': '⋅',
     'div': '÷', 'circ': '∘', 'cup': '∪', 'cap': '∩',
     'setminus': '∖', 'wedge': '∧', 'vee': '∨',
-    'oplus': '⊕', 'otimes': '⊗'}
+    'oplus': '⊕', 'otimes': '⊗', 'land': '∧', 'lor': '∨'}
 
 OTHERS = {
     'infty': '∞', 'partial': '∂', 'nabla': '∇',
     'forall': '∀', 'exists': '∃', 'neg': '¬',
     'emptyset': '∅', 'hbar': 'ℏ', 'ell': 'ℓ',
     'ldots': '…', 'cdots': '⋯', 'prime': '′',
-    'angle': '∠'}
+    'angle': '∠', 'lnot': '¬', 'varnothing': '∅'}
 
 # name: character
 SYMBOLS = dict(GREEK, **RELATIONS, **ARROWS, **BINARY, **OTHERS,

@@ -1375,7 +1375,7 @@ def test_M_59():
     "name, several - their common start, none or no \\name - nothing; "
     "it never replaces; in a text run it is not handled"
     assert tab('\\alp')[:2] == (True, 'x\\alpha')
-    assert tab('\\alp', times=2)[1] == 'x\\alpha'  # (no list yet)
+    assert tab('\\alp', times=2)[1] == 'x\\alpha'  # (one: no list)
     assert tab('\\sub')[1] == 'x\\subset'
     assert tab('\\in')[1] == 'x\\in'  # in, inf, infty, int
     assert tab('\\nosuch')[1] == 'x\\nosuch'
@@ -1400,7 +1400,8 @@ def test_M_60():
 
 def test_M_61():
     "M-61: the commands' characters: one each, with their atom class; "
-    "the Greek symbol variants (phi, epsilon ...) italic as the letters"
+    "the Greek symbol variants (phi, epsilon ...) italic as the letters; "
+    "LaTeX's short forms (le, ne ...)"
     from ..formulas.symbols import SYMBOLS
     from ..formulas.formula import char_class, math_char
     assert all(len(char) == 1 for char in SYMBOLS.values())
@@ -1409,3 +1410,41 @@ def test_M_61():
     assert char_class(SYMBOLS['sum']) == 'op'
     assert math_char(SYMBOLS['phi']) == 0x1D719  # italic phi symbol
     assert math_char(SYMBOLS['varphi']) == 0x1D711  # italic phi
+    for short, name in (('le', 'leq'), ('ge', 'geq'), ('ne', 'neq'),
+                        ('gets', 'leftarrow'), ('land', 'wedge'),
+                        ('lor', 'vee'), ('lnot', 'neg'),
+                        ('varnothing', 'emptyset')):
+        assert SYMBOLS[short] == SYMBOLS[name]  # LaTeX's short forms
+
+
+# ---------------------------------------------------------------------
+# Groups, step 7b: the list of matching commands
+# ---------------------------------------------------------------------
+
+def test_M_62():
+    "M-62: a Tab that completes nothing with several matching commands "
+    "shows them in a list, for display only; any key, a click or "
+    "scrolling in the text closes it"
+    from .test_code import frame_with
+    from .guitest import close
+    from ..formulas.commands import completions
+    from ..formulas.popup import CommandList
+    frame = frame_with(Group([Text('t '), MathGroup(Text('x')), NL]))
+    try:
+        editor, model = frame.editor, frame.document.textmodel
+        editor.set_index(model.get_text().index('x') + 1)
+        editor.insert_text('\\in')
+        names = completions(editor)
+        assert names == ['in', 'inf', 'infty', 'int']
+        for event in (wx.KeyEvent(wx.wxEVT_KEY_DOWN),
+                      wx.MouseEvent(wx.wxEVT_LEFT_DOWN),  # (moves the cursor)
+                      wx.MouseEvent(wx.wxEVT_MOUSEWHEEL)):
+            popup = CommandList(frame.canvas, names)
+            assert popup.text.GetLabel().split('\n')[3] == 'int  \u222b'
+            frame.canvas.GetEventHandler().ProcessEvent(event)
+            assert popup.closed
+        editor.set_index(model.get_text().index('\\in') + 3)
+        editor.insert_text('a')
+        assert completions(editor) == []  # (none matching)
+    finally:
+        close(frame)

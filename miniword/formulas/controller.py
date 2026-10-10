@@ -4,7 +4,8 @@ the text): its place (the innermost slot) framed; Alt+Up and Alt+Down
 raise and lower (instead of moving the paragraph); Backspace at a
 group's start and Delete at its end ungroup it; Space leaves an inner
 group (leave_group), in a text run it is a space; Tab completes \\name,
-Shift-Tab replaces it; Enter does nothing.
+when it completes nothing, it lists the matching commands (popup.py);
+Shift-Tab replaces \\name; Enter does nothing.
 """
 
 import wx
@@ -16,7 +17,8 @@ from ..textmodel.utils import get_path
 from .formula import MathGroup, MATH, FormulaBox, RootBox, FractionBox, \
     ScriptBox, place_at
 from .commands import container_at, step_index, ungroup, leave_group, \
-    complete, replace_command
+    complete, replace_command, completions
+from .popup import CommandList
 
 # the boxes of math elements in a row
 ROW_BOXES = (FormulaBox, RootBox, FractionBox, ScriptBox)
@@ -69,9 +71,14 @@ class FormulaController(ElementController):
             leave_group(self.editor)
         elif event.ShiftDown():
             replace_command(self.editor)
-        else:
-            complete(self.editor)
+        elif not complete(self.editor):
+            self.show_completions()
         return True
+
+    def show_completions(self):
+        names = completions(self.editor)
+        if names and self.editor.canvas is not None:
+            CommandList(self.editor.canvas, names).popup()
 
     def handle_action(self, action, shift):
         if action == 'insert_newline':
