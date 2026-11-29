@@ -10,7 +10,7 @@ Run with: python runtests.py miniword/tests/test_formula.py
 import wx
 from ..formulas.formula import MathGroup, FormulaBox, AtomBox, classes, \
     gap, math_font
-from ..textmodel.texeltree import Group, Text, NL, length
+from ..textmodel.texeltree import Group, Text, NL, length, Style
 from .test_rowfactory import doc, par, generate, flat
 
 
@@ -124,7 +124,7 @@ def test_M_7():
 
 def test_M_8():
     "M-8: Markdown export: $...$, no loss reported"
-    from ..plugins.mdfilter import _load_mistune, _doc_to_md, _check_md
+    from ..io.mdfilter import _load_mistune, _doc_to_md, _check_md
     document = _load_mistune('')
     document.textmodel.texel = Group([Text('a '), MathGroup.from_text('x+1'),
                                       NL])
@@ -411,7 +411,7 @@ def test_M_18():
     "Markdown export without a reported loss"
     from .test_code import frame_with
     from .guitest import close, choose
-    from ..plugins.mdfilter import _check_md
+    from ..io.mdfilter import _check_md
     frame = frame_with(MathGroup.from_text('sinx'))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -492,7 +492,7 @@ def test_M_22():
     "that variant; Markdown export without a reported loss"
     from .test_code import frame_with
     from .guitest import close, choose
-    from ..plugins.mdfilter import _check_md
+    from ..io.mdfilter import _check_md
     frame = frame_with(MathGroup.from_text('xR'))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -538,7 +538,7 @@ def op_formula(op, props, *rest):
     """A MathGroup: the operator op with the character properties props,
     then rest: strings and (level, text) (indices)."""
     from ..textmodel.texeltree import grouped
-    texels = [Text(op, props)]
+    texels = [Text(op, Style(**props))]
     for item in rest:
         if isinstance(item, str):
             texels.append(Text(item))
@@ -550,7 +550,7 @@ def op_formula(op, props, *rest):
 def test_M_24():
     "M-24: large operators: class op, LaTeX commands, limits; the size "
     "is reported as lost in Markdown"
-    from ..plugins.mdfilter import _load_mistune, _check_md
+    from ..io.mdfilter import _load_mistune, _check_md
     assert classes('∫x') == ['op', 'ord']
     assert classes('∑+x') == ['op', 'ord', 'ord']  # (-x after op)
     assert op_formula('∫', {}, (-1, '0'), (1, '1'), 'f').tex \
@@ -969,7 +969,7 @@ def test_M_44():
     "in it is a group (LaTeX {...}), others (a paragraph break) a "
     "placeholder; the indices still add up; check_md reports it"
     from ..textmodel.texeltree import grouped
-    from ..plugins.mdfilter import _load_mistune, _check_md
+    from ..io.mdfilter import _load_mistune, _check_md
     inner = root_formula('x')
     formula = MathGroup(grouped([Text('a+'), inner, NL, Text('b')]))
     box, _ = formula_box_of(formula)
@@ -997,7 +997,7 @@ def test_M_46():
         assert model.get_text() == before
         # 'a ' and the formula
         clipboard = model.copy(before.index('a '), before.index('x') + 3)
-        frame.canvas.read_clipboard = lambda: clipboard
+        frame.canvas.read_clipboard = lambda: (clipboard, {})
         editor.controller.handle_action('paste', False)
         assert formulas_in(model) == ['\\sqrt{xa {\\sqrt{x}}}']
     finally:
@@ -1086,7 +1086,7 @@ def test_M_49():
 def test_M_50():
     "M-50: Markdown export of elements alone in the text: $...$, an index "
     "after the text it belongs to"
-    from ..plugins.mdfilter import _load_mistune, _doc_to_md, _check_md
+    from ..io.mdfilter import _load_mistune, _doc_to_md, _check_md
     from ..formulas.formula import Root
     document = _load_mistune('')
     document.textmodel.texel = Group([Text('a '), Root(Text('x')),
@@ -1492,7 +1492,7 @@ def test_M_63():
         found, = [t for t in root.childs if isinstance(t, MathGroup)]
         assert found.tex == formula.tex
     assert 'left' not in serialize(Group([MathGroup(Group([fence])), NL]))
-    from ..plugins.mdfilter import _formula_runs
+    from ..io.mdfilter import _formula_runs
     assert None not in _formula_runs(Group([fence]))  # (not foreign)
 
 
@@ -1683,8 +1683,8 @@ def test_M_68():
     assert 'variant' in serialize(Group([formula, NL]))
     assert item_class(MathGroup(Text('+'), kind='text')) == 'ord'
     assert item_class(MathGroup(Text('sin'), kind='name')) == 'op'
-    styled = MathGroup(Text('x', {'mathvariant': 'bold',
-                                  'mathkind': 'name'}))
+    styled = MathGroup(Text('x', Style(mathvariant='bold',
+                                       mathkind='name')))
     assert styled.tex == 'x'
     x, = all_atoms(formula_box_of(styled)[0])
     assert x.gid == font.get_nominal_glyph(0x1D465)  # italic

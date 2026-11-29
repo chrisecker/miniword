@@ -223,22 +223,22 @@ class Factory:
     def MathGroup_handler(self, texel, parstyle):
         """An inline formula: its characters as math atoms; raised or
         lowered like an index alone in the text."""
-        style = self.stylesheet.mk_style(parstyle, {})
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
         if texel.level:
             return index_alone_box(texel, style, self.device)
         return formula_box(texel, style, self.device)
 
     # math elements alone in the text (develnotes/math_index_concept.md)
     def Fraction_handler(self, texel, parstyle):
-        style = self.stylesheet.mk_style(parstyle, {})
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
         return fraction_box(texel, style, self.device, 0)
 
     def Root_handler(self, texel, parstyle):
-        style = self.stylesheet.mk_style(parstyle, {})
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
         return root_box(texel, style, self.device, 0)
 
     def Fence_handler(self, texel, parstyle):
-        style = self.stylesheet.mk_style(parstyle, {})
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
         return fence_box(texel, style, self.device, 0)
 
     def raw_icon(self, lang, parstyle):

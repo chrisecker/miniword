@@ -15,6 +15,7 @@ from ..ui.design import make_panel, add_section, add_row, \
 from ..ui.flatbutton import FlatButton
 from ..ui.colours import colours
 from ..textmodel.utils import iter_leafes, get_path
+from ..textmodel.styles import updated_style
 from .formula import MathGroup, Fraction, Root, Fence, MATH, is_script, \
     GROUP_DEFAULTS
 from .commands import container_at, step_index, index_target, \
@@ -252,8 +253,8 @@ class MathPanel(SidePanel):
         elif editor.has_selection():
             editor.set_properties(**{key: value})
         else:  # the next input
-            editor.current_style = dict(editor.get_current_style(),
-                                        **{key: value})
+            editor.current_style = updated_style(
+                editor.get_current_style(), {key: value})
         self.update()
 
     def on_fence(self, key):

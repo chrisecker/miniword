@@ -63,4 +63,4 @@ class CommandList(wx.PopupWindow):
         for event in CLOSING:
             self.canvas.Unbind(event, handler=self.on_closing)
         self.Hide()
-        wx.CallAfter(self.Destroy)
+        self.DestroyLater()

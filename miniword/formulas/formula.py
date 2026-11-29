@@ -12,6 +12,7 @@ from ..core.respath import package_dir
 from ..core.styles import VPOS_SCALE, VPOS_RAISE, VPOS_LOWER
 from ..textmodel.texeltree import Container, Text, NL, NULL_TEXEL, \
     length
+from ..textmodel.styles import updated_style
 from ..layout.boxes import Box, SingleBox, HBox, TextBox
 from ..layout.rect import Rect
 
@@ -137,8 +138,9 @@ GROUP_DEFAULTS = {'kind': 'variable', 'variant': 'auto'}
 
 def group_style(style, group):
     """style with the group's kind and variant (if set)."""
-    return dict(style, **{key: getattr(group, key) for key in GROUP_DEFAULTS
-                          if getattr(group, key)})
+    return updated_style(style, {key: getattr(group, key)
+                                 for key in GROUP_DEFAULTS
+                                 if getattr(group, key)})
 
 
 def runs(texel):
@@ -631,7 +633,7 @@ def math_list(texel, style, device=None, level=0):
     formula, 1: an index ...); style: the text style around the formula
     (its font_size). Above level 0 no medium and thick spaces (TeX)."""
     size = style['font_size'] * scale(level)
-    atom_style = dict(style, font_size=size)
+    atom_style = updated_style(style, {'font_size': size})
     mu = size / 18
     items = []
     end = 0  # the right edge so far
@@ -771,7 +773,8 @@ def index_alone_box(index, style, device=None):
     """The ScriptBox of index alone in the text: like super-/subscript
     text (vertical_position), its content in math."""
     size = style['font_size'] * VPOS_SCALE
-    box = index_box(index, dict(style, font_size=size), device, 0)
+    box = index_box(index, updated_style(style, {'font_size': size}),
+                    device, 0)
     shift = VPOS_RAISE * size
     if index.level < 0:
         shift = -VPOS_LOWER * size

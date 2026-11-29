@@ -342,7 +342,7 @@ def replace_command(editor):
         if len(names) != 1:
             return
         name = names[0]
-    style = dict(editor.target.get_style(i))
+    style = editor.target.get_style(i)
     with editor.atomic():
         editor.remove_range(i, editor.index)
         editor.set_index(i)
