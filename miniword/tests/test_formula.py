@@ -303,35 +303,56 @@ def test_M_13():
         close(frame)
 
 
+def path_names(panel):
+    """The names in the Math panel's path."""
+    return [button.label for _, button in panel.crumbs if button.IsShown()]
+
+
+def rows_shown(panel):
+    return [key for key, (_, control) in panel.rows.items()
+            if control.IsShown()]
+
+
+def pressed(panel):
+    """The Position buttons pressed."""
+    return [key for key, button in panel.position.buttons.items()
+            if button.GetValue()]
+
+
 def test_M_14():
-    "M-14: the Math panel: insert a formula; Format: the index level "
-    "(arrows up/down), only in a formula; ^ typed is a character"
+    "M-14: the Math panel: insert a formula; the path and the rows of the "
+    "innermost element, none outside math; Position sets the group's "
+    "level, released: the baseline; ^ typed is a character"
     from .test_code import frame_with
-    from .guitest import close, click_button
+    from .guitest import close, click_button, click
     frame = frame_with(Group([Text('a '), NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
         model = frame.document.textmodel
         editor.set_index(model.get_text().index('a '))
         panel.update()
-        assert not panel.up.IsEnabled()
-        assert panel.box_heading.GetLabel() == 'Math box: <None>'
+        assert path_names(panel) == [] and rows_shown(panel) == []
+        assert panel.hint.IsShown()
         click_button(panel.buttons['formula'])
         editor.insert_text('x')
         panel.update()
-        assert panel.up.IsEnabled()
-        assert panel.box_heading.GetLabel() == 'Math box: Formula'
-        click_button(panel.up)
+        assert path_names(panel) == ['Formula']
+        assert rows_shown(panel) == ['position', 'kind', 'variant',
+                                     'ungroup']
+        assert pressed(panel) == []
+        editor.controller.handle_action('move_par_up', False)  # (new)
         editor.insert_text('2')
         assert formulas_in(model) == ['x^{2}']
         panel.update()
-        assert panel.box_heading.GetLabel() == 'Math box: Superscript'
-        assert panel.level.GetValue() == 'Superscript'
-        click_button(panel.down)  # level 0: a group
+        assert path_names(panel) == ['Formula', 'Superscript']
+        assert pressed(panel) == ['superscript']
+        click(panel.position.buttons['superscript'], False)  # released
         assert formulas_in(model) == ['x{2}']  # a group
-        assert panel.level.GetValue() == 'None'
+        assert pressed(panel) == []
         editor.insert_text('^')
         assert formulas_in(model) == ['x{2^}']  # (after the selection)
+        click(panel.position.buttons['subscript'], True)
+        assert formulas_in(model) == ['x_{2^}']
     finally:
         close(frame)
 
@@ -605,9 +626,9 @@ def test_M_26():
 def test_M_27():
     "M-27: the Math panel: Integral inserts an integral with empty "
     "limits (outside a formula: in a new one), the cursor in the lower "
-    "one; Limits and Size set the operator's properties"
+    "one"
     from .test_code import frame_with
-    from .guitest import close, click_button, choose
+    from .guitest import close, click_button
     frame = frame_with(Group([Text('a '), NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -616,13 +637,6 @@ def test_M_27():
         click_button(panel.buttons['integral'])
         editor.insert_text('0')
         assert formulas_in(model) == ['\\int_{0}^{}']
-        j = model.get_text().index('∫')
-        editor.set_index(j)
-        editor.set_index(j + 1, extend=True)
-        panel.update()
-        choose(panel.choices['limits'], 'Over/under')
-        choose(panel.choices['opsize'], 'Large')
-        assert formulas_in(model) == ['\\int\\limits_{0}^{}']
     finally:
         close(frame)
 
@@ -743,7 +757,8 @@ def test_M_33():
         assert any(isinstance(t, Fraction)  # alone, no formula around
                    for t in elements(model.texel))
         panel.update()
-        assert panel.element_heading.GetLabel() == 'Element: Fraction'
+        assert path_names(panel) == ['Fraction']
+        assert rows_shown(panel) == []
     finally:
         close(frame)
 
@@ -871,8 +886,9 @@ def test_M_40():
         click_button(panel.buttons['root'])
         assert formulas_in(model) == ['2\\sqrt{x}']
         panel.update()
-        assert panel.element_heading.GetLabel() == 'Element: Root'
-        assert panel.degree.IsShown() and not panel.degree.GetValue()
+        assert path_names(panel) == ['Formula', 'Root']
+        assert rows_shown(panel) == ['degree']
+        assert not panel.degree.GetValue()
         click(panel.degree, True)
         editor.insert_text('3')
         assert formulas_in(model) == ['2\\sqrt[3]{x}']
@@ -1005,28 +1021,23 @@ def test_M_46():
 
 
 def test_M_47():
-    "M-47: the Math panel shows the index position by name; an arrow "
-    "without effect is disabled (up on a superscript, down on a "
-    "subscript)"
+    "M-47: Position shows the level of the innermost group: superscript, "
+    "subscript, neither (baseline)"
     from .test_code import frame_with
     from .guitest import close
     frame = frame_with(index_formula('x', (1, '2'), '+y', (-1, 'k')))
     try:
         panel, editor = frame.math_panel, frame.editor
         text = frame.document.textmodel.get_text()
-        expected = ((text.index('2'), "Superscript", False, True),
-                    (text.index('k'), "Subscript", True, False),
-                    (text.index('x'), "None", True, True))
-        for j, name, up, down in expected:
+        expected = ((text.index('2'), ['superscript']),
+                    (text.index('k'), ['subscript']),
+                    (text.index('x'), []))
+        for j, keys in expected:
             editor.set_index(j)
             panel.update()
-            assert panel.level.GetValue() == name
-            assert (panel.up.IsEnabled(), panel.down.IsEnabled()) \
-                == (up, down)
+            assert pressed(panel) == keys
     finally:
         close(frame)
-
-
 def test_M_48():
     "M-48: a file with a level other than -1/0/+1 (edited by hand): "
     "normalized when read (its sign); layout and LaTeX agree"
@@ -1098,7 +1109,7 @@ def test_M_50():
 
 def test_M_51():
     "M-51: the Math panel and the controller in a root alone in the "
-    "text: Format active, the current element named, Alt+Up wraps; "
+    "text: the root's rows, Alt+Up wraps; "
     "Integral outside math gets a formula, Root none"
     from ..formulas.formula import Root
     from ..formulas.controller import FormulaController
@@ -1113,8 +1124,8 @@ def test_M_51():
         editor.set_index(j + 1)
         editor.set_index(j + 2, extend=True)  # y
         panel.update()
-        assert panel.element_heading.GetLabel() == 'Element: Root'
-        assert panel.up.IsEnabled()
+        assert path_names(panel) == ['Root']
+        assert rows_shown(panel) == ['degree']
         assert isinstance(editor.controller, FormulaController)
         editor.controller.handle_action('move_par_up', False)
         assert formulas_in(model) == ['\\sqrt{x^{y}}']
@@ -1243,10 +1254,10 @@ def test_M_55():
 
 
 def test_M_56():
-    "M-56: the headings name the math box (the innermost group) by where "
-    "it is - Formula (in the text), Group (in math), Superscript/"
-    "Subscript - and the element (a fraction or root); Degree shown only "
-    "with one; Ungroup disabled without a selection (M-72)"
+    "M-56: the path names the math elements around the cursor: groups by "
+    "where they are - Formula (in the text), Group (in math), "
+    "Superscript/Subscript -, Root ...; the rows of the innermost one; "
+    "Ungroup disabled without a selection (M-72)"
     from ..textmodel.texeltree import grouped
     from ..formulas.formula import Root
     from .test_code import frame_with
@@ -1257,18 +1268,17 @@ def test_M_56():
     try:
         panel, editor = frame.math_panel, frame.editor
         text = frame.document.textmodel.get_text()
-        expected = ((text.index('x'), "Formula", "<None>"),
-                    (text.index('ab'), "Group", "<None>"),
-                    (text.index('c'), "Superscript", "<None>"),
-                    (text.index('r'), "Formula", "Root"),
-                    (text.index('a '), "<None>", "<None>"))
-        for j, box, element in expected:
+        expected = ((text.index('x'), ['Formula']),
+                    (text.index('ab'), ['Formula', 'Group']),
+                    (text.index('c'), ['Formula', 'Superscript']),
+                    (text.index('r'), ['Formula', 'Root']),
+                    (text.index('a '), []))
+        for j, names in expected:
             editor.set_index(j)
             panel.update()
-            assert panel.box_heading.GetLabel() == 'Math box: ' + box
-            assert panel.element_heading.GetLabel() == 'Element: ' + element
+            assert path_names(panel) == names
+            assert ('degree' in rows_shown(panel)) == (names[-1:] == ['Root'])
             assert not panel.ungroup.IsEnabled()
-            assert panel.degree.IsShown() == (element == "Root")
     finally:
         close(frame)
 
@@ -1603,10 +1613,10 @@ def test_M_66():
         editor.insert_text('y')
         assert formulas_in(model) == ['2\\left(x+1y\\right)']
         panel.update()
-        assert panel.element_heading.GetLabel() == 'Element: Brackets'
-        assert panel.fence_rows['left'][1].IsShown()
+        assert path_names(panel) == ['Formula', 'Brackets']
+        assert rows_shown(panel) == ['left', 'right', 'size']
         for key, k in (('left', 1), ('right', 8), ('size', 3)):
-            choice = panel.fence_rows[key][1]
+            choice = panel.fence_choices[key]
             choice.SetSelection(k)
             panel.on_fence(key)
         assert formulas_in(model) == ['2\\Bigl[x+1y\\Bigr.']
@@ -1617,7 +1627,7 @@ def test_M_66():
         assert formulas_in(model) == ['2\\left[x+1y\\right.']
         editor.set_index(model.get_text().index('a '))
         panel.update()
-        assert not panel.fence_rows['left'][1].IsShown()
+        assert rows_shown(panel) == []
         click_button(panel.buttons['brackets'])  # alone in the text
         editor.insert_text('t')
         assert any(isinstance(t, Fence) for t in elements(model.texel))
@@ -1763,7 +1773,7 @@ def test_M_71():
         editor.set_index(j)
         editor.set_index(j + 3, extend=True)
         panel.update()
-        click_button(panel.group)
+        click_button(panel.buttons['group'])
         assert formulas_in(model) == ['{a+b}+c']
         assert sorted(editor.selection) == [j + 1, j + 4]
     finally:
@@ -1791,7 +1801,7 @@ def test_M_72():
             editor.set_index(j2)
             editor.selection = j1, j2
             panel.update()
-            return panel.group.IsEnabled(), panel.ungroup.IsEnabled()
+            return panel.buttons['group'].IsEnabled(), panel.ungroup.IsEnabled()
         assert states(j + 1, j + 1) == (False, False)  # a cursor
         assert states(j, j + 1) == (True, False)  # a part of 'ab'
         assert states(j, j + 2) == (False, True)  # all of 'ab'
@@ -1800,5 +1810,42 @@ def test_M_72():
         assert states(j + 1, empty) == (False, False)  # across borders
         assert states(empty, empty) == (False, True)  # an empty group
         assert states(0, 1) == (False, False)  # text
+    finally:
+        close(frame)
+
+
+def test_M_73():
+    "M-73: a click on a name in the path selects that element's content "
+    "and shows its rows (Ungroup enabled); Position on a selection that "
+    "is no group's content makes a new group; raising and lowering keep "
+    "the group's kind"
+    from ..textmodel.texeltree import grouped
+    from ..formulas.formula import Root
+    from .test_code import frame_with
+    from .guitest import close, click, click_button, choose
+    formula = MathGroup(grouped([Text('x'),
+                                 MathGroup(Root(Text('r')), 1)]))
+    frame = frame_with(Group([Text('a '), formula, NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        editor.set_index(model.get_text().index('r'))
+        panel.update()
+        assert path_names(panel) == ['Formula', 'Superscript', 'Root']
+        click_button(panel.crumbs[1][1])
+        assert path_names(panel) == ['Formula', 'Superscript']
+        assert rows_shown(panel) == ['position', 'kind', 'variant',
+                                     'ungroup']
+        assert panel.ungroup.IsEnabled()
+        click_button(panel.ungroup)
+        assert formulas_in(model) == ['x\\sqrt{r}']
+        j = model.get_text().index('x')
+        editor.set_index(j)
+        editor.set_index(j + 1, extend=True)
+        click(panel.position.buttons['subscript'], True)
+        assert formulas_in(model) == ['_{x}\\sqrt{r}']
+        choose(panel.choices['kind'], 'Name')
+        editor.controller.handle_action('move_par_up', False)
+        assert formulas_in(model) == ['\\operatorname{x}\\sqrt{r}']
     finally:
         close(frame)

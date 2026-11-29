@@ -144,9 +144,33 @@ def step_index(editor, delta):
             i, n = j1, j2 - j1
         else:
             i, group = found
-            content = group.childs[1]
-            replace(editor, i, group, MathGroup(content, group.level + delta))
-            n = length(content)
+            replace(editor, i, group,
+                    changed(group, 'level', group.level + delta))
+            n = length(group.childs[1])
+    select(editor, i + 1, i + 1 + n)
+
+
+def set_level(editor, level):
+    """The Position buttons: the group at the cursor (or whose content
+    is selected) gets level; another selection becomes a new group with
+    it. Its content is selected afterwards."""
+    j1, j2 = sorted(editor.selection)
+    if j1 < j2:
+        found = content_selected(editor)
+    else:
+        found = container_at(editor, MathGroup, j1, j2)
+    content = selected_texel(editor)
+    if found is None and content is None:
+        return  # (across container borders)
+    with editor.atomic():
+        if found is None:
+            editor.remove_range(j1, j2)
+            editor.insert_texel(MathGroup(content, level))
+            i, n = j1, j2 - j1
+        else:
+            i, group = found
+            replace(editor, i, group, changed(group, 'level', level))
+            n = length(group.childs[1])
     select(editor, i + 1, i + 1 + n)
 
 
