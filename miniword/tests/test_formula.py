@@ -319,7 +319,7 @@ def test_M_14():
         click_button(panel.buttons['formula'])
         editor.insert_text('x')
         panel.update()
-        assert panel.up.IsEnabled() and panel.ungroup.IsEnabled()
+        assert panel.up.IsEnabled()
         assert panel.box_heading.GetLabel() == 'Math box: Formula'
         click_button(panel.up)
         editor.insert_text('2')
@@ -1203,9 +1203,10 @@ def test_M_54():
 
 
 def test_M_55():
-    "M-55: ungrouping: the button Ungroup, Backspace at a group's start, "
-    "Delete at its end - its content stays; an empty group is deleted; "
-    "a formula in the text ungrouped: its content becomes text"
+    "M-55: ungrouping: the button Ungroup (the group's content selected), "
+    "Backspace at a group's start, Delete at its end - its content stays; "
+    "an empty group is deleted; a formula in the text ungrouped: its "
+    "content becomes text"
     from ..textmodel.texeltree import grouped
     from .test_code import frame_with
     from .guitest import close, click_button
@@ -1216,7 +1217,8 @@ def test_M_55():
         panel, editor = frame.math_panel, frame.editor
         model = frame.document.textmodel
         j = model.get_text().index('ab')
-        editor.set_index(j + 1)
+        editor.set_index(j)
+        editor.set_index(j + 2, extend=True)
         panel.update()
         click_button(panel.ungroup)
         assert formulas_in(model) == ['x+ab^{}']
@@ -1243,8 +1245,8 @@ def test_M_55():
 def test_M_56():
     "M-56: the headings name the math box (the innermost group) by where "
     "it is - Formula (in the text), Group (in math), Superscript/"
-    "Subscript - and the element (a fraction or root); Ungroup (the box) "
-    "enabled and Degree shown only with one"
+    "Subscript - and the element (a fraction or root); Degree shown only "
+    "with one; Ungroup disabled without a selection (M-72)"
     from ..textmodel.texeltree import grouped
     from ..formulas.formula import Root
     from .test_code import frame_with
@@ -1265,7 +1267,7 @@ def test_M_56():
             panel.update()
             assert panel.box_heading.GetLabel() == 'Math box: ' + box
             assert panel.element_heading.GetLabel() == 'Element: ' + element
-            assert panel.ungroup.IsEnabled() == (box != "<None>")
+            assert not panel.ungroup.IsEnabled()
             assert panel.degree.IsShown() == (element == "Root")
     finally:
         close(frame)
@@ -1750,10 +1752,10 @@ def test_M_70():
 
 def test_M_71():
     "M-71: the button Group: the selection becomes a new group, still "
-    "selected; without a selection an empty group, the cursor in it"
+    "selected (when enabled: M-72)"
     from .test_code import frame_with
     from .guitest import close, click_button
-    frame = frame_with(Group([Text('t '), MathGroup(Text('a+b')), NL]))
+    frame = frame_with(Group([Text('t '), MathGroup(Text('a+b+c')), NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
         model = frame.document.textmodel
@@ -1762,11 +1764,41 @@ def test_M_71():
         editor.set_index(j + 3, extend=True)
         panel.update()
         click_button(panel.group)
-        assert formulas_in(model) == ['{a+b}']
+        assert formulas_in(model) == ['{a+b}+c']
         assert sorted(editor.selection) == [j + 1, j + 4]
-        editor.set_index(j + 5)  # after the group
-        click_button(panel.group)
-        editor.insert_text('c')
-        assert formulas_in(model) == ['{a+b}{c}']
+    finally:
+        close(frame)
+
+
+def test_M_72():
+    "M-72: Group enabled only with a selection in math (not across "
+    "container borders), not a group's whole content ({{x}}); Ungroup "
+    "only with a group's whole content selected, for an empty group the "
+    "cursor in it"
+    from ..textmodel.texeltree import grouped
+    from .test_code import frame_with
+    from .guitest import close
+    formula = MathGroup(grouped([Text('x+'), MathGroup(Text('ab')),
+                               MathGroup(None, 1)]))
+    frame = frame_with(Group([Text('t '), formula, NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        text = frame.document.textmodel.get_text()
+        i, j = text.index('x'), text.index('ab')
+        empty = j + 4  # in the empty superscript
+
+        def states(j1, j2):
+            editor.set_index(j2)
+            editor.selection = j1, j2
+            panel.update()
+            return panel.group.IsEnabled(), panel.ungroup.IsEnabled()
+        assert states(j + 1, j + 1) == (False, False)  # a cursor
+        assert states(j, j + 1) == (True, False)  # a part of 'ab'
+        assert states(j, j + 2) == (False, True)  # all of 'ab'
+        assert states(i, i + 1) == (True, False)  # a part of the formula
+        assert states(i, empty + 1) == (False, True)  # all of it
+        assert states(j + 1, empty) == (False, False)  # across borders
+        assert states(empty, empty) == (False, True)  # an empty group
+        assert states(0, 1) == (False, False)  # text
     finally:
         close(frame)

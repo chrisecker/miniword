@@ -59,6 +59,17 @@ def select(editor, j1, j2):
     editor.set_index(j2, extend=True)
 
 
+def content_selected(editor):
+    """(index, group) whose whole content is selected (an empty group:
+    the cursor in it), or None."""
+    j1, j2 = sorted(editor.selection)
+    found = container_at(editor, MathGroup, j1, j2)
+    if found is None or (j1, j2) != (found[0] + 1,
+                                     found[0] + length(found[1]) - 1):
+        return None
+    return found
+
+
 def index_target(editor):
     """(index, texel) of the group raising and lowering change: the one
     whose content is selected, or without a selection the innermost
@@ -66,11 +77,7 @@ def index_target(editor):
     selection into a new one."""
     j1, j2 = sorted(editor.selection)
     if j1 < j2:
-        found = container_at(editor, MathGroup, j1, j2)
-        if found is None or (j1, j2) != (found[0] + 1,
-                                         found[0] + length(found[1]) - 1):
-            return None  # the selection is not a group's content
-        return found
+        return content_selected(editor)
     found = None
     for i1, i2, node in get_path(editor.target.texel, j1):
         if is_script(node) and i1 < j1 < i2:
@@ -180,11 +187,9 @@ def leave_group(editor):
 
 def make_group(editor):
     """The button Group: the selection becomes a new group, still
-    selected; without one an empty group, the cursor in it."""
+    selected (the panel enables it only for a suitable selection)."""
     j1, j2 = sorted(editor.selection)
     content = selected_texel(editor)
-    if content is None:
-        return  # (across container borders)
     with editor.atomic():
         editor.remove_range(j1, j2)
         editor.insert_texel(MathGroup(content))

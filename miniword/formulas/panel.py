@@ -21,7 +21,7 @@ from .formula import MathGroup, Fraction, Root, Fence, MATH, is_script, \
 from .commands import container_at, step_index, index_target, \
     insert_formula, insert_integral, insert_fraction, insert_root, \
     insert_fence, set_degree, set_fence, make_group, ungroup, group_value, \
-    set_group
+    set_group, content_selected, selected_texel
 
 # the choices: a group's attribute (kind, variant) or a character
 # property (limits, opsize), its values (the first the default)
@@ -151,8 +151,7 @@ class MathPanel(SidePanel):
         self.up.Bind(wx.EVT_BUTTON, lambda event: self.on_level(1))
         add_row(sizer, label, self.level, self.down, self.up)
         self.format_controls = [label, self.level, self.down, self.up]
-        # the selection into a new group; the math box ungrouped, its
-        # content stays
+        # Group: the selection; Ungroup: a group's whole content selected
         label = wx.StaticText(self, label="Group")
         self.group = flat_button(self, "Group", (dip(70), dip(24)))
         self.group.Bind(wx.EVT_BUTTON,
@@ -161,7 +160,7 @@ class MathPanel(SidePanel):
         self.ungroup.Bind(wx.EVT_BUTTON,
                           lambda event: ungroup(self.editor))
         add_row(sizer, label, self.group, self.ungroup)
-        self.format_controls += [label, self.group]
+        self.format_controls.append(label)
         # the box's kind: variable (italic), name (sin: upright, one
         # atom), text; its variant: the glyphs (bold, double-struck ...);
         # an operator's limits and size
@@ -237,7 +236,12 @@ class MathPanel(SidePanel):
                 choice.SetSelection(keys.index(values.pop()))
         for control in self.format_controls:
             control.Enable(in_formula)
-        self.ungroup.Enable(group is not None)
+        # Group not across container borders, nor a group's whole
+        # content ({{x}})
+        whole = content_selected(editor) is not None
+        self.group.Enable(in_formula and j1 < j2 and not whole
+                          and selected_texel(editor) is not None)
+        self.ungroup.Enable(whole)
         target = index_target(editor)  # (its level at the limit)
         if target and target[1].level > 0:
             self.up.Enable(False)
