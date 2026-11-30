@@ -16,13 +16,14 @@ from ..textmodel.texeltree import length
 from ..layout.boxes import find_box_at
 from ..textmodel.utils import get_path
 from .formula import MathGroup, MATH, FormulaBox, RootBox, FractionBox, \
-    ScriptBox, Fence, FenceBox, place_at
+    ScriptBox, Fence, FenceBox, DisplayBox, place_at
 from .commands import container_at, step_index, ungroup, leave_group, \
     complete, replace_command, completions, group_value
 from .popup import CommandList
 
 # the boxes of math elements in a row
-ROW_BOXES = (FormulaBox, RootBox, FractionBox, ScriptBox, FenceBox)
+ROW_BOXES = (FormulaBox, RootBox, FractionBox, ScriptBox, FenceBox,
+             DisplayBox)
 
 STEPS = {'move_par_up': 1, 'move_par_down': -1}
 

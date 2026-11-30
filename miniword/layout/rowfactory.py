@@ -19,10 +19,11 @@ paragraph's text in between.
 
 Side effects of texels (footnotes, counters, later floats or page
 settings) are recorded in a State shared by RowFactory and
-generate_pages: the buffers rows/footnotes/floats (lists), the list and
-footnote counters, the text width. Footnotes, table cells: child
-factories (create_child/update_from_child) with a copy of the state;
-footnotes and the footnote counter flow back, other counters don't.
+generate_pages: the buffers rows/footnotes/floats (lists), the list,
+footnote and formula counters, the text width. Footnotes, table cells:
+child factories (create_child/update_from_child) with a copy of the
+state; footnotes, the footnote and formula counters flow back, other
+counters don't.
 
 Restarting: each page carries a copy of the State as its restartmemo -
 the state the page *ended* with. Never work on a memo itself, only on
@@ -59,7 +60,7 @@ from ..mdelements.checkbox import CheckboxBox
 from ..mdelements.code import CodeBox, shown
 from ..mdelements.raw import Raw, RawIconBox, LABELS
 from ..formulas.formula import formula_box, index_alone_box, \
-    fraction_box, root_box, fence_box
+    fraction_box, root_box, fence_box, display_box
 from .page import ForceBreakBox, Page, FootnoteBox
 from .testdevice import TESTDEVICE
 from .counters import set_counter, inc_counter, format_number, copy_counters
@@ -151,6 +152,7 @@ class State:
         self.floats = []
         self.counters = {}
         self.footnote_counter = 0
+        self.formula_counter = 0  # (displayed formulas)
         self.settings = settings_default
 
     def copy(self):
@@ -479,11 +481,12 @@ class RowFactory(Factory):
 
     def update_from_child(self, child):
         """Take over what isn't local to the child: its footnotes and
-        floats (appended, so they stay in document order) and the
-        footnote counter. Its counters and width stay local."""
+        floats (appended, so they stay in document order), the footnote
+        and formula counters. Its counters and width stay local."""
         self.state.footnotes += child.state.footnotes
         self.state.floats += child.state.floats
         self.state.footnote_counter = child.state.footnote_counter
+        self.state.formula_counter = child.state.formula_counter
 
     def Footnote_handler(self, texel, parstyle):
         from ..footnotes.footnotes import FootnoteAnchorBox, format_fn_label
@@ -544,6 +547,17 @@ class RowFactory(Factory):
         return box
 
     Raw_handler = Code_handler  # with its icon and a frame
+
+    def DisplayFormula_handler(self, texel, parstyle):
+        """A displayed formula: centred in a row of its own; numbered as
+        footnotes are."""
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
+        width = self._dims(parstyle, parstyle['level'])[2]
+        number = None
+        if texel.number is not None:
+            self.state.formula_counter += 1
+            number = '(%s)' % (texel.number or self.state.formula_counter)
+        return display_box(texel, style, width, number, self.device)
 
     def Table_handler(self, texel, parstyle):
         """A TableBox for a Table texel: childs are [SEP, content, SEP,

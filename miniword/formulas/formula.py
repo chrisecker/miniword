@@ -1,8 +1,9 @@
 """
 Formulas (develnotes/math_plan.md): the texels MathGroup (a group, also
-an index or limit of the atom before it), Fraction and Root, their LaTeX
-and their layout - characters as math atoms, set by TeX's rules with the
-font's MATH constants. Metrics and glyphs come from HarfBuzz only.
+an index or limit of the atom before it), Fraction, Root, Fence and
+DisplayFormula, their LaTeX and their layout - characters as math atoms,
+set by TeX's rules with the font's MATH constants. Metrics and glyphs
+come from HarfBuzz only.
 """
 
 import re
@@ -121,8 +122,22 @@ class Fence(Container):
         return changed(self, 'size', size)
 
 
+class DisplayFormula(Container):
+    """A displayed formula (develnotes/optionen_math.md): in a row of its
+    own, centred, set in display style. Its number: None (none), ''
+    (counted, as footnotes are) or a label shown instead."""
+
+    def __init__(self, content=None, number=None):
+        self.childs = [NL, content or NULL_TEXEL, NL]
+        self.number = number
+        self.compute_weights()
+
+    def set_number(self, number):  # (for editor.set_texel_attributes)
+        return changed(self, 'number', number)
+
+
 # the math elements; each can also stand alone in the text
-MATH = (MathGroup, Fraction, Root, Fence)
+MATH = (MathGroup, Fraction, Root, Fence, DisplayFormula)
 
 
 def elements(texel):
@@ -134,8 +149,6 @@ def elements(texel):
         yield texel
 
 
-# the character properties of formulas, their defaults
-PROPERTIES = {'opsize': 'normal'}
 # a group's attributes passed inwards (in the layout's style), their
 # defaults
 GROUP_DEFAULTS = {'kind': 'variable', 'variant': 'auto'}
@@ -149,24 +162,19 @@ def group_style(style, group):
 
 
 def runs(texel):
-    """The content of a formula: its indices and (props, text) - the
-    text of consecutive characters with the same PROPERTIES."""
-    props, text = None, ''
+    """The content of a formula: its containers and texts (consecutive
+    characters joined)."""
+    text = ''
     for elem in elements(texel):
-        if not elem.is_text:
-            if text:
-                yield props, text
-            props, text = None, ''
-            yield elem
+        if elem.is_text:
+            text += elem.text
             continue
-        new = {key: elem.style.get(key, value)
-               for key, value in PROPERTIES.items()}
-        if new != props and text:
-            yield props, text
-            text = ''
-        props, text = new, text + elem.text
+        if text:
+            yield text
+        text = ''
+        yield elem
     if text:
-        yield props, text
+        yield text
 
 
 # names LaTeX has a command for
@@ -188,6 +196,7 @@ OPS = {'\u222b': 'int', '\u222c': 'iint', '\u222d': 'iiint',
        '\u2210': 'coprod', '\u22c3': 'bigcup', '\u22c2': 'bigcap',
        '\u22c1': 'bigvee', '\u22c0': 'bigwedge', '\u2a01': 'bigoplus',
        '\u2a02': 'bigotimes'}
+INTEGRALS = set('\u222b\u222c\u222d\u222e')  # (their indices beside)
 SCRIPT_TEX = {'sup': '^', 'sub': '_', 'over': '^', 'under': '_',
               'presup': '^', 'presub': '_'}
 # brackets: their LaTeX (others as they are), none: '.'
@@ -271,16 +280,16 @@ def tex(texel):
             text = '\\sqrt{%s}' % tex(item.radicand)
         elif isinstance(item, Fence):
             text = fence_tex(item)
-        elif isinstance(item, tuple):
+        elif isinstance(item, str):
             text = ''
-            for char in item[1]:
+            for char in item:
                 text = tex_join(text, op_tex(char))
         else:  # foreign
             continue
         base = text
-        op = isinstance(item, tuple) and item[1][-1] in OPS
-        if isinstance(item, tuple):  # (the base: its last character)
-            base = op_tex(item[1][-1])
+        op = isinstance(item, str) and item[-1] in OPS
+        if isinstance(item, str):  # (the base: its last character)
+            base = op_tex(item[-1])
         result, scripts = tex_join(result, text), ''
         start = len(result) - len(base)
         pre, pre_end = '', start
@@ -312,6 +321,8 @@ def element_tex(elem):
     """A math element (alone in the text) in LaTeX, without the $."""
     if isinstance(elem, MathGroup) and elem.pos is None:
         return elem.tex
+    if isinstance(elem, DisplayFormula):
+        return tex(elem.childs[1])
     return tex(elem)
 
 
@@ -462,15 +473,18 @@ class AtomBox(MathBox):
     lift = 0  # the glyph raised above the baseline
 
     def __init__(self, char, cls, size, device=None, variant='auto',
-                 opsize='normal'):
+                 large=False):
         if device is not None:
             self.device = device
         font = math_font()
         self.char, self.cls, self.size = char, cls, size
         self.gid = font.get_nominal_glyph(math_char(char, variant)) or 0
-        if char in OPS and opsize == 'large':  # the display variant
-            self.gid = font.get_math_glyph_variants(self.gid, 'TTB')[-1] \
-                .glyph
+        if char in OPS and large:  # the first variant tall enough (TeX)
+            least = font.get_math_constant(C.DISPLAY_OPERATOR_MIN_HEIGHT)
+            for found in font.get_math_glyph_variants(self.gid, 'TTB'):
+                self.gid = found.glyph
+                if found.advance >= least:
+                    break
         s = size / font.face.upem
         e = font.get_glyph_extents(self.gid)
         self.width = font.get_glyph_h_advance(self.gid) * s
@@ -582,18 +596,15 @@ def atoms(texel, style=GROUP_DEFAULTS):
     """The atoms and indices of a formula's content: (props, text) - a
     variable's character, a name, a text (kind and variant from style) -
     and containers."""
-    context = {key: style.get(key, value)
-               for key, value in GROUP_DEFAULTS.items()}
+    props = {key: style.get(key, value)
+             for key, value in GROUP_DEFAULTS.items()}
     for item in runs(texel):
-        if not isinstance(item, tuple):
+        if not isinstance(item, str):
             yield item
-            continue
-        props, text = item
-        props = dict(props, **context)
-        if props['kind'] != 'variable':
-            yield props, text
+        elif props['kind'] != 'variable':
+            yield props, item
         else:
-            for char in text:
+            for char in item:
                 yield props, char
 
 
@@ -623,15 +634,16 @@ def atom_class(props, text):
     return char_class(text)
 
 
-def atom_box(props, text, cls, style, device=None):
-    """The box of an atom: a glyph, a name's glyphs (auto: upright), a
-    text in the text font."""
+def atom_box(props, text, cls, style, device=None, large=False):
+    """The box of an atom: a glyph (large: an operator's display
+    variant), a name's glyphs (auto: upright), a text in the text
+    font."""
     size = style['font_size']
     kind, variant = props['kind'], props['variant']
     if kind == 'text':
         return TextBox(text, style, device)
     if kind == 'variable':
-        return AtomBox(text, cls, size, device, variant, props['opsize'])
+        return AtomBox(text, cls, size, device, variant, large)
     if variant == 'auto':
         variant = 'normal'
     return HBox([AtomBox(char, cls, size, device, variant)
@@ -645,10 +657,14 @@ def foreign_box(texel, size, device=None):
                 + [PlaceholderBox(size, device)], device)
 
 
+# the level of display style (TeX: D; 0 text, 1 script, 2 scriptscript)
+DISPLAY = -1
+
+
 def scale(level):
-    """The size factor at level (TeX: text, script, scriptscript)."""
+    """The size factor at level."""
     font = math_font()
-    if level == 0:
+    if level <= 0:
         return 1
     if level == 1:
         return font.get_math_constant(C.SCRIPT_PERCENT_SCALE_DOWN) / 100
@@ -657,8 +673,9 @@ def scale(level):
 
 def math_list(texel, style, device=None, level=0):
     """The MathList of a formula's content texel at level (0: the
-    formula, 1: an index ...); style: the text style around the formula
-    (its font_size). Above level 0 no medium and thick spaces (TeX)."""
+    formula, 1: an index ..., DISPLAY); style: the text style around the
+    formula (its font_size). Above level 0 no medium and thick spaces
+    (TeX)."""
     size = style['font_size'] * scale(level)
     atom_style = updated_style(style, {'font_size': size})
     mu = size / 18
@@ -680,7 +697,7 @@ def math_list(texel, style, device=None, level=0):
             space = 0
             if prev is not None:
                 space = gap(prev, cls)
-            if level and space > 3:
+            if level > 0 and space > 3:
                 space = 0
             x += space * mu
             if isinstance(elem, Fraction):
@@ -696,7 +713,8 @@ def math_list(texel, style, device=None, level=0):
                                             device, level),
                                   SepBox(size, device)], device)
             elif isinstance(elem, tuple):
-                box = atom_box(*elem, cls, atom_style, device)
+                box = atom_box(*elem, cls, atom_style, device,
+                               level == DISPLAY)
             else:
                 box = foreign_box(elem, size, device)
             base_k = len(items)
@@ -705,7 +723,7 @@ def math_list(texel, style, device=None, level=0):
             base, base_x = box, x
             pre_width, pre_last = 0, None
             continue
-        box = index_box(elem, style, device, level + 1)
+        box = index_box(elem, style, device, max(level, 0) + 1)  # (D: S)
         box.pos = elem.pos
         up = elem.pos in UP
         if elem.pos in ('presup', 'presub'):
@@ -722,7 +740,7 @@ def math_list(texel, style, device=None, level=0):
             if pre_last and pre_last[0].pos != elem.pos:
                 shift += stack_lack(pre_last, box, shift, up, size)
             pre_last = box, x, shift
-        elif elem.pos in ('over', 'under'):
+        elif elem.pos in ('over', 'under') or limits_of(base, level):
             x, shift = limit_place(base, base_x, box, up, size)
         else:
             last = items[-1][0] if items else None
@@ -746,6 +764,13 @@ def math_list(texel, style, device=None, level=0):
     if not items:
         items = [(PlaceholderBox(size, device), 0, 0)]
     return MathList(items, device)
+
+
+def limits_of(base, level):
+    """Are base's sup and sub over and under it (TeX: a large operator in
+    display style, not an integral)?"""
+    return level == DISPLAY and isinstance(base, AtomBox) \
+        and base.char in OPS and base.char not in INTEGRALS
 
 
 def stack_lack(other, box, shift, up, size):
@@ -866,13 +891,20 @@ def fraction_box(fraction, style, device, level):
     denominator = math_list(fraction.childs[3], style, device, level + 1)
     axis = font.get_math_constant(C.AXIS_HEIGHT) * s
     thickness = font.get_math_constant(C.FRACTION_RULE_THICKNESS) * s
-    up = max(font.get_math_constant(C.FRACTION_NUMERATOR_SHIFT_UP) * s,
-             axis + thickness / 2 + numerator.depth
-             + font.get_math_constant(C.FRACTION_NUMERATOR_GAP_MIN) * s)
-    down = max(font.get_math_constant(C.FRACTION_DENOMINATOR_SHIFT_DOWN)
-               * s,
-               denominator.height - axis + thickness / 2
-               + font.get_math_constant(C.FRACTION_DENOMINATOR_GAP_MIN) * s)
+    constants = (C.FRACTION_NUMERATOR_SHIFT_UP,
+                 C.FRACTION_NUMERATOR_GAP_MIN,
+                 C.FRACTION_DENOMINATOR_SHIFT_DOWN,
+                 C.FRACTION_DENOMINATOR_GAP_MIN)
+    if level == DISPLAY:
+        constants = (C.FRACTION_NUMERATOR_DISPLAY_STYLE_SHIFT_UP,
+                     C.FRACTION_NUM_DISPLAY_STYLE_GAP_MIN,
+                     C.FRACTION_DENOMINATOR_DISPLAY_STYLE_SHIFT_DOWN,
+                     C.FRACTION_DENOM_DISPLAY_STYLE_GAP_MIN)
+    up_min, up_gap, down_min, down_gap = [
+        font.get_math_constant(c) * s for c in constants]
+    up = max(up_min, axis + thickness / 2 + numerator.depth + up_gap)
+    down = max(down_min,
+               denominator.height - axis + thickness / 2 + down_gap)
     pad = 0.12 * size  # (TeX: \nulldelimiterspace)
     width = max(numerator.width, denominator.width) + 2 * pad
     xn = (width - numerator.width) / 2
@@ -998,12 +1030,14 @@ def sign_extents(glyphs):
 
 def root_box(root, style, device, level):
     """The RootBox of root at level: the radicand at the same level, the
-    degree two levels higher (TeX, the font's RADICAL_* constants)."""
+    degree in scriptscript (TeX, the font's RADICAL_* constants)."""
     font = math_font()
     size = style['font_size'] * scale(level)
     s = size / font.face.upem
     radicand = math_list(root.radicand, style, device, level)
     gap = font.get_math_constant(C.RADICAL_VERTICAL_GAP) * s
+    if level == DISPLAY:
+        gap = font.get_math_constant(C.RADICAL_DISPLAY_STYLE_VERTICAL_GAP) * s
     thickness = font.get_math_constant(C.RADICAL_RULE_THICKNESS) * s
     need = radicand.height + radicand.depth + gap + thickness
     sign = radical_sign(need / s)
@@ -1016,8 +1050,8 @@ def root_box(root, style, device, level):
     items = []
     sign_x = 0
     if root.degree is not None:
-        degree = math_list(root.degree, style, device, level + 2)
-        degree_size = style['font_size'] * scale(level + 2)
+        degree = math_list(root.degree, style, device, 2)
+        degree_size = style['font_size'] * scale(2)
         before = font.get_math_constant(C.RADICAL_KERN_BEFORE_DEGREE) * s
         after = font.get_math_constant(C.RADICAL_KERN_AFTER_DEGREE) * s
         raised = font.get_math_constant(
@@ -1119,5 +1153,43 @@ def formula_box(formula, style, device=None):
                        math_list(formula.childs[1],
                                  group_style(style, formula), device),
                        SepBox(size, device)], device)
+
+
+class DisplayBox(SlotBox):
+    """A displayed formula: its separators and content, centred in a row
+    of its own; its number at the right."""
+    standalone = True
+    indent = 0  # (the content centred)
+    number = None  # its TextBox
+
+    def draw(self, x, y, gc):
+        SlotBox.draw(self, x, y, gc)
+        number = self.number
+        if number:
+            number.draw(x + self.width - number.width,
+                        y + self.height - number.height, gc)
+
+    def iter_boxes(self, i, x, y):
+        return SlotBox.iter_boxes(self, i, x + self.indent, y)
+
+    def get_index(self, x, y):
+        return SlotBox.get_index(self, x - self.indent, y)
+
+
+def display_box(formula, style, width, number=None, device=None):
+    """The DisplayBox of formula, width: the paragraph's; style: the
+    text style around it; number: the text shown at the right."""
+    size = style['font_size']
+    box = DisplayBox([SepBox(size, device),
+                      math_list(formula.childs[1], style, device, DISPLAY),
+                      SepBox(size, device)], device)
+    box.indent = max(width - box.width, 0) / 2
+    box.width = max(width, box.width)
+    box.margin = 0.5 * size
+    if number:
+        box.number = TextBox(number, style, device)
+        box.height = max(box.height, box.number.height)
+        box.depth = max(box.depth, box.number.depth)
+    return box
 
 

@@ -9,7 +9,7 @@ Run with: python runtests.py miniword/tests/test_formula.py
 
 import wx
 from ..formulas.formula import MathGroup, POSITIONS, FormulaBox, AtomBox, \
-    classes, gap, math_font
+    DisplayBox, classes, gap, math_font
 from ..textmodel.texeltree import Group, Text, NL, length, Style
 from .test_rowfactory import doc, par, generate, flat
 
@@ -555,11 +555,11 @@ def test_M_23():
 # Step 2: large operators (integral ...) with indices
 # ---------------------------------------------------------------------
 
-def op_formula(op, props, *rest):
-    """A MathGroup: the operator op with the character properties props,
-    then rest: strings and (pos, text) (indices)."""
+def op_formula(op, *rest):
+    """A MathGroup: the operator op, then rest: strings and (pos, text)
+    (indices)."""
     from ..textmodel.texeltree import grouped
-    texels = [Text(op, Style(**props))]
+    texels = [Text(op)]
     for item in rest:
         if isinstance(item, str):
             texels.append(Text(item))
@@ -570,23 +570,17 @@ def op_formula(op, props, *rest):
 
 def test_M_24():
     "M-24: large operators: class op, LaTeX commands; limits (pos over, "
-    "under): \\limits after an operator, else \\overset/\\underset; the "
-    "size is reported as lost in Markdown"
-    from ..io.mdfilter import _load_mistune, _check_md
+    "under): \\limits after an operator, else \\overset/\\underset"
     assert classes('∫x') == ['op', 'ord']
     assert classes('∑+x') == ['op', 'ord', 'ord']  # (-x after op)
-    assert op_formula('∫', {}, ('sub', '0'), ('sup', '1'), 'f').tex \
+    assert op_formula('∫', ('sub', '0'), ('sup', '1'), 'f').tex \
         == '\\int_{0}^{1}f'
-    assert op_formula('∑', {}, ('under', 'k'), ('over', 'n')).tex \
+    assert op_formula('∑', ('under', 'k'), ('over', 'n')).tex \
         == '\\sum\\limits_{k}^{n}'
-    assert op_formula('∑', {}, 'x', ('under', 'k')).tex \
+    assert op_formula('∑', 'x', ('under', 'k')).tex \
         == '\\sum \\underset{k}{x}'
     assert index_formula('a', 'b', ('over', '1'), ('under', '2')).tex \
         == 'a\\underset{2}{\\overset{1}{b}}'
-    document = _load_mistune('')
-    document.textmodel.texel = Group([
-        op_formula('∫', {'opsize': 'large'}), NL])
-    assert _check_md(document) == ["operator size in formulas"]
 
 
 def test_M_25():
@@ -596,7 +590,7 @@ def test_M_25():
     "(over, under), centered; so too over and under any base"
     from ..formulas.formula import C
     font = math_font()
-    box, _ = formula_box_of(op_formula('∫', {}, ('sub', '0'), ('sup', '1')))
+    box, _ = formula_box_of(op_formula('∫', ('sub', '0'), ('sup', '1')))
     op, zero, one = all_atoms(box)
     pos = positions(box)
     base_line = lambda a: pos[a][1] + a.height
@@ -608,7 +602,7 @@ def test_M_25():
     assert abs(pos[one][0] - pos[zero][0] - ic) < 1e-6
     assert abs(pos[one][0] - (pos[op][0] + op.width)) < 1e-6
     for base in ('∑', 'x'):
-        box, _ = formula_box_of(op_formula(base, {}, ('under', 'k'),
+        box, _ = formula_box_of(op_formula(base, ('under', 'k'),
                                            ('over', 'n')))
         op, k, n = all_atoms(box)
         pos = positions(box)
@@ -619,12 +613,15 @@ def test_M_25():
 
 
 def test_M_26():
-    "M-26: the size large: the font's display variant (taller)"
-    normal = all_atoms(formula_box_of(op_formula('∫', {}))[0])[0]
-    large = all_atoms(formula_box_of(
-        op_formula('∫', {'opsize': 'large'}))[0])[0]
+    "M-26: in a displayed formula an operator in its display variant "
+    "(taller)"
+    from ..formulas.formula import DisplayFormula
+    normal = all_atoms(formula_box_of(op_formula('∫'))[0])[0]
+    large, = [box for box in elements_box(DisplayFormula(Text('∫')))
+              if isinstance(box, DisplayBox)]
+    large = all_atoms(large)[0]
     assert large.gid != normal.gid
-    assert large.height + large.depth > 2 * (normal.height + normal.depth)
+    assert large.height + large.depth > 1.5 * (normal.height + normal.depth)
 
 
 def test_M_27():
@@ -648,7 +645,7 @@ def test_M_27():
 def test_M_28():
     "M-28: in an index no medium and thick spaces (TeX's script style): "
     "k=1 without spaces around ="
-    box, _ = formula_box_of(op_formula('∑', {}, ('sub', 'k=1')))
+    box, _ = formula_box_of(op_formula('∑', ('sub', 'k=1')))
     op, k, eq, one = all_atoms(box)
     pos = positions(box)
     assert abs(pos[eq][0] - pos[k][0] - k.width) < 1e-6
@@ -1921,6 +1918,118 @@ def test_M_75():
         assert formulas_in(model) == ['{}_{6}C']
         editor.controller.handle_action('move_par_up', False)
         assert formulas_in(model) == ['C{6}']
+    finally:
+        close(frame)
+
+
+def display_box_of(*texels):
+    """The DisplayBox in a paragraph of texels and the rows."""
+    records = flat(generate(doc(par(*texels)), width=300)[0])
+    found = [box for row, *_ in records for box in row.childs
+             if isinstance(box, DisplayBox)]
+    return found[0], records
+
+
+def test_M_76():
+    "M-76: a displayed formula: the file format keeps it; LaTeX as its "
+    "content, Markdown $$...$$; a row of its own, centred; display "
+    "style: a sum's sup and sub over and under it, an integral's beside, "
+    "a fraction's parts farther from the rule"
+    from ..textmodel.texeltree import grouped
+    from ..io.texeltreeformat import serialize, parse
+    from ..io.mdfilter import _load_mistune, _doc_to_md
+    from ..formulas.formula import DisplayFormula, Fraction, element_tex
+    formula = DisplayFormula(grouped([Text('∑'), MathGroup(Text('k'), 'sub'),
+                                      MathGroup(Text('n'), 'sup')]))
+    root, _, _ = parse(serialize(Group([formula, NL])))
+    found, = [t for t in root.childs if isinstance(t, DisplayFormula)]
+    assert element_tex(found) == '\\sum_{k}^{n}'
+    document = _load_mistune('')
+    document.textmodel.texel = Group([Text('a'), formula, Text('b'), NL])
+    assert _doc_to_md(document) == 'a$$\\sum_{k}^{n}$$b\n'
+    box, records = display_box_of('a ', formula, ' b')
+    assert [row.childs[0] is box for row, *_ in records] \
+        == [False, True, False]
+    assert box.width == 300 and abs(2 * box.indent + box.childs[1].width
+                                    - 300) < 1e-6
+    op, k, n = all_atoms(box)
+    pos = positions(box)
+    assert pos[n][1] + n.height + n.depth < pos[op][1]  # over
+    assert pos[k][1] > pos[op][1] + op.height + op.depth  # under
+    box, _ = display_box_of(DisplayFormula(grouped([
+        Text('∫'), MathGroup(Text('0'), 'sub')])))
+    op, zero = all_atoms(box)
+    assert positions(box)[zero][0] > positions(box)[op][0]  # beside
+    fraction = Fraction(Text('1'), Text('2'))
+    box, _ = display_box_of(DisplayFormula(fraction))
+    inline, _ = formula_box_of(MathGroup(Fraction(Text('1'), Text('2'))))
+    assert box.height > inline.height
+
+
+def test_M_77():
+    "M-77: the Math panel: Display makes the selection a displayed "
+    "formula (outside math only), the path names it"
+    from .test_code import frame_with
+    from .guitest import close, click_button
+    frame = frame_with(Group([Text('a x+1 b'), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        j = model.get_text().index('x')
+        editor.set_index(j)
+        editor.set_index(j + 3, extend=True)
+        click_button(panel.buttons['display'])
+        assert formulas_in(model) == ['x+1']
+        assert editor.index == j + 4  # (its end)
+        panel.update()
+        assert path_names(panel) == ['Display']
+        click_button(panel.buttons['display'])  # (in math: nothing)
+        assert formulas_in(model) == ['x+1']
+    finally:
+        close(frame)
+
+
+def test_M_78():
+    "M-78: a displayed formula's number: counted as footnotes are (also "
+    "a labelled one), shown at the right; a label instead of the count; "
+    "the file format keeps it; Markdown \\tag; the panel's Number and "
+    "Label"
+    from ..io.texeltreeformat import serialize, parse
+    from ..io.mdfilter import _load_mistune, _doc_to_md
+    from ..formulas.formula import DisplayFormula, elements
+    from .test_code import frame_with
+    from .guitest import close, click, enter
+    formulas = [DisplayFormula(Text('a'), ''), DisplayFormula(Text('b')),
+                DisplayFormula(Text('c'), '*'), DisplayFormula(Text('d'), '')]
+    records = flat(generate(doc(par('x', *formulas, 'y')), width=300)[0])
+    boxes = [box for row, *_ in records for box in row.childs
+             if isinstance(box, DisplayBox)]
+    assert [box.number and box.number.text for box in boxes] \
+        == ['(1)', None, '(*)', '(3)']
+    root, _, _ = parse(serialize(Group(formulas + [NL])))
+    assert [t.number for t in elements(root)
+            if isinstance(t, DisplayFormula)] == ['', None, '*', '']
+    document = _load_mistune('')
+    document.textmodel.texel = Group(formulas + [NL])
+    assert _doc_to_md(document) \
+        == '$$a\\tag{1}$$$$b$$$$c\\tag{*}$$$$d\\tag{3}$$\n'
+    frame = frame_with(Group([Text('t '), DisplayFormula(Text('x')), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        editor.set_index(model.get_text().index('x'))
+        panel.update()
+        assert rows_shown(panel) == ['number', 'label']
+        assert not panel.number_label.IsEnabled()
+        click(panel.numbered, True)
+        found = [t for t in elements(model.texel)
+                 if isinstance(t, DisplayFormula)]
+        assert found[0].number == ''
+        enter(panel.number_label, 'A')
+        found = [t for t in elements(model.texel)
+                 if isinstance(t, DisplayFormula)]
+        assert found[0].number == 'A'
+        assert panel.numbered.GetValue() and panel.number_label.IsEnabled()
     finally:
         close(frame)
 

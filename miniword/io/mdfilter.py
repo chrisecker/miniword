@@ -49,6 +49,7 @@ def _doc_to_md(doc):
     texel          = doc.textmodel.get_xtexel()
     parts          = []
     footnotes      = []
+    formulas       = []  # the numbered displayed formulas
     prev_block_key = None
     in_pre         = False
     markers        = []  # list markers of the items above, by level
@@ -112,7 +113,8 @@ def _doc_to_md(doc):
         ptype  = ps.get('paragraph_type', 'normal')
         indent = nl.indent
 
-        inline = _elems_to_inline(content, footnotes, plain=base == 'pre')
+        inline = _elems_to_inline(content, footnotes, plain=base == 'pre',
+                                  formulas=formulas)
         if base != 'pre':
             inline = '\n'.join(map(_escape_start, inline.split('\n')))
         if not inline.strip():
@@ -307,9 +309,10 @@ def _code_span(text):
     return '`' * n + pad + text + pad + '`' * n
 
 
-def _elems_to_inline(elems, footnotes=None, plain=False):
+def _elems_to_inline(elems, footnotes=None, plain=False, formulas=None):
     """Convert a list of leaf texels (excluding the NL) to Markdown inline;
     plain: text only, unescaped (code blocks). Images: see image_md.
+    footnotes, formulas: the numbered ones so far (counted).
 
     Formatting is nested over pieces, as Markdown does: a mark stays open
     while the next pieces have it too (bold over code and text, a forced
@@ -320,7 +323,7 @@ def _elems_to_inline(elems, footnotes=None, plain=False):
     from miniword.core.texels import BR
     from miniword.mdelements.checkbox import Checkbox
     from miniword.mdelements.raw import Raw, RawIcon
-    from miniword.formulas.formula import MATH, element_tex
+    from miniword.formulas.formula import MATH, DisplayFormula, element_tex
     pieces = []  # (Markdown, its marks; None: keep the open ones)
     for i, elem in enumerate(elems):
         marks = None if plain else _marks(getattr(elem, 'style', {}))
@@ -328,6 +331,12 @@ def _elems_to_inline(elems, footnotes=None, plain=False):
             pieces.append(('[x] ' if elem.checked else '[ ] ', None))
         elif isinstance(elem, (Raw, RawIcon)):  # in the text: inline
             pieces.append(('\n'.join(raw_md(elem)), None))
+        elif isinstance(elem, DisplayFormula):  # $$LaTeX$$
+            tex = element_tex(elem)
+            if elem.number is not None and formulas is not None:
+                formulas.append(elem)
+                tex += '\\tag{%s}' % (elem.number or len(formulas))
+            pieces.append(('$$%s$$' % tex, None))
         elif isinstance(elem, MATH):  # $LaTeX$
             pieces.append(('$%s$' % element_tex(elem), None))
         elif isinstance(elem, BR):
@@ -1088,7 +1097,7 @@ def _formula_runs(texel):
     containers; None for a foreign texel (not a formula's element)."""
     from miniword.formulas.formula import runs, MATH
     for item in runs(texel):
-        if isinstance(item, tuple):
+        if isinstance(item, str):
             yield item
         elif isinstance(item, MATH):
             for slot in item.childs[1::2]:
@@ -1169,9 +1178,6 @@ def _check_md(doc):
                 found = list(_formula_runs(elem))
                 if None in found:
                     issues.add("foreign content in formulas")
-                if any(item[0]['opsize'] != 'normal'  # (LaTeX: none)
-                       for item in found if item):
-                    issues.add("operator size in formulas")
                 continue
             if isinstance(elem, Checkbox):
                 at_start = elem is elems[0] and ptype in ('list', 'numbered')

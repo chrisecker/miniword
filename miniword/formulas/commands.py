@@ -9,8 +9,8 @@ import os
 import re
 from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
-from .formula import MathGroup, Fraction, Root, Fence, MATH, is_script, \
-    NAMES, GROUP_DEFAULTS, VARIANT_TEX, changed
+from .formula import MathGroup, Fraction, Root, Fence, DisplayFormula, \
+    MATH, is_script, NAMES, GROUP_DEFAULTS, VARIANT_TEX, changed
 from .symbols import SYMBOLS
 
 
@@ -221,6 +221,19 @@ def make_group(editor):
     select(editor, j1 + 1, j2 + 1)
 
 
+def insert_display(editor):
+    """Insert a displayed formula, the selection its content (not in
+    math); the cursor goes to its end."""
+    j1, j2 = sorted(editor.selection)
+    content = selected_texel(editor)
+    if content is None or container_at(editor, MATH, j1, j2):
+        return
+    with editor.atomic():
+        editor.remove()
+        editor.insert_texel(DisplayFormula(content))
+    editor.set_index(j2 + 1)
+
+
 def insert_formula(editor):
     """Insert an empty formula at the cursor (it replaces the selection);
     the cursor goes into it."""
@@ -275,15 +288,16 @@ def insert_fence(editor):
     insert_math(editor, Fence(content if n else None), 1 + n)
 
 
-def set_fence(editor, **attributes):
-    """Change the attributes (left, right, size) of the brackets at the
-    cursor, in one undo step; the selection stays."""
+def set_attributes(editor, cls, **attributes):
+    """Change the attributes of the innermost element of class cls at
+    the cursor (brackets: left, right, size; a displayed formula: its
+    number), in one undo step; the selection stays."""
     j1, j2 = editor.selection
-    found = container_at(editor, Fence, *sorted(editor.selection))
+    found = container_at(editor, cls, *sorted(editor.selection))
     if found is None:
         return
-    i, fence = found
-    editor.set_texel_attributes(editor.abs_idx(i), fence, **attributes)
+    i, texel = found
+    editor.set_texel_attributes(editor.abs_idx(i), texel, **attributes)
     select(editor, j1, j2)
 
 

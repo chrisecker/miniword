@@ -304,17 +304,24 @@ C("MathGroup",
 )
 T('.')
 NL
-T('Size large: ')
-C("MathGroup",
-  [T('∫', {opsize="large"}), C("MathGroup", {pos="sub"},
+T('Displayed:')
+C("DisplayFormula", {number=""},
+  [T('∫'), C("MathGroup", {pos="sub"},
   [T('a')]
 ), C("MathGroup", {pos="sup"},
   [T('b')]
 ), T('g(t)'), C("MathGroup", {variant="normal"},
   [T('d')]
-), T('t')]
+), T('t=∑'), C("MathGroup", {pos="sub"},
+  [T('k=1')]
+), C("MathGroup", {pos="sup"},
+  [T('n')]
+), C("Frac",
+  [T('1')],
+  [T('k')]
+)]
 )
-T('.')
+T('and so on.')
 NL
 T('Fractions')
 NL({base="h2"})

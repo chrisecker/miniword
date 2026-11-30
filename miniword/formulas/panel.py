@@ -12,11 +12,12 @@ from ..ui.flatbutton import FlatButton
 from ..ui.buttonbar import ButtonBar, EVT_BUTTONBAR
 from ..ui.colours import colours
 from ..textmodel.utils import get_path
-from .formula import MathGroup, Fraction, Root, Fence, MATH
+from .formula import MathGroup, Fraction, Root, Fence, DisplayFormula, \
+    MATH
 from .commands import container_at, set_pos, insert_formula, \
     insert_integral, insert_fraction, insert_root, insert_fence, \
-    set_degree, set_fence, make_group, ungroup, group_value, set_group, \
-    content_selected, selected_texel
+    insert_display, set_degree, set_attributes, make_group, ungroup, \
+    group_value, set_group, content_selected, selected_texel
 
 # a group's attributes: their values (the first the default)
 CHOICES = {
@@ -31,6 +32,8 @@ CHOICES = {
 
 # key (icons/math_<key>.svg): caption, tooltip, insert command
 INSERTS = {'formula': ("Formula", "Insert a formula", insert_formula),
+           'display': ("Display", "Insert a displayed formula (the "
+                       "selection becomes its content)", insert_display),
            'group': ("Group", "Make the selection a group", make_group),
            'integral': ("Integral", "Insert an integral",
                         insert_integral),
@@ -55,11 +58,13 @@ POSITION_NAMES = {'sup': "Superscript", 'sub': "Subscript",
                   'over': "Over", 'under': "Under",
                   'presup': "Presuperscript", 'presub': "Presubscript"}
 
-NAMES = {Fraction: "Fraction", Root: "Root", Fence: "Brackets"}
+NAMES = {Fraction: "Fraction", Root: "Root", Fence: "Brackets",
+         DisplayFormula: "Display"}
 
 # the rows shown for the innermost element
 ROWS = {MathGroup: ('position', 'kind', 'variant', 'ungroup'),
-        Root: ('degree',), Fence: tuple(FENCE_CHOICES)}
+        Root: ('degree',), Fence: tuple(FENCE_CHOICES),
+        DisplayFormula: ('number', 'label')}
 
 
 def group_name(group, in_math):
@@ -99,7 +104,7 @@ class MathPanel(SidePanel):
         sizer = make_panel(self, "MATH")
         dip = self.FromDIP
         add_section("Insert", self, sizer)
-        palette = wx.WrapSizer(wx.HORIZONTAL)
+        palette = wx.WrapSizer(wx.HORIZONTAL, 0)  # (not stretched)
         self.buttons = {}
         for key, (caption, tip, insert) in INSERTS.items():
             # as in the Elements panel
@@ -161,6 +166,17 @@ class MathPanel(SidePanel):
                         lambda event, key=key: self.on_fence(key))
             self.add_setting(sizer, key, caption, choice)
             self.fence_choices[key] = choice
+        self.numbered = wx.CheckBox(self)
+        self.numbered.Bind(wx.EVT_CHECKBOX, lambda event: self.on_number())
+        self.add_setting(sizer, 'number', "Number", self.numbered)
+        self.number_label = wx.TextCtrl(self, size=(width, -1),
+                                        style=wx.TE_PROCESS_ENTER)
+        self.number_label.SetHint("Counted")
+        self.number_label.SetToolTip("Shown instead of the counted number "
+                                     "(Enter)")
+        self.number_label.Bind(wx.EVT_TEXT_ENTER,
+                               lambda event: self.on_number())
+        self.add_setting(sizer, 'label', "Label", self.number_label)
 
     def add_setting(self, sizer, key, caption, control):
         label = wx.StaticText(self, label=caption)
@@ -193,6 +209,10 @@ class MathPanel(SidePanel):
             for key, choice in self.fence_choices.items():
                 values = FENCE_CHOICES[key][1]
                 choice.SetSelection(values.index(getattr(elem, key)))
+        elif isinstance(elem, DisplayFormula):
+            self.numbered.SetValue(elem.number is not None)
+            self.number_label.ChangeValue(elem.number or '')
+            self.number_label.Enable(elem.number is not None)
         whole = content_selected(editor) is not None
         self.ungroup.Enable(whole)
         # Group not across container borders, nor a group's whole
@@ -249,5 +269,13 @@ class MathPanel(SidePanel):
     def on_fence(self, key):
         values = FENCE_CHOICES[key][1]
         choice = self.fence_choices[key]
-        set_fence(self.editor, **{key: values[choice.GetSelection()]})
+        set_attributes(self.editor, Fence,
+                       **{key: values[choice.GetSelection()]})
+        self.update()
+
+    def on_number(self):
+        number = None
+        if self.numbered.GetValue():
+            number = self.number_label.GetValue()
+        set_attributes(self.editor, DisplayFormula, number=number)
         self.update()
