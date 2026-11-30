@@ -8,8 +8,8 @@ Run with: python runtests.py miniword/tests/test_formula.py
 """
 
 import wx
-from ..formulas.formula import MathGroup, FormulaBox, AtomBox, classes, \
-    gap, math_font
+from ..formulas.formula import MathGroup, POSITIONS, FormulaBox, AtomBox, \
+    classes, gap, math_font
 from ..textmodel.texeltree import Group, Text, NL, length, Style
 from .test_rowfactory import doc, par, generate, flat
 
@@ -156,7 +156,7 @@ def test_M_9():
 # ---------------------------------------------------------------------
 
 def index_content(*items):
-    """A texel of items: strings (text) and (level, text or list of
+    """A texel of items: strings (text) and (pos, text or list of
     items) (indices)."""
     from ..textmodel.texeltree import grouped
     texels = []
@@ -164,11 +164,11 @@ def index_content(*items):
         if isinstance(item, str):
             texels.append(Text(item))
             continue
-        level, content = item
+        pos, content = item
         if isinstance(content, str):
             content = [content] if content else []
         texels.append(MathGroup(index_content(*content) if content else None,
-                              level))
+                              pos))
     return grouped(texels) if texels else None
 
 
@@ -178,18 +178,18 @@ def index_formula(*items):
 
 
 def test_M_10():
-    "M-10: an index is a container with a level (+1, -1); the file "
+    "M-10: an index is a container with a pos (sup, sub); the file "
     "format keeps it; LaTeX: _{...}/^{...}, nested in an index's content; "
     "a second superscript after one: {}^{...}"
     from ..io.texeltreeformat import serialize, parse
-    formula = index_formula('x', (-1, 'i'), (1, '2'))
+    formula = index_formula('x', ('sub', 'i'), ('sup', '2'))
     root, _, _ = parse(serialize(Group([formula, NL])))
     found, = [t for t in root.childs if isinstance(t, MathGroup)]
     assert found.tex == 'x_{i}^{2}'
-    assert index_formula('x', (1, ['a', (1, 'b')])).tex == 'x^{a^{b}}'
-    assert index_formula('x', (1, ['a', (-1, 'b')])).tex == 'x^{a_{b}}'
-    assert index_formula('x', (1, 'a'), (1, 'b')).tex == 'x^{a}{}^{b}'
-    assert index_formula('x', (-1, 'i'), (1, '2'), (-1, 'j')).tex \
+    assert index_formula('x', ('sup', ['a', ('sup', 'b')])).tex == 'x^{a^{b}}'
+    assert index_formula('x', ('sup', ['a', ('sub', 'b')])).tex == 'x^{a_{b}}'
+    assert index_formula('x', ('sup', 'a'), ('sup', 'b')).tex == 'x^{a}{}^{b}'
+    assert index_formula('x', ('sub', 'i'), ('sup', '2'), ('sub', 'j')).tex \
         == 'x_{i}^{2}{}_{j}'
 
 
@@ -209,19 +209,19 @@ def test_M_11():
     "M-11: a superscript is raised and smaller, a subscript lowered; "
     "both after one base stacked at the same x; an index in an index "
     "above it"
-    box, _ = formula_box_of(index_formula('x', (1, '2')))
+    box, _ = formula_box_of(index_formula('x', ('sup', '2')))
     x, two = all_atoms(box)
     pos = positions(box)
     base_line = lambda a: pos[a][1] + a.height  # its baseline
     assert two.size < x.size and base_line(two) < base_line(x)
-    box, _ = formula_box_of(index_formula('x', (-1, 'i'), (1, '2')))
+    box, _ = formula_box_of(index_formula('x', ('sub', 'i'), ('sup', '2')))
     x, i, two = all_atoms(box)
     pos = positions(box)
     assert base_line(i) > base_line(x) > base_line(two)
     assert abs(pos[i][0] - pos[two][0]) < 1  # stacked (italic corr.)
     gap = (pos[i][1]) - (pos[two][1] + two.height + two.depth)
     assert gap >= 150 / 1000 * x.size - 1e-6  # SUB_SUPERSCRIPT_GAP_MIN
-    box, _ = formula_box_of(index_formula('x', (1, ['a', (1, 'b')])))
+    box, _ = formula_box_of(index_formula('x', ('sup', ['a', ('sup', 'b')])))
     x, a, b = all_atoms(box)
     pos = positions(box)
     assert base_line(b) < base_line(a) < base_line(x)
@@ -284,7 +284,7 @@ def test_M_13():
     from ..formulas.commands import step_index
     from .test_code import frame_with
     from .guitest import close
-    frame = frame_with(index_formula('x', (1, 'ab')))
+    frame = frame_with(index_formula('x', ('sup', 'ab')))
     try:
         editor, model = frame.editor, frame.document.textmodel
         j = model.get_text().index('ab')
@@ -322,7 +322,7 @@ def pressed(panel):
 def test_M_14():
     "M-14: the Math panel: insert a formula; the path and the rows of the "
     "innermost element, none outside math; Position sets the group's "
-    "level, released: the baseline; ^ typed is a character"
+    "pos, released: the baseline; ^ typed is a character"
     from .test_code import frame_with
     from .guitest import close, click_button, click
     frame = frame_with(Group([Text('a '), NL]))
@@ -345,13 +345,13 @@ def test_M_14():
         assert formulas_in(model) == ['x^{2}']
         panel.update()
         assert path_names(panel) == ['Formula', 'Superscript']
-        assert pressed(panel) == ['superscript']
-        click(panel.position.buttons['superscript'], False)  # released
+        assert pressed(panel) == ['sup']
+        click(panel.position.buttons['sup'], False)  # released
         assert formulas_in(model) == ['x{2}']  # a group
         assert pressed(panel) == []
         editor.insert_text('^')
         assert formulas_in(model) == ['x{2^}']  # (after the selection)
-        click(panel.position.buttons['subscript'], True)
+        click(panel.position.buttons['sub'], True)
         assert formulas_in(model) == ['x_{2^}']
     finally:
         close(frame)
@@ -363,13 +363,13 @@ def test_M_14():
 
 def kind_formula(*items):
     """A MathGroup of items: strings (variables), (kind, text) (a group
-    of that kind) and (level, text) (indices)."""
+    of that kind) and (pos, text) (indices)."""
     from ..textmodel.texeltree import grouped
     texels = []
     for item in items:
         if isinstance(item, str):
             texels.append(Text(item))
-        elif isinstance(item[0], int):
+        elif item[0] in POSITIONS:
             texels.append(MathGroup(Text(item[1]), item[0]))
         else:
             texels.append(MathGroup(Text(item[1]), kind=item[0]))
@@ -380,7 +380,7 @@ def test_M_15():
     "M-15: LaTeX of the kinds: known names as commands, others "
     "\\operatorname; text \\text"
     assert kind_formula(('name', 'sin'), 'x').tex == '\\sin x'
-    assert kind_formula(('name', 'sin'), (1, '2'), 'x').tex \
+    assert kind_formula(('name', 'sin'), ('sup', '2'), 'x').tex \
         == '\\sin^{2}x'
     assert kind_formula(('name', 'foo'), '(x)').tex \
         == '\\operatorname{foo}(x)'
@@ -535,7 +535,7 @@ def test_M_23():
     "(into a formula, from the base into an index): no error"
     from .test_code import frame_with
     from .guitest import close
-    frame = frame_with(Group([Text('a '), index_formula('x', (1, '2')),
+    frame = frame_with(Group([Text('a '), index_formula('x', ('sup', '2')),
                               Text(' b'), NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -557,7 +557,7 @@ def test_M_23():
 
 def op_formula(op, props, *rest):
     """A MathGroup: the operator op with the character properties props,
-    then rest: strings and (level, text) (indices)."""
+    then rest: strings and (pos, text) (indices)."""
     from ..textmodel.texeltree import grouped
     texels = [Text(op, Style(**props))]
     for item in rest:
@@ -569,31 +569,34 @@ def op_formula(op, props, *rest):
 
 
 def test_M_24():
-    "M-24: large operators: class op, LaTeX commands, limits; the size "
-    "is reported as lost in Markdown"
+    "M-24: large operators: class op, LaTeX commands; limits (pos over, "
+    "under): \\limits after an operator, else \\overset/\\underset; the "
+    "size is reported as lost in Markdown"
     from ..io.mdfilter import _load_mistune, _check_md
     assert classes('∫x') == ['op', 'ord']
     assert classes('∑+x') == ['op', 'ord', 'ord']  # (-x after op)
-    assert op_formula('∫', {}, (-1, '0'), (1, '1'), 'f').tex \
+    assert op_formula('∫', {}, ('sub', '0'), ('sup', '1'), 'f').tex \
         == '\\int_{0}^{1}f'
-    assert op_formula('∑', {'limits': 'over'}, (-1, 'k')).tex \
-        == '\\sum\\limits_{k}'
-    assert op_formula('∑', {'limits': 'beside'}, 'x').tex \
-        == '\\sum\\nolimits x'
+    assert op_formula('∑', {}, ('under', 'k'), ('over', 'n')).tex \
+        == '\\sum\\limits_{k}^{n}'
+    assert op_formula('∑', {}, 'x', ('under', 'k')).tex \
+        == '\\sum \\underset{k}{x}'
+    assert index_formula('a', 'b', ('over', '1'), ('under', '2')).tex \
+        == 'a\\underset{2}{\\overset{1}{b}}'
     document = _load_mistune('')
     document.textmodel.texel = Group([
-        op_formula('∫', {'limits': 'over', 'opsize': 'large'}), NL])
+        op_formula('∫', {'opsize': 'large'}), NL])
     assert _check_md(document) == ["operator size in formulas"]
 
 
 def test_M_25():
     "M-25: an operator centered on the math axis; its indices beside - "
     "the upper one at its end, the lower one by the italic correction to "
-    "the left (OpenType MATH, MathML Core) - or over and under it, "
-    "centered"
+    "the left (OpenType MATH, MathML Core) - or over and under it "
+    "(over, under), centered; so too over and under any base"
     from ..formulas.formula import C
     font = math_font()
-    box, _ = formula_box_of(op_formula('∫', {}, (-1, '0'), (1, '1')))
+    box, _ = formula_box_of(op_formula('∫', {}, ('sub', '0'), ('sup', '1')))
     op, zero, one = all_atoms(box)
     pos = positions(box)
     base_line = lambda a: pos[a][1] + a.height
@@ -604,14 +607,15 @@ def test_M_25():
     ic = font.get_math_glyph_italics_correction(op.gid) * s
     assert abs(pos[one][0] - pos[zero][0] - ic) < 1e-6
     assert abs(pos[one][0] - (pos[op][0] + op.width)) < 1e-6
-    box, _ = formula_box_of(op_formula('∑', {'limits': 'over'},
-                                       (-1, 'k'), (1, 'n')))
-    op, k, n = all_atoms(box)
-    pos = positions(box)
-    assert pos[n][1] + n.height + n.depth < pos[op][1]  # above
-    assert pos[k][1] > pos[op][1] + op.height + op.depth  # under
-    center = pos[op][0] + op.width / 2
-    assert abs(pos[n][0] + n.width / 2 - center) < 1e-6
+    for base in ('∑', 'x'):
+        box, _ = formula_box_of(op_formula(base, {}, ('under', 'k'),
+                                           ('over', 'n')))
+        op, k, n = all_atoms(box)
+        pos = positions(box)
+        assert pos[n][1] + n.height + n.depth < pos[op][1]  # above
+        assert pos[k][1] > pos[op][1] + op.height + op.depth  # under
+        center = pos[op][0] + op.width / 2
+        assert abs(pos[n][0] + n.width / 2 - center) < 1e-6
 
 
 def test_M_26():
@@ -644,7 +648,7 @@ def test_M_27():
 def test_M_28():
     "M-28: in an index no medium and thick spaces (TeX's script style): "
     "k=1 without spaces around ="
-    box, _ = formula_box_of(op_formula('∑', {}, (-1, 'k=1')))
+    box, _ = formula_box_of(op_formula('∑', {}, ('sub', 'k=1')))
     op, k, eq, one = all_atoms(box)
     pos = positions(box)
     assert abs(pos[eq][0] - pos[k][0] - k.width) < 1e-6
@@ -676,7 +680,7 @@ def test_M_29():
     root, _, _ = parse(serialize(Group([formula, NL])))
     found, = [t for t in root.childs if isinstance(t, MathGroup)]
     assert found.tex == 'x+\\frac{1}{2}'
-    assert index_formula('x', (1, '')).tex == 'x^{}'
+    assert index_formula('x', ('sup', '')).tex == 'x^{}'
 
 
 def test_M_30():
@@ -769,7 +773,7 @@ def test_M_34():
     from ..formulas.commands import step_index
     from .test_code import frame_with
     from .guitest import close, click_button
-    frame = frame_with(index_formula('x', (1, '2')))
+    frame = frame_with(index_formula('x', ('sup', '2')))
     try:
         panel, editor = frame.math_panel, frame.editor
         model = frame.document.textmodel
@@ -912,7 +916,7 @@ def test_M_41():
     "M-41: the active place: the innermost slot holding the cursor (the "
     "formula's content, an index, a numerator ...)"
     from ..formulas.formula import place_at, MathList
-    formula = index_formula('x', (1, '2'))
+    formula = index_formula('x', ('sup', '2'))
     box, _ = formula_box_of(formula)
     content = box.childs[1]
     index = [b for b in positions(box) if b is not content
@@ -1025,12 +1029,12 @@ def test_M_47():
     "subscript, neither (baseline)"
     from .test_code import frame_with
     from .guitest import close
-    frame = frame_with(index_formula('x', (1, '2'), '+y', (-1, 'k')))
+    frame = frame_with(index_formula('x', ('sup', '2'), '+y', ('sub', 'k')))
     try:
         panel, editor = frame.math_panel, frame.editor
         text = frame.document.textmodel.get_text()
-        expected = ((text.index('2'), ['superscript']),
-                    (text.index('k'), ['subscript']),
+        expected = ((text.index('2'), ['sup']),
+                    (text.index('k'), ['sub']),
                     (text.index('x'), []))
         for j, keys in expected:
             editor.set_index(j)
@@ -1039,19 +1043,17 @@ def test_M_47():
     finally:
         close(frame)
 def test_M_48():
-    "M-48: a file with a level other than -1/0/+1 (edited by hand): "
-    "normalized when read (its sign); layout and LaTeX agree"
+    "M-48: a file with an unknown pos (edited by hand): none when read; "
+    "layout and LaTeX agree"
     from ..io.texeltreeformat import serialize, parse
-    out = serialize(Group([index_formula('x', (1, 'i')), NL]))
-    for level, tex in ((2, 'x^{i}'), (0, 'x{i}'), (-3, 'x_{i}')):
-        root, _, _ = parse(out.replace('level=1', 'level=%d' % level))
-        formula, = [t for t in root.childs if isinstance(t, MathGroup)]
-        assert formula.tex == tex, (level, formula.tex)
-        box, _ = formula_box_of(formula)
-        x, i = all_atoms(box)
-        pos = positions(box)
-        raised = pos[i][1] + i.height < pos[x][1] + x.height
-        assert raised == (tex == 'x^{i}')
+    out = serialize(Group([index_formula('x', ('sup', 'i')), NL]))
+    root, _, _ = parse(out.replace('"sup"', '"up"'))
+    formula, = [t for t in root.childs if isinstance(t, MathGroup)]
+    assert formula.tex == 'x{i}'
+    box, _ = formula_box_of(formula)
+    x, i = all_atoms(box)
+    pos = positions(box)
+    assert pos[i][1] + i.height == pos[x][1] + x.height
 
 
 # ---------------------------------------------------------------------
@@ -1074,8 +1076,8 @@ def test_M_49():
     font = math_font()
     boxes = elements_box('a ', Root(Text('x')), ' b ',
                          Fraction(Text('1'), Text('2')), ' c',
-                         MathGroup(Text('n'), 1), ' \u222b',
-                         MathGroup(Text('0'), -1))
+                         MathGroup(Text('n'), 'sup'), ' \u222b',
+                         MathGroup(Text('0'), 'sub'))
     found = [b for b in boxes if isinstance(b, (RootBox, FractionBox,
                                                 ScriptBox))]
     root, fraction, up, down = found
@@ -1101,8 +1103,8 @@ def test_M_50():
     from ..formulas.formula import Root
     document = _load_mistune('')
     document.textmodel.texel = Group([Text('a '), Root(Text('x')),
-                                      Text(' and x'), MathGroup(Text('2'), 1),
-                                      NL])
+                                      Text(' and x'),
+                                      MathGroup(Text('2'), 'sup'), NL])
     assert _doc_to_md(document) == 'a $\\sqrt{x}$ and x$^{2}$\n'
     assert _check_md(document) == []
 
@@ -1151,38 +1153,38 @@ def test_M_52():
 
 
 # ---------------------------------------------------------------------
-# Groups (develnotes/math_group_concept.md), step 1: a formula's level
+# Groups (develnotes/math_group_concept.md), step 1: a formula's pos
 # ---------------------------------------------------------------------
 
 def test_M_53():
-    "M-53: a formula has a level (0: a group, +1/-1 normalized): in "
+    "M-53: a formula has a pos (None: a group, unknown values: None): in "
     "math raised like an index (the same layout, LaTeX ^{...}), alone in "
     "the text like superscript text; the file format keeps it"
     from ..io.texeltreeformat import serialize, parse
     from ..formulas.formula import ScriptBox
     from ..textmodel.texeltree import grouped
-    assert [MathGroup(None, level).level for level in (0, 1, 2, -1, -3)] \
-        == [0, 1, 1, -1, -1]
-    as_index = index_formula('x', (1, '2'))
-    as_formula = MathGroup(grouped([Text('x'), MathGroup(Text('2'), 1)]))
+    assert [MathGroup(None, pos).pos for pos in (None, 'sup', 'up')] \
+        == [None, 'sup', None]
+    as_index = index_formula('x', ('sup', '2'))
+    as_formula = MathGroup(grouped([Text('x'), MathGroup(Text('2'), 'sup')]))
     assert as_formula.tex == as_index.tex == 'x^{2}'
     box1, _ = formula_box_of(as_index)
     box2, _ = formula_box_of(as_formula)
     xy1 = [positions(box1)[a] for a in all_atoms(box1)]
     xy2 = [positions(box2)[a] for a in all_atoms(box2)]
     assert xy1 == xy2
-    assert MathGroup(grouped([Text('x'), MathGroup(Text('2'), 0)])).tex \
+    assert MathGroup(grouped([Text('x'), MathGroup(Text('2'))])).tex \
         == 'x{2}'
-    boxes = elements_box('mc', MathGroup(Text('2'), 1))
+    boxes = elements_box('mc', MathGroup(Text('2'), 'sup'))
     assert isinstance(boxes[1], ScriptBox)
     from ..formulas.formula import element_tex
-    assert element_tex(MathGroup(Text('2'), 1)) == '^{2}'  # (x$^{2}$)
-    for level in (0, 1, -1):
-        formula = MathGroup(Text('y'), level)
+    assert element_tex(MathGroup(Text('2'), 'sup')) == '^{2}'  # (x$^{2}$)
+    for pos in (None,) + POSITIONS:
+        formula = MathGroup(Text('y'), pos)
         root, _, _ = parse(serialize(Group([formula, NL])))
         found, = [t for t in root.childs if isinstance(t, MathGroup)]
-        assert found.level == level
-    assert 'level' not in serialize(Group([MathGroup(Text('y')), NL]))
+        assert found.pos == pos
+    assert 'pos' not in serialize(Group([MathGroup(Text('y')), NL]))
 
 
 
@@ -1197,7 +1199,7 @@ def test_M_54():
     from ..formulas.commands import step_index
     from .test_code import frame_with
     from .guitest import close
-    frame = frame_with(index_formula('x', (1, '2')))
+    frame = frame_with(index_formula('x', ('sup', '2')))
     try:
         editor, model = frame.editor, frame.document.textmodel
         editor.set_index(model.get_text().index('2'))
@@ -1222,7 +1224,7 @@ def test_M_55():
     from .test_code import frame_with
     from .guitest import close, click_button
     formula = MathGroup(grouped([Text('x+'), MathGroup(Text('ab')),
-                               MathGroup(None, 1)]))
+                               MathGroup(None, 'sup')]))
     frame = frame_with(Group([Text('a '), formula, NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -1263,7 +1265,7 @@ def test_M_56():
     from .test_code import frame_with
     from .guitest import close
     formula = MathGroup(grouped([Text('x'), MathGroup(Text('ab')),
-                               MathGroup(Text('c'), 1), Root(Text('r'))]))
+                               MathGroup(Text('c'), 'sup'), Root(Text('r'))]))
     frame = frame_with(Group([Text('a '), formula, NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -1342,7 +1344,7 @@ def test_M_58():
     from .test_code import frame_with
     from .guitest import close
     formula = MathGroup(grouped([
-        Text('x'), MathGroup(Text('n+1'), 1), Text('a'),
+        Text('x'), MathGroup(Text('n+1'), 'sup'), Text('a'),
         Fraction(Text('p'), Text('q')), MathGroup(None),
         MathGroup(Text(' for all '), kind='text')]))
     frame = frame_with(Group([Text('t '), formula, NL]))
@@ -1789,7 +1791,7 @@ def test_M_72():
     from .test_code import frame_with
     from .guitest import close
     formula = MathGroup(grouped([Text('x+'), MathGroup(Text('ab')),
-                               MathGroup(None, 1)]))
+                               MathGroup(None, 'sup')]))
     frame = frame_with(Group([Text('t '), formula, NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -1824,7 +1826,7 @@ def test_M_73():
     from .test_code import frame_with
     from .guitest import close, click, click_button, choose
     formula = MathGroup(grouped([Text('x'),
-                                 MathGroup(Root(Text('r')), 1)]))
+                                 MathGroup(Root(Text('r')), 'sup')]))
     frame = frame_with(Group([Text('a '), formula, NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -1842,10 +1844,42 @@ def test_M_73():
         j = model.get_text().index('x')
         editor.set_index(j)
         editor.set_index(j + 1, extend=True)
-        click(panel.position.buttons['subscript'], True)
+        click(panel.position.buttons['sub'], True)
         assert formulas_in(model) == ['_{x}\\sqrt{r}']
         choose(panel.choices['kind'], 'Name')
         editor.controller.handle_action('move_par_up', False)
         assert formulas_in(model) == ['\\operatorname{x}\\sqrt{r}']
+    finally:
+        close(frame)
+
+
+def test_M_74():
+    "M-74: Position over and under: a limit (\\limits after an operator, "
+    "else \\overset); the path names it; lowering a limit over (raising "
+    "one under) puts it on the baseline, raising it further does nothing; "
+    "a space after an operator before a letter (\\sum x)"
+    from ..textmodel.texeltree import grouped
+    from .test_code import frame_with
+    from .guitest import close, click
+    formula = MathGroup(grouped([Text('\u2211x'), MathGroup(Text('k'),
+                                                         'sub')]))
+    frame = frame_with(Group([Text('a '), formula, NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        editor.set_index(model.get_text().index('k'))
+        panel.update()
+        click(panel.position.buttons['under'], True)
+        assert formulas_in(model) == ['\\sum \\underset{k}{x}']
+        assert path_names(panel) == ['Formula', 'Under']
+        assert pressed(panel) == ['under']
+        editor.controller.handle_action('move_par_down', False)
+        assert formulas_in(model) == ['\\sum \\underset{k}{x}']
+        editor.controller.handle_action('move_par_up', False)
+        assert formulas_in(model) == ['\\sum x{k}']
+        click(panel.position.buttons['over'], True)
+        assert formulas_in(model) == ['\\sum \\overset{k}{x}']
+        editor.controller.handle_action('move_par_down', False)
+        assert formulas_in(model) == ['\\sum x{k}']
     finally:
         close(frame)

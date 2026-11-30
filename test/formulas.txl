@@ -72,21 +72,21 @@ T('Indices')
 NL({base="h2"})
 T('Sub and superscript stacked: ')
 C("MathGroup",
-  [T('x'), C("MathGroup", {level=-1},
+  [T('x'), C("MathGroup", {pos="sub"},
   [T('i')]
-), C("MathGroup", {level=1},
+), C("MathGroup", {pos="sup"},
   [T('2')]
 )]
 )
 T(', ')
 C("MathGroup",
-  [T('e'), C("MathGroup", {level=1},
+  [T('e'), C("MathGroup", {pos="sup"},
   [T('-x')]
 )]
 )
 T(', ')
 C("MathGroup",
-  [T('(a+b)'), C("MathGroup", {level=1},
+  [T('(a+b)'), C("MathGroup", {pos="sup"},
   [T('2')]
 )]
 )
@@ -94,33 +94,33 @@ T('.')
 NL
 T('Nested (an index in an index): ')
 C("MathGroup",
-  [T('x'), C("MathGroup", {level=1},
-  [T('a'), C("MathGroup", {level=1},
+  [T('x'), C("MathGroup", {pos="sup"},
+  [T('a'), C("MathGroup", {pos="sup"},
   [T('b')]
 )]
 )]
 )
 T(', ')
 C("MathGroup",
-  [T('A'), C("MathGroup", {level=-1},
-  [T('k'), C("MathGroup", {level=-1},
+  [T('A'), C("MathGroup", {pos="sub"},
+  [T('k'), C("MathGroup", {pos="sub"},
   [T('n')]
 )]
 )]
 )
 T(', mixed: ')
 C("MathGroup",
-  [T('x'), C("MathGroup", {level=1},
-  [T('a'), C("MathGroup", {level=-1},
+  [T('x'), C("MathGroup", {pos="sup"},
+  [T('a'), C("MathGroup", {pos="sub"},
   [T('b')]
 )]
 )]
 )
 T(', two superscripts: ')
 C("MathGroup",
-  [T('x'), C("MathGroup", {level=1},
+  [T('x'), C("MathGroup", {pos="sup"},
   [T('a')]
-), C("MathGroup", {level=1},
+), C("MathGroup", {pos="sup"},
   [T('b')]
 )]
 )
@@ -146,7 +146,7 @@ T(', a group as a base: ')
 C("MathGroup",
   [C("MathGroup",
   [T('a+b')]
-), C("MathGroup", {level=1},
+), C("MathGroup", {pos="sup"},
   [T('2')]
 )]
 )
@@ -166,11 +166,11 @@ T('Names: ')
 C("MathGroup",
   [C("MathGroup", {kind="name"},
   [T('sin')]
-), C("MathGroup", {level=1},
+), C("MathGroup", {pos="sup"},
   [T('2')]
 ), T('x+'), C("MathGroup", {kind="name"},
   [T('cos')]
-), C("MathGroup", {level=1},
+), C("MathGroup", {pos="sup"},
   [T('2')]
 ), T('x=1')]
 )
@@ -178,9 +178,9 @@ T(', ')
 C("MathGroup",
   [C("MathGroup", {kind="name"},
   [T('lim')]
-), C("MathGroup", {level=-1},
+), C("MathGroup", {pos="sub"},
   [T('n')]
-), T('a'), C("MathGroup", {level=-1},
+), T('a'), C("MathGroup", {pos="sub"},
   [T('n')]
 ), T('=0')]
 )
@@ -252,9 +252,9 @@ T('Large operators')
 NL({base="h2"})
 T('Integral: ')
 C("MathGroup",
-  [T('∫'), C("MathGroup", {level=-1},
+  [T('∫'), C("MathGroup", {pos="sub"},
   [T('0')]
-), C("MathGroup", {level=1},
+), C("MathGroup", {pos="sup"},
   [T('1')]
 ), T('f(x)'), C("MathGroup", {variant="normal"},
   [T('d')]
@@ -262,15 +262,15 @@ C("MathGroup",
 )
 T(', contour: ')
 C("MathGroup",
-  [T('∮'), C("MathGroup", {level=-1},
+  [T('∮'), C("MathGroup", {pos="sub"},
   [T('C')]
 ), T('f')]
 )
 T(', sum beside: ')
 C("MathGroup",
-  [T('∑'), C("MathGroup", {level=-1},
+  [T('∑'), C("MathGroup", {pos="sub"},
   [T('k=1')]
-), C("MathGroup", {level=1},
+), C("MathGroup", {pos="sup"},
   [T('n')]
 ), T('k')]
 )
@@ -278,17 +278,17 @@ T('.')
 NL
 T('Limits over/under: ')
 C("MathGroup",
-  [T('∑', {limits="over"}), C("MathGroup", {level=-1},
+  [T('∑'), C("MathGroup", {pos="under"},
   [T('k=1')]
-), C("MathGroup", {level=1},
+), C("MathGroup", {pos="over"},
   [T('n')]
 ), T('k')]
 )
 T(', ')
 C("MathGroup",
-  [T('∏', {limits="over"}), C("MathGroup", {level=-1},
+  [T('∏'), C("MathGroup", {pos="under"},
   [T('i')]
-), T('x'), C("MathGroup", {level=-1},
+), T('x'), C("MathGroup", {pos="sub"},
   [T('i')]
 )]
 )
@@ -296,9 +296,9 @@ T('.')
 NL
 T('Size large: ')
 C("MathGroup",
-  [T('∫', {opsize="large"}), C("MathGroup", {level=-1},
+  [T('∫', {opsize="large"}), C("MathGroup", {pos="sub"},
   [T('a')]
-), C("MathGroup", {level=1},
+), C("MathGroup", {pos="sup"},
   [T('b')]
 ), T('g(t)'), C("MathGroup", {variant="normal"},
   [T('d')]
@@ -326,7 +326,7 @@ T('.')
 NL
 T('In an index: ')
 C("MathGroup",
-  [T('e'), C("MathGroup", {level=1},
+  [T('e'), C("MathGroup", {pos="sup"},
   [C("Frac",
   [T('1')],
   [T('2')]
@@ -346,10 +346,10 @@ C("MathGroup",
 T(', with indices: ')
 C("MathGroup",
   [C("Frac",
-  [T('x'), C("MathGroup", {level=1},
+  [T('x'), C("MathGroup", {pos="sup"},
   [T('2')]
 )],
-  [T('y'), C("MathGroup", {level=-1},
+  [T('y'), C("MathGroup", {pos="sub"},
   [T('i')]
 )]
 )]
@@ -391,9 +391,9 @@ C("MathGroup",
 T(', ')
 C("MathGroup",
   [C("Root",
-  [T('x'), C("MathGroup", {level=1},
+  [T('x'), C("MathGroup", {pos="sup"},
   [T('2')]
-), T('+y'), C("MathGroup", {level=1},
+), T('+y'), C("MathGroup", {pos="sup"},
   [T('2')]
 )]
 )]
@@ -535,7 +535,7 @@ C("MathGroup",
   [T('a')],
   [T('b')]
 )]
-), C("MathGroup", {level=-1},
+), C("MathGroup", {pos="sub"},
   [T('x=0')]
 )]
 )

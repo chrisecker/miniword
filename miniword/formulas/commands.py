@@ -1,7 +1,7 @@
 """
 The commands of the Math panel: inserting formulas and their elements;
 raising and lowering (develnotes/math_group_concept.md) wrap the
-selection into a group or change a group's level; ungrouping; a root's
+selection into a group or change a group's position (pos); ungrouping; a root's
 degree on and off; completing and replacing \\name (Tab, Shift-Tab).
 """
 
@@ -125,51 +125,53 @@ def set_group(editor, key, value):
     select(editor, i + 1, i + 1 + j2 - j1)
 
 
+# raising (1) and lowering (-1): pos before: pos after (a limit to the
+# baseline like an index)
+STEP_POS = {1: {None: 'sup', 'sub': None, 'under': None},
+            -1: {None: 'sub', 'sup': None, 'over': None}}
+
+
 def step_index(editor, delta):
-    """Raise (delta 1) or lower (-1): change the index_target's level
-    (+1, -1; at 0 the group stays); without one wrap the selection into
-    a new group (an empty one at the cursor). Its content is selected
-    afterwards."""
-    j1, j2 = sorted(editor.selection)
+    """Raise (delta 1) or lower (-1): change the index_target's pos
+    (STEP_POS; on the baseline the group stays); without one wrap the
+    selection into a new group (an empty one at the cursor). Its content
+    is selected afterwards."""
     found = index_target(editor)
-    content = selected_texel(editor)
-    if found is None and content is None:
-        return  # (across container borders)
-    if found is not None and abs(found[1].level + delta) > 1:
+    pos = None
+    if found is not None:
+        pos = found[1].pos
+    if pos not in STEP_POS[delta]:
         return  # (deeper: an index in the index)
-    with editor.atomic():
-        if found is None:
-            editor.remove_range(j1, j2)
-            editor.insert_texel(MathGroup(content, delta))
-            i, n = j1, j2 - j1
-        else:
-            i, group = found
-            replace(editor, i, group,
-                    changed(group, 'level', group.level + delta))
-            n = length(group.childs[1])
-    select(editor, i + 1, i + 1 + n)
+    change_pos(editor, found, STEP_POS[delta][pos])
 
 
-def set_level(editor, level):
+def set_pos(editor, pos):
     """The Position buttons: the group at the cursor (or whose content
-    is selected) gets level; another selection becomes a new group with
-    it. Its content is selected afterwards."""
+    is selected) gets pos; another selection becomes a new group with
+    it."""
     j1, j2 = sorted(editor.selection)
     if j1 < j2:
         found = content_selected(editor)
     else:
         found = container_at(editor, MathGroup, j1, j2)
+    change_pos(editor, found, pos)
+
+
+def change_pos(editor, found, pos):
+    """found (index, group) gets pos; None: the selection becomes a new
+    group with it. Its content is selected afterwards."""
+    j1, j2 = sorted(editor.selection)
     content = selected_texel(editor)
     if found is None and content is None:
         return  # (across container borders)
     with editor.atomic():
         if found is None:
             editor.remove_range(j1, j2)
-            editor.insert_texel(MathGroup(content, level))
+            editor.insert_texel(MathGroup(content, pos))
             i, n = j1, j2 - j1
         else:
             i, group = found
-            replace(editor, i, group, changed(group, 'level', level))
+            replace(editor, i, group, changed(group, 'pos', pos))
             n = length(group.childs[1])
     select(editor, i + 1, i + 1 + n)
 
@@ -234,7 +236,8 @@ def insert_integral(editor):
     """Insert an integral with empty limits (outside math in a new
     formula: the sign alone would be a plain character); the cursor goes
     into the lower limit."""
-    texel = grouped([Text('\u222b'), MathGroup(None, -1), MathGroup(None, 1)])
+    texel = grouped([Text('\u222b'), MathGroup(None, 'sub'),
+                     MathGroup(None, 'sup')])
     insert_math(editor, texel, 2)
 
 

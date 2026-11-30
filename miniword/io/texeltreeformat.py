@@ -263,11 +263,11 @@ def serialize_container(texel, indent=0):
 
     ctype = texel.__class__.__name__
 
-    # C("MathGroup", {level=..., kind=..., variant=...}, [...]), the
+    # C("MathGroup", {pos=..., kind=..., variant=...}, [...]), the
     # attributes only if set
     if isinstance(texel, MathGroup):
         props = {key: getattr(texel, key)
-                 for key in ('level', 'kind', 'variant')
+                 for key in ('pos', 'kind', 'variant')
                  if getattr(texel, key)}
         head = '%sC("MathGroup",' % pad
         if props:
@@ -694,7 +694,7 @@ class _Parser:
         if ctype == 'MathGroup':
             d = dict(sep0_style or {})
             return MathGroup(slots[0][1] if slots else Group([]),
-                             d.get('level', 0), d.get('kind'),
+                             d.get('pos'), d.get('kind'),
                              d.get('variant'))
         if ctype == 'Fence':
             d = dict(sep0_style or {})

@@ -221,10 +221,10 @@ class Factory:
         return self.raw_icon(texel.lang, parstyle)
 
     def MathGroup_handler(self, texel, parstyle):
-        """An inline formula: its characters as math atoms; raised or
-        lowered like an index alone in the text."""
+        """An inline formula: its characters as math atoms; with a pos
+        raised or lowered like an index alone in the text."""
         style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
-        if texel.level:
+        if texel.pos:
             return index_alone_box(texel, style, self.device)
         return formula_box(texel, style, self.device)
 

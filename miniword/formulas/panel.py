@@ -13,7 +13,7 @@ from ..ui.buttonbar import ButtonBar, EVT_BUTTONBAR
 from ..ui.colours import colours
 from ..textmodel.utils import get_path
 from .formula import MathGroup, Fraction, Root, Fence, MATH
-from .commands import container_at, set_level, insert_formula, \
+from .commands import container_at, set_pos, insert_formula, \
     insert_integral, insert_fraction, insert_root, insert_fence, \
     set_degree, set_fence, make_group, ungroup, group_value, set_group, \
     content_selected, selected_texel
@@ -49,9 +49,10 @@ FENCE_CHOICES = {
     'size': ("Height", ['auto', 'normal', 'big', 'Big', 'bigg', 'Bigg'])}
 LABELS = {'': "None", 'auto': "Auto", 'normal': "Normal"}
 
-# a group's positions (icons/math_<key>.svg): level, tooltip; neither
+# a group's positions (icons/math_<pos>.svg): pos, its name; none
 # pressed: on the baseline
-LEVELS = {'superscript': (1, "Superscript"), 'subscript': (-1, "Subscript")}
+POSITION_NAMES = {'sup': "Superscript", 'sub': "Subscript",
+                  'over': "Over", 'under': "Under"}
 
 NAMES = {Fraction: "Fraction", Root: "Root", Fence: "Brackets"}
 
@@ -62,10 +63,8 @@ ROWS = {MathGroup: ('position', 'kind', 'variant', 'ungroup'),
 
 def group_name(group, in_math):
     """A group's name by where it is."""
-    if group.level > 0:
-        return "Superscript"
-    if group.level < 0:
-        return "Subscript"
+    if group.pos:
+        return POSITION_NAMES[group.pos]
     if in_math:
         return "Group"
     return "Formula"
@@ -127,7 +126,7 @@ class MathPanel(SidePanel):
         width = dip(140)  # (the choices and buttons alike)
         self.rows = {}  # key: (label, control)
         self.position = ButtonBar(self, toggle=True)
-        for key, (_, tip) in LEVELS.items():
+        for key, tip in POSITION_NAMES.items():
             self.position.add(key, 'math_%s.svg' % key)
             self.position.buttons[key].SetToolTip(tip)
         self.position.Bind(EVT_BUTTONBAR,
@@ -179,8 +178,8 @@ class MathPanel(SidePanel):
             label.Show(key in shown)
             control.Show(key in shown)
         if isinstance(elem, MathGroup):
-            for key, (level, _) in LEVELS.items():
-                self.position.buttons[key].SetValue(level == elem.level)
+            for key, button in self.position.buttons.items():
+                button.SetValue(key == elem.pos)
             for key, choice in self.choices.items():
                 keys = [value for value, _ in CHOICES[key]]
                 choice.SetSelection(keys.index(group_value(editor, key)))
@@ -232,10 +231,10 @@ class MathPanel(SidePanel):
         self.update()
 
     def on_position(self, key):
-        level = 0  # (released)
+        pos = None  # (released)
         if self.position.buttons[key].GetValue():
-            level = LEVELS[key][0]
-        set_level(self.editor, level)
+            pos = key
+        set_pos(self.editor, pos)
         self.update()
 
     def on_choice(self, key):

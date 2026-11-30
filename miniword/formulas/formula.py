@@ -1,8 +1,8 @@
 """
 Formulas (develnotes/math_plan.md): the texels MathGroup (a group, also
-raised or lowered as an index), Fraction and Root, their LaTeX and their
-layout - characters as math atoms, set by TeX's rules with the font's
-MATH constants. Metrics and glyphs come from HarfBuzz only.
+an index or limit of the atom before it), Fraction and Root, their LaTeX
+and their layout - characters as math atoms, set by TeX's rules with the
+font's MATH constants. Metrics and glyphs come from HarfBuzz only.
 """
 
 import re
@@ -36,19 +36,22 @@ def changed(texel, key, value):
     return clone
 
 
+# the positions of an index (develnotes/optionen_math.md): beside the
+# base (sup, sub) or centred over and under it (over, under)
+POSITIONS = ('sup', 'sub', 'over', 'under')
+
+
 class MathGroup(Container):
     """A formula - a group (develnotes/math_group_concept.md): its
-    content in math, each character an atom. Its level: 0, or raised
-    (1) or lowered (-1) like an index; its kind and variant
+    content in math, each character an atom. Its pos: None, or one of
+    POSITIONS - an index of the atom before it; its kind and variant
     (develnotes/math_box_concept.md), None: those around it."""
 
-    def __init__(self, content=None, level=0, kind=None, variant=None):
+    def __init__(self, content=None, pos=None, kind=None, variant=None):
         self.childs = [NL, content or NULL_TEXEL, NL]
-        self.level = 0  # (other values, e.g. from a file: their sign)
-        if level > 0:
-            self.level = 1
-        if level < 0:
-            self.level = -1
+        self.pos = None  # (other values, e.g. from a file: none)
+        if pos in POSITIONS:
+            self.pos = pos
         self.kind, self.variant = kind, variant
         self.compute_weights()
 
@@ -130,7 +133,7 @@ def elements(texel):
 
 
 # the character properties of formulas, their defaults
-PROPERTIES = {'limits': 'auto', 'opsize': 'normal'}
+PROPERTIES = {'opsize': 'normal'}
 # a group's attributes passed inwards (in the layout's style), their
 # defaults
 GROUP_DEFAULTS = {'kind': 'variable', 'variant': 'auto'}
@@ -183,7 +186,7 @@ OPS = {'\u222b': 'int', '\u222c': 'iint', '\u222d': 'iiint',
        '\u2210': 'coprod', '\u22c3': 'bigcup', '\u22c2': 'bigcap',
        '\u22c1': 'bigvee', '\u22c0': 'bigwedge', '\u2a01': 'bigoplus',
        '\u2a02': 'bigotimes'}
-LIMITS_TEX = {'over': '\\limits', 'beside': '\\nolimits'}
+SCRIPT_TEX = {'sup': '^', 'sub': '_', 'over': '^', 'under': '_'}
 # brackets: their LaTeX (others as they are), none: '.'
 DELIMITER_TEX = {'': '.', '{': '\\{', '}': '\\}', '\u27e8': '\\langle',
                  '\u27e9': '\\rangle', '\u2016': '\\|',
@@ -211,26 +214,34 @@ def has_command(group):
     return group.kind in ('name', 'text') or group.variant in VARIANT_TEX
 
 
-def op_tex(char, props):
-    """char in LaTeX: a large operator as its command (and its
-    limits)."""
+def op_tex(char):
+    """char in LaTeX: a large operator as its command."""
     if char not in OPS:
         return char
-    return '\\' + OPS[char] + LIMITS_TEX.get(props['limits'], '')
+    return '\\' + OPS[char]
 
 
 def tex(texel):
     """texel (a formula's content) in LaTeX: x_{i}^{2}, x^{a^{b}},
-    \\sin x."""
+    \\sin x; limits: \\sum\\limits_{k} after an operator, else
+    \\overset{a}{x}."""
     result = ''
+    start = 0  # where the base begins in result
+    op = False  # is the base a large operator?
     scripts = ''  # ^ and _ of the base so far
     for item in runs(texel):
         if is_script(item):
-            script = '^'
-            if item.level < 0:
-                script = '_'
+            limit = item.pos in ('over', 'under')
+            if limit and not op:
+                result = result[:start] + '\\%sset{%s}{%s}' % (
+                    item.pos, group_tex(item), result[start:])
+                continue
+            if limit and not scripts:  # (once, before the scripts)
+                result += '\\limits'
+            script = SCRIPT_TEX[item.pos]
             if script in scripts:  # a second one: on an empty base
-                result, scripts = result + '{}', ''
+                start, op, scripts = len(result), False, ''
+                result += '{}'
             result += '%s{%s}' % (script, group_tex(item))
             scripts += script
             continue
@@ -248,12 +259,17 @@ def tex(texel):
         elif isinstance(item, Fence):
             text = fence_tex(item)
         elif isinstance(item, tuple):
-            props, chars = item
-            text = ''.join(op_tex(char, props) for char in chars)
+            text = ''
+            for char in item[1]:
+                text = tex_join(text, op_tex(char))
         else:  # foreign
             continue
-        result = tex_join(result, text)
-        scripts = ''
+        base = text
+        op = isinstance(item, tuple) and item[1][-1] in OPS
+        if isinstance(item, tuple):  # (the base: its last character)
+            base = op_tex(item[1][-1])
+        result, scripts = tex_join(result, text), ''
+        start = len(result) - len(base)
     return result
 
 
@@ -280,15 +296,15 @@ def fence_tex(fence):
 
 def element_tex(elem):
     """A math element (alone in the text) in LaTeX, without the $."""
-    if isinstance(elem, MathGroup) and elem.level == 0:
+    if isinstance(elem, MathGroup) and elem.pos is None:
         return elem.tex
     return tex(elem)
 
 
 def is_script(elem):
-    """Is elem an index: a formula raised or lowered? Its base is the
-    atom before it; deeper: an index in an index's content."""
-    return isinstance(elem, MathGroup) and elem.level != 0
+    """Is elem an index (with a pos)? Its base is the atom before it;
+    deeper: an index in an index's content."""
+    return isinstance(elem, MathGroup) and elem.pos is not None
 
 
 # Atom classes (TeX); a character not listed is an ord
@@ -430,7 +446,6 @@ class AtomBox(MathBox):
     """A character of a formula: its glyph in the math font."""
 
     lift = 0  # the glyph raised above the baseline
-    limits = 'auto'  # an operator's indices: auto, beside, over
 
     def __init__(self, char, cls, size, device=None, variant='auto',
                  opsize='normal'):
@@ -602,9 +617,7 @@ def atom_box(props, text, cls, style, device=None):
     if kind == 'text':
         return TextBox(text, style, device)
     if kind == 'variable':
-        box = AtomBox(text, cls, size, device, variant, props['opsize'])
-        box.limits = props['limits']
-        return box
+        return AtomBox(text, cls, size, device, variant, props['opsize'])
     if variant == 'auto':
         variant = 'normal'
     return HBox([AtomBox(char, cls, size, device, variant)
@@ -673,18 +686,18 @@ def math_list(texel, style, device=None, level=0):
             end, prev = x + box.width, cls
             base, base_x = box, x
             continue
-        last = items[-1][0] if items else None
-        if isinstance(last, IndexBox) and last.level * elem.level < 0 \
-                and not stacked:
-            stacked = True  # under/over the one before
-        else:
-            stacked, start = False, end
         box = index_box(elem, style, device, level + 1)
-        box.level = elem.level
-        up = elem.level > 0
-        if getattr(base, 'limits', 'auto') == 'over':
+        box.pos = elem.pos
+        up = elem.pos in ('sup', 'over')
+        if elem.pos in ('over', 'under'):
             x, shift = limit_place(base, base_x, box, up, size)
         else:
+            last = items[-1][0] if items else None
+            if isinstance(last, IndexBox) and {last.pos, elem.pos} \
+                    == {'sup', 'sub'} and not stacked:
+                stacked = True  # under/over the one before
+            else:
+                stacked, start = False, end
             x = start
             if isinstance(base, AtomBox) and base.char in OPS:
                 if not up:  # (OpenType MATH: the lower one left)
@@ -721,11 +734,13 @@ def stack_lack(other, box, shift, up, size):
 
 
 def limit_place(base, base_x, box, up, size):
-    """(x, shift) of a limit box over (up) or under an operator base,
+    """(x, shift) of a limit box over (up) or under the base,
     centered, size: the base's size (TeX, the font's MATH constants)."""
     font = math_font()
     s = size / font.face.upem
-    ic = base.italic_correction() / 2
+    ic = 0  # (a slanted operator's limits apart; not in \overset)
+    if isinstance(base, AtomBox) and base.char in OPS:
+        ic = base.italic_correction() / 2
     x = base_x + (base.width - box.width) / 2
     if up:
         rise = max(font.get_math_constant(C.UPPER_LIMIT_GAP_MIN) * s
@@ -776,7 +791,7 @@ def index_alone_box(index, style, device=None):
     box = index_box(index, updated_style(style, {'font_size': size}),
                     device, 0)
     shift = VPOS_RAISE * size
-    if index.level < 0:
+    if index.pos in ('sub', 'under'):
         shift = -VPOS_LOWER * size
     return ScriptBox([(box, 0, shift)], device)
 
