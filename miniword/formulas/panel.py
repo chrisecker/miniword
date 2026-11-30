@@ -52,7 +52,8 @@ LABELS = {'': "None", 'auto': "Auto", 'normal': "Normal"}
 # a group's positions (icons/math_<pos>.svg): pos, its name; none
 # pressed: on the baseline
 POSITION_NAMES = {'sup': "Superscript", 'sub': "Subscript",
-                  'over': "Over", 'under': "Under"}
+                  'over': "Over", 'under': "Under",
+                  'presup': "Presuperscript", 'presub': "Presubscript"}
 
 NAMES = {Fraction: "Fraction", Root: "Root", Fence: "Brackets"}
 
@@ -131,7 +132,10 @@ class MathPanel(SidePanel):
             self.position.buttons[key].SetToolTip(tip)
         self.position.Bind(EVT_BUTTONBAR,
                            lambda event: self.on_position(event.name))
-        self.add_setting(sizer, 'position', "Position", self.position)
+        label = wx.StaticText(self, label="Position")
+        sizer.Add(label, 0, wx.ALL, dip(5))  # (beside it: too wide)
+        sizer.Add(self.position, 0, wx.LEFT | wx.BOTTOM, dip(5))
+        self.rows['position'] = label, self.position
         self.choices = {}
         for key, caption in (('kind', "Kind"), ('variant', "Variant")):
             choice = wx.Choice(self, size=(width, -1), choices=[

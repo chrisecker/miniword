@@ -37,8 +37,10 @@ def changed(texel, key, value):
 
 
 # the positions of an index (develnotes/optionen_math.md): beside the
-# base (sup, sub) or centred over and under it (over, under)
-POSITIONS = ('sup', 'sub', 'over', 'under')
+# base (sup, sub), centred over and under it (over, under) or before it
+# (presup, presub)
+POSITIONS = ('sup', 'sub', 'over', 'under', 'presup', 'presub')
+UP = ('sup', 'over', 'presup')  # (raised)
 
 
 class MathGroup(Container):
@@ -186,7 +188,8 @@ OPS = {'\u222b': 'int', '\u222c': 'iint', '\u222d': 'iiint',
        '\u2210': 'coprod', '\u22c3': 'bigcup', '\u22c2': 'bigcap',
        '\u22c1': 'bigvee', '\u22c0': 'bigwedge', '\u2a01': 'bigoplus',
        '\u2a02': 'bigotimes'}
-SCRIPT_TEX = {'sup': '^', 'sub': '_', 'over': '^', 'under': '_'}
+SCRIPT_TEX = {'sup': '^', 'sub': '_', 'over': '^', 'under': '_',
+              'presup': '^', 'presub': '_'}
 # brackets: their LaTeX (others as they are), none: '.'
 DELIMITER_TEX = {'': '.', '{': '\\{', '}': '\\}', '\u27e8': '\\langle',
                  '\u27e9': '\\rangle', '\u2016': '\\|',
@@ -224,23 +227,33 @@ def op_tex(char):
 def tex(texel):
     """texel (a formula's content) in LaTeX: x_{i}^{2}, x^{a^{b}},
     \\sin x; limits: \\sum\\limits_{k} after an operator, else
-    \\overset{a}{x}."""
+    \\overset{a}{x}; prescripts: {}_{a}^{b}x."""
     result = ''
     start = 0  # where the base begins in result
     op = False  # is the base a large operator?
     scripts = ''  # ^ and _ of the base so far
+    pre, pre_end = '', 0  # its prescripts' ^ and _, their end
     for item in runs(texel):
         if is_script(item):
+            script = SCRIPT_TEX[item.pos]
+            if item.pos in ('presup', 'presub'):
+                text = '%s{%s}' % (script, group_tex(item))
+                if not pre or script in pre:  # (a second one: another {})
+                    text, pre = '{}' + text, ''
+                result = result[:pre_end] + text + result[pre_end:]
+                pre, pre_end = pre + script, pre_end + len(text)
+                continue
             limit = item.pos in ('over', 'under')
             if limit and not op:
-                result = result[:start] + '\\%sset{%s}{%s}' % (
-                    item.pos, group_tex(item), result[start:])
+                text = '\\%sset{%s}{' % (item.pos, group_tex(item))
+                result = result[:start] + text + result[start:] + '}'
+                pre_end += len(text)
                 continue
             if limit and not scripts:  # (once, before the scripts)
                 result += '\\limits'
-            script = SCRIPT_TEX[item.pos]
             if script in scripts:  # a second one: on an empty base
                 start, op, scripts = len(result), False, ''
+                pre, pre_end = '', start
                 result += '{}'
             result += '%s{%s}' % (script, group_tex(item))
             scripts += script
@@ -270,6 +283,7 @@ def tex(texel):
             base = op_tex(item[1][-1])
         result, scripts = tex_join(result, text), ''
         start = len(result) - len(base)
+        pre, pre_end = '', start
     return result
 
 
@@ -652,6 +666,9 @@ def math_list(texel, style, device=None, level=0):
     end = 0  # the right edge so far
     prev = None  # the class of the atom before
     base, base_x = Box(), 0  # the atom before
+    base_k = 0  # its place in items
+    pre_width, pre_last = 0, None  # its prescripts' width, the last one
+    start = 0  # where its sup and sub begin
     stacked = False
     found = list(atoms(texel, style))
     atom_classes = iter(fixed([item_class(item, style) for item in found
@@ -682,14 +699,30 @@ def math_list(texel, style, device=None, level=0):
                 box = atom_box(*elem, cls, atom_style, device)
             else:
                 box = foreign_box(elem, size, device)
+            base_k = len(items)
             items.append((box, x, 0))
             end, prev = x + box.width, cls
             base, base_x = box, x
+            pre_width, pre_last = 0, None
             continue
         box = index_box(elem, style, device, level + 1)
         box.pos = elem.pos
-        up = elem.pos in ('sup', 'over')
-        if elem.pos in ('over', 'under'):
+        up = elem.pos in UP
+        if elem.pos in ('presup', 'presub'):
+            if box.width > pre_width:  # (the base moves right)
+                delta = box.width - pre_width
+                items[base_k:] = [(b, x + delta, shift)
+                                  for b, x, shift in items[base_k:]]
+                base_x += delta
+                start += delta
+                end += delta
+                pre_width = box.width
+            x = base_x - box.width  # (right-aligned)
+            shift = script_shift(base, up, size)
+            if pre_last and pre_last[0].pos != elem.pos:
+                shift += stack_lack(pre_last, box, shift, up, size)
+            pre_last = box, x, shift
+        elif elem.pos in ('over', 'under'):
             x, shift = limit_place(base, base_x, box, up, size)
         else:
             last = items[-1][0] if items else None
@@ -791,7 +824,7 @@ def index_alone_box(index, style, device=None):
     box = index_box(index, updated_style(style, {'font_size': size}),
                     device, 0)
     shift = VPOS_RAISE * size
-    if index.pos in ('sub', 'under'):
+    if index.pos not in UP:
         shift = -VPOS_LOWER * size
     return ScriptBox([(box, 0, shift)], device)
 

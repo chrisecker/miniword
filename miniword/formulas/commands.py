@@ -125,10 +125,9 @@ def set_group(editor, key, value):
     select(editor, i + 1, i + 1 + j2 - j1)
 
 
-# raising (1) and lowering (-1): pos before: pos after (a limit to the
-# baseline like an index)
-STEP_POS = {1: {None: 'sup', 'sub': None, 'under': None},
-            -1: {None: 'sub', 'sup': None, 'over': None}}
+# raising (1) and lowering (-1): pos before: pos after
+STEP_POS = {1: {None: 'sup', 'sub': None, 'under': None, 'presub': None},
+            -1: {None: 'sub', 'sup': None, 'over': None, 'presup': None}}
 
 
 def step_index(editor, delta):

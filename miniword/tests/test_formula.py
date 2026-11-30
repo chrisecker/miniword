@@ -1883,3 +1883,44 @@ def test_M_74():
         assert formulas_in(model) == ['\\sum x{k}']
     finally:
         close(frame)
+
+
+def test_M_75():
+    "M-75: prescripts (presup, presub) follow their base in the text, "
+    "set before it, right-aligned, the base moved right by the wider; "
+    "LaTeX {}_{a}^{b}x; Position sets them, raising a presub (lowering a "
+    "presup) puts it on the baseline"
+    from ..textmodel.texeltree import grouped
+    from .test_code import frame_with
+    from .guitest import close, click
+    assert index_formula('x', ('presub', 'a'), ('presup', 'b')).tex \
+        == '{}_{a}^{b}x'
+    assert index_formula('x', ('sup', '2'), ('presup', '14')).tex \
+        == '{}^{14}x^{2}'
+    box, _ = formula_box_of(index_formula('y', 'x', ('presub', 'a'),
+                                          ('presup', 'bb'), ('sup', '2')))
+    y, x, a, b1, b2, two = all_atoms(box)
+    pos = positions(box)
+    assert abs(pos[b1][0] - (pos[y][0] + y.width)) < 1e-6  # (the wider)
+    assert abs(pos[x][0] - (pos[b2][0] + b2.width)) < 1e-6
+    assert abs(pos[a][0] + a.width - pos[x][0]) < 1e-6  # right-aligned
+    assert pos[b1][1] + b1.height < pos[x][1] + x.height  # raised
+    assert pos[a][1] + a.height > pos[x][1] + x.height  # lowered
+    assert pos[two][0] >= pos[x][0] + x.width
+    formula = MathGroup(grouped([Text('C'), MathGroup(Text('6'), 'sub')]))
+    frame = frame_with(Group([Text('a '), formula, NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        editor.set_index(model.get_text().index('6'))
+        panel.update()
+        click(panel.position.buttons['presub'], True)
+        assert formulas_in(model) == ['{}_{6}C']
+        assert path_names(panel) == ['Formula', 'Presubscript']
+        editor.controller.handle_action('move_par_down', False)
+        assert formulas_in(model) == ['{}_{6}C']
+        editor.controller.handle_action('move_par_up', False)
+        assert formulas_in(model) == ['C{6}']
+    finally:
+        close(frame)
+

@@ -294,6 +294,16 @@ C("MathGroup",
 )
 T('.')
 NL
+T('Prescripts: ')
+C("MathGroup",
+  [T('C'), C("MathGroup", {pos="presub"},
+  [T('6')]
+), C("MathGroup", {pos="presup"},
+  [T('14')]
+)]
+)
+T('.')
+NL
 T('Size large: ')
 C("MathGroup",
   [T('∫', {opsize="large"}), C("MathGroup", {pos="sub"},
