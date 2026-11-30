@@ -10,7 +10,8 @@ import re
 from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
 from .formula import MathGroup, Fraction, Root, Fence, DisplayFormula, \
-    MATH, is_script, NAMES, GROUP_DEFAULTS, VARIANT_TEX, changed
+    MATH, MATHSTYLES, is_script, NAMES, GROUP_DEFAULTS, VARIANT_TEX, \
+    changed
 from .symbols import SYMBOLS
 
 
@@ -325,6 +326,8 @@ STRUCTURES = {'frac': insert_fraction, 'sqrt': insert_root}
 GROUPS = {command: ('variant', variant)
           for variant, command in VARIANT_TEX.items()}
 GROUPS.update(text=('kind', 'text'), operatorname=('kind', 'name'))
+GROUPS.update(('%sstyle' % style, ('mathstyle', style))
+              for style in MATHSTYLES)
 
 
 def command_names():

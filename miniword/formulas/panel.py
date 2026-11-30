@@ -28,7 +28,10 @@ CHOICES = {
                 ('bold-italic', "Bold italic"),
                 ('double-struck', "Double-struck"),
                 ('script', "Script"), ('fraktur', "Fraktur"),
-                ('sans-serif', "Sans-serif"), ('monospace', "Monospace")]}
+                ('sans-serif', "Sans-serif"), ('monospace', "Monospace")],
+    'mathstyle': [('auto', "Auto"), ('display', "Display"),
+                  ('text', "Text"), ('script', "Script"),
+                  ('scriptscript', "Scriptscript")]}
 
 # key (icons/math_<key>.svg): caption, tooltip, insert command
 INSERTS = {'formula': ("Formula", "Insert a formula", insert_formula),
@@ -62,7 +65,7 @@ NAMES = {Fraction: "Fraction", Root: "Root", Fence: "Brackets",
          DisplayFormula: "Display"}
 
 # the rows shown for the innermost element
-ROWS = {MathGroup: ('position', 'kind', 'variant', 'ungroup'),
+ROWS = {MathGroup: ('position', 'kind', 'variant', 'mathstyle', 'ungroup'),
         Root: ('degree',), Fence: tuple(FENCE_CHOICES),
         DisplayFormula: ('number', 'label')}
 
@@ -142,7 +145,8 @@ class MathPanel(SidePanel):
         sizer.Add(self.position, 0, wx.LEFT | wx.BOTTOM, dip(5))
         self.rows['position'] = label, self.position
         self.choices = {}
-        for key, caption in (('kind', "Kind"), ('variant', "Variant")):
+        for key, caption in (('kind', "Kind"), ('variant', "Variant"),
+                             ('mathstyle', "Math style")):
             choice = wx.Choice(self, size=(width, -1), choices=[
                 name for _, name in CHOICES[key]])
             choice.Bind(wx.EVT_CHOICE,

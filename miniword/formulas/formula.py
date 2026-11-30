@@ -47,15 +47,18 @@ UP = ('sup', 'over', 'presup')  # (raised)
 class MathGroup(Container):
     """A formula - a group (develnotes/math_group_concept.md): its
     content in math, each character an atom. Its pos: None, or one of
-    POSITIONS - an index of the atom before it; its kind and variant
-    (develnotes/math_box_concept.md), None: those around it."""
+    POSITIONS - an index of the atom before it; its kind, variant
+    (develnotes/math_box_concept.md) and mathstyle (MATHSTYLES), None:
+    those around it."""
 
-    def __init__(self, content=None, pos=None, kind=None, variant=None):
+    def __init__(self, content=None, pos=None, kind=None, variant=None,
+                 mathstyle=None):
         self.childs = [NL, content or NULL_TEXEL, NL]
         self.pos = None  # (other values, e.g. from a file: none)
         if pos in POSITIONS:
             self.pos = pos
         self.kind, self.variant = kind, variant
+        self.mathstyle = mathstyle
         self.compute_weights()
 
     @classmethod
@@ -151,7 +154,7 @@ def elements(texel):
 
 # a group's attributes passed inwards (in the layout's style), their
 # defaults
-GROUP_DEFAULTS = {'kind': 'variable', 'variant': 'auto'}
+GROUP_DEFAULTS = {'kind': 'variable', 'variant': 'auto', 'mathstyle': 'auto'}
 
 
 def group_style(style, group):
@@ -208,7 +211,8 @@ DELIMITER_TEX = {'': '.', '{': '\\{', '}': '\\}', '\u27e8': '\\langle',
 
 def group_tex(group):
     """A group's content in LaTeX with its kind (\\sin,
-    \\operatorname{...}, \\text{...}) and variant (\\mathbf{...})."""
+    \\operatorname{...}, \\text{...}), variant (\\mathbf{...}) and
+    mathstyle (\\displaystyle ...)."""
     text = tex(group.childs[1])
     if group.kind == 'text':
         text = '\\text{%s}' % text
@@ -218,11 +222,15 @@ def group_tex(group):
         text = '\\operatorname{%s}' % text
     if group.variant in VARIANT_TEX:
         text = '\\%s{%s}' % (VARIANT_TEX[group.variant], text)
+    if group.mathstyle in MATHSTYLES:
+        text = tex_join('\\%sstyle' % group.mathstyle, text)
     return text
 
 
 def has_command(group):
     """Is a group a command in LaTeX (else: in braces)?"""
+    if group.mathstyle in MATHSTYLES:
+        return False  # (\displaystyle: up to the closing brace)
     return group.kind in ('name', 'text') or group.variant in VARIANT_TEX
 
 
@@ -659,6 +667,13 @@ def foreign_box(texel, size, device=None):
 
 # the level of display style (TeX: D; 0 text, 1 script, 2 scriptscript)
 DISPLAY = -1
+# a group's mathstyle: its content's level
+MATHSTYLES = {'display': DISPLAY, 'text': 0, 'script': 1, 'scriptscript': 2}
+
+
+def group_level(group, level):
+    """The level of a group's content: its mathstyle's, else level."""
+    return MATHSTYLES.get(group.mathstyle, level)
 
 
 def scale(level):
@@ -710,7 +725,7 @@ def math_list(texel, style, device=None, level=0):
                 box = FormulaBox([SepBox(size, device),
                                   math_list(elem.childs[1],
                                             group_style(style, elem),
-                                            device, level),
+                                            device, group_level(elem, level)),
                                   SepBox(size, device)], device)
             elif isinstance(elem, tuple):
                 box = atom_box(*elem, cls, atom_style, device,
@@ -827,6 +842,7 @@ def script_shift(base, up, size):
 
 
 def index_box(index, style, device, level):
+    level = group_level(index, level)
     size = style['font_size'] * scale(level)
     return IndexBox([SepBox(size, device),
                      math_list(index.childs[1], group_style(style, index),
@@ -1151,7 +1167,8 @@ def formula_box(formula, style, device=None):
     size = style['font_size']
     return FormulaBox([SepBox(size, device),
                        math_list(formula.childs[1],
-                                 group_style(style, formula), device),
+                                 group_style(style, formula), device,
+                                 group_level(formula, 0)),
                        SepBox(size, device)], device)
 
 
@@ -1173,7 +1190,9 @@ class DisplayBox(SlotBox):
         return SlotBox.iter_boxes(self, i, x + self.indent, y)
 
     def get_index(self, x, y):
-        return SlotBox.get_index(self, x - self.indent, y)
+        if x < self.indent:
+            return 0
+        return SlotBox.get_index(self, x, y)  # (iter_boxes adds indent)
 
 
 def display_box(formula, style, width, number=None, device=None):

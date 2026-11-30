@@ -338,7 +338,7 @@ def test_M_14():
         panel.update()
         assert path_names(panel) == ['Formula']
         assert rows_shown(panel) == ['position', 'kind', 'variant',
-                                     'ungroup']
+                                     'mathstyle', 'ungroup']
         assert pressed(panel) == []
         editor.controller.handle_action('move_par_up', False)  # (new)
         editor.insert_text('2')
@@ -1834,7 +1834,7 @@ def test_M_73():
         click_button(panel.crumbs[1][1])
         assert path_names(panel) == ['Formula', 'Superscript']
         assert rows_shown(panel) == ['position', 'kind', 'variant',
-                                     'ungroup']
+                                     'mathstyle', 'ungroup']
         assert panel.ungroup.IsEnabled()
         click_button(panel.ungroup)
         assert formulas_in(model) == ['x\\sqrt{r}']
@@ -1932,7 +1932,8 @@ def display_box_of(*texels):
 
 def test_M_76():
     "M-76: a displayed formula: the file format keeps it; LaTeX as its "
-    "content, Markdown $$...$$; a row of its own, centred; display "
+    "content, Markdown $$...$$; a row of its own, centred (a click finds "
+    "the index under it); display "
     "style: a sum's sup and sub over and under it, an integral's beside, "
     "a fraction's parts farther from the rule"
     from ..textmodel.texeltree import grouped
@@ -1956,6 +1957,10 @@ def test_M_76():
     pos = positions(box)
     assert pos[n][1] + n.height + n.depth < pos[op][1]  # over
     assert pos[k][1] > pos[op][1] + op.height + op.depth  # under
+    for j, atom in ((1, op), (3, k)):  # a click on an atom: its index
+        x, y = pos[atom]
+        assert box.get_index(x + 0.3 * atom.width,
+                             y + atom.height / 2) == j
     box, _ = display_box_of(DisplayFormula(grouped([
         Text('∫'), MathGroup(Text('0'), 'sub')])))
     op, zero = all_atoms(box)
@@ -2030,6 +2035,50 @@ def test_M_78():
                  if isinstance(t, DisplayFormula)]
         assert found[0].number == 'A'
         assert panel.numbered.GetValue() and panel.number_label.IsEnabled()
+    finally:
+        close(frame)
+
+
+def test_M_79():
+    "M-79: a group's mathstyle sets its content's level (TeX: "
+    "\\displaystyle ...): display in the text - a large operator, its "
+    "sub under it -, script smaller; the file format keeps it; LaTeX "
+    "{\\displaystyle ...}; the panel's Math style, \\displaystyle as a "
+    "command"
+    from ..textmodel.texeltree import grouped
+    from ..io.texeltreeformat import serialize, parse
+    from ..formulas.commands import GROUPS
+    from .test_code import frame_with
+    from .guitest import close, choose
+
+    def sum_formula(mathstyle):
+        return MathGroup(grouped([Text('a+'), MathGroup(grouped([
+            Text('∑'), MathGroup(Text('k'), 'sub')]), mathstyle=mathstyle)]))
+    formula = sum_formula('display')
+    assert formula.tex == 'a+{\\displaystyle\\sum_{k}}'
+    root, _, _ = parse(serialize(Group([formula, NL])))
+    found, = [t for t in root.childs if isinstance(t, MathGroup)]
+    assert found.tex == formula.tex
+    atoms = {}
+    for mathstyle in (None, 'display', 'script'):
+        box, _ = formula_box_of(sum_formula(mathstyle))
+        a, plus, op, k = all_atoms(box)
+        atoms[mathstyle] = op, k, positions(box)
+    op, k, pos = atoms[None]
+    large, k2, pos2 = atoms['display']
+    assert large.height + large.depth > op.height + op.depth
+    assert pos2[k2][1] > pos2[large][1] + large.height + large.depth
+    assert pos[k][0] > pos[op][0]  # (beside in text style)
+    assert atoms['script'][0].size < op.size
+    assert GROUPS['displaystyle'] == ('mathstyle', 'display')
+    frame = frame_with(Group([Text('t '), MathGroup(Text('x')), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        editor.set_index(model.get_text().index('x'))
+        panel.update()
+        choose(panel.choices['mathstyle'], 'Display')
+        assert formulas_in(model) == ['\\displaystyle x']
     finally:
         close(frame)
 
