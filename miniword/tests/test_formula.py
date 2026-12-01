@@ -2163,12 +2163,15 @@ def test_M_82():
 def test_M_83():
     "M-83: LaTeX import (Markdown): every formula of test/formulas.txl "
     "comes back from its LaTeX; prescripts in columns, \\limits, "
-    "\\overset; a variant around a name one group; unknown LaTeX: None"
+    "\\overset; a variant around a name one group; unknown commands, "
+    "environments, & and ~ as RawIcons (the braces after a command as "
+    "they are); # % $ and broken LaTeX: None"
     import os
     from ..io.txlio import load
     from ..formulas.formula import elements, element_tex, MATH, \
         DisplayFormula
     from ..formulas.latex import formula, display_formula
+    from ..mdelements.raw import RawIcon
     from ..textmodel.texeltree import get_text
     path = os.path.join(os.path.dirname(__file__), '..', '..', 'test',
                         'formulas.txl')
@@ -2193,7 +2196,14 @@ def test_M_83():
     assert (inner.kind, inner.variant) == ('name', 'bold')
     assert formula('E = mc^2').tex == 'E=mc^{2}'
     assert display_formula('x\\tag{A}').number == 'A'
-    for source in ('x_1, \\dots', 'a & b', '\\frac{a}', 'x^',
-                   '\\begin{matrix}a\\end{matrix}', 'a}'):
+    for source in ('x_{1},\\dots', 'a&b\\\\c', '\\foo{\\mathbf{a}}',
+                   '\\foo a', '\\begin{matrix}a&b\\end{matrix}^{2}'):
+        assert formula(source).tex == source, source
+    raws = [t.source for t in elements(formula('\\foo{a}\\begin{x} '
+                                               '\\end{x}').childs[1])
+            if isinstance(t, RawIcon)]
+    assert raws == ['\\foo', '\\begin{x} \\end{x}']
+    for source in ('\\frac{a}', 'x^', 'x^\\foo', '\\begin{x}', 'a}',
+                   '50%', 'a#b'):
         assert formula(source) is None, source
 

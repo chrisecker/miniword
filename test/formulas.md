@@ -1,8 +1,8 @@
 # Formulas
 
-Formulas come back as the export writes them; LaTeX the import doesn't know (here `\dots`, `\,`, `aligned`) stays text, exactly as it was.
+Formulas come back as the export writes them; LaTeX the import doesn't know (here `\dots`, `\,`, `aligned`) is kept as its source.
 
-Inline: $E=mc^{2}$, $a^{2}+b^{2}=c^{2}$, $x_1, \dots, x_n$ and $α[x]*β$.
+Inline: $E=mc^{2}$, $a^{2}+b^{2}=c^{2}$, $x_{1},\dots,x_{n}$ and $α[x]*β$.
 
 Display math inside a paragraph: $$\sum_{i=1}^{n}i=\frac{n(n+1)}{2}$$ and on.
 
@@ -16,16 +16,14 @@ $$y=2\tag{A}$$
 
 A block on one line:
 
-$$\int_0^1 x^2 \, dx = \frac{1}{3}$$
+$$\int_{0}^{1}x^{2}\,dx=\frac{1}{3}$$
 
 A block on several lines:
 
-$$
-\begin{aligned}
+$$\begin{aligned}
 a &= b + c \\
 d &= e_1^2
-\end{aligned}
-$$
+\end{aligned}$$
 
 - In a list: $\sqrt{2}$
 - And $a_{i}^{2}$

@@ -20,6 +20,7 @@ from .formula import MathGroup, MATH, FormulaBox, RootBox, FractionBox, \
 from .commands import container_at, step_index, ungroup, leave_group, \
     complete, replace_command, completions, group_value
 from .popup import CommandList
+from ..mdelements.code import code_at
 
 # the boxes of math elements in a row
 ROW_BOXES = (FormulaBox, RootBox, FractionBox, ScriptBox, FenceBox,
@@ -41,6 +42,9 @@ class FormulaController(ElementController):
         if found is None:
             return None
         i, texel = found
+        code = code_at(editor, j)
+        if code is not None and code[0] > i:
+            return None  # (in an expanded Raw in it: its controller)
         return cls(editor, texel, i, i + length(texel), len(path) - 1)
 
     def draw(self, painter):

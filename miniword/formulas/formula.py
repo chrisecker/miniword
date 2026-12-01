@@ -16,6 +16,7 @@ from ..textmodel.texeltree import Container, Text, NL, NULL_TEXEL, \
 from ..textmodel.styles import updated_style
 from ..layout.boxes import Box, SingleBox, HBox, TextBox
 from ..layout.rect import Rect
+from ..mdelements.raw import Raw, RawIcon, RawIconBox
 
 C = hb.OTMathConstant
 FONT_PATH = package_dir() / 'fonts' / 'STIXTwoMath-Regular.otf'
@@ -290,6 +291,8 @@ def tex(texel):
             text = '\\sqrt{%s}' % tex(item.radicand)
         elif isinstance(item, Fence):
             text = fence_tex(item)
+        elif isinstance(item, (RawIcon, Raw)):  # (LaTeX we don't know)
+            text = item.source
         elif isinstance(item, str):
             text = ''
             for char in item:
@@ -526,6 +529,23 @@ class SepBox(MathBox):
         self.size = size
 
 
+class RawBox(MathBox):
+    """LaTeX MiniWord doesn't know (a RawIcon): its source on one line,
+    in the color of Raw; one index, as the texel."""
+
+    def __init__(self, raw, style, device=None):
+        if device is not None:
+            self.device = device
+        self.size = style['font_size']
+        style = updated_style(style, {'color': RawIconBox.color})
+        self.text = TextBox(' '.join(raw.source.split()), style, device)
+        self.width = self.text.width
+        self.height, self.depth = self.text.height, self.text.depth
+
+    def draw(self, x, y, gc):
+        self.text.draw(x, y, gc)
+
+
 class PlaceholderBox(Box):
     """An empty place: a frame, no index."""
 
@@ -660,9 +680,14 @@ def atom_box(props, text, cls, style, device=None, large=False):
                  for char in text], device)
 
 
-def foreign_box(texel, size, device=None):
-    """A texel not belonging into a formula (a paragraph break, an image
-    ...): a placeholder, its indices at its left."""
+def foreign_box(texel, size, device=None, foreign=None):
+    """A texel that is no math element: foreign(texel) (an expanded Raw),
+    else (a paragraph break, an image ...) a placeholder, its indices at
+    its left."""
+    if foreign is not None:
+        box = foreign(texel)
+        if box is not None:
+            return box
     return HBox([SepBox(size, device) for _ in range(length(texel))]
                 + [PlaceholderBox(size, device)], device)
 
@@ -688,11 +713,12 @@ def scale(level):
     return font.get_math_constant(C.SCRIPT_SCRIPT_PERCENT_SCALE_DOWN) / 100
 
 
-def math_list(texel, style, device=None, level=0):
+def math_list(texel, style, device=None, level=0, foreign=None):
     """The MathList of a formula's content texel at level (0: the
     formula, 1: an index ..., DISPLAY); style: the text style around the
-    formula (its font_size). Above level 0 no medium and thick spaces
-    (TeX)."""
+    formula (its font_size); foreign(texel): the box of a texel that is
+    no math element (None: a placeholder). Above level 0 no medium and
+    thick spaces (TeX)."""
     size = style['font_size'] * scale(level)
     atom_style = updated_style(style, {'font_size': size})
     mu = size / 18
@@ -722,22 +748,25 @@ def math_list(texel, style, device=None, level=0):
                 space = 0
             x += space * mu
             if isinstance(elem, Fraction):
-                box = fraction_box(elem, style, device, level)
+                box = fraction_box(elem, style, device, level, foreign)
             elif isinstance(elem, Root):
-                box = root_box(elem, style, device, level)
+                box = root_box(elem, style, device, level, foreign)
             elif isinstance(elem, Fence):
-                box = fence_box(elem, style, device, level)
+                box = fence_box(elem, style, device, level, foreign)
             elif isinstance(elem, MathGroup):  # a group
                 box = FormulaBox([SepBox(size, device),
                                   math_list(elem.childs[1],
                                             group_style(style, elem),
-                                            device, group_level(elem, level)),
+                                            device, group_level(elem, level),
+                                            foreign),
                                   SepBox(size, device)], device)
             elif isinstance(elem, tuple):
                 box = atom_box(*elem, cls, atom_style, device,
                                level == DISPLAY)
+            elif isinstance(elem, RawIcon):
+                box = RawBox(elem, atom_style, device)
             else:
-                box = foreign_box(elem, size, device)
+                box = foreign_box(elem, size, device, foreign)
             base_k = len(items)
             items.append((box, x, 0))
             end, prev = x + box.width, cls
@@ -746,7 +775,8 @@ def math_list(texel, style, device=None, level=0):
             pre_used, pre_width, pre_last = 0, 0, None
             top, bottom = box.height, box.depth
             continue
-        box = index_box(elem, style, device, max(level, 0) + 1)  # (D: S)
+        box = index_box(elem, style, device, max(level, 0) + 1,  # (D: S)
+                        foreign)
         box.pos = elem.pos
         up = elem.pos in UP
         if elem.pos in ('presup', 'presub'):
@@ -868,12 +898,12 @@ def script_shift(base, up, size):
                     C.SUBSCRIPT_BASELINE_DROP_MIN) * s)
 
 
-def index_box(index, style, device, level):
+def index_box(index, style, device, level, foreign=None):
     level = group_level(index, level)
     size = style['font_size'] * scale(level)
     return IndexBox([SepBox(size, device),
                      math_list(index.childs[1], group_style(style, index),
-                               device, level),
+                               device, level, foreign),
                      SepBox(size, device)], device)
 
 
@@ -885,12 +915,12 @@ class ScriptBox(MathList):
         return False
 
 
-def index_alone_box(index, style, device=None):
+def index_alone_box(index, style, device=None, foreign=None):
     """The ScriptBox of index alone in the text: like super-/subscript
     text (vertical_position), its content in math."""
     size = style['font_size'] * VPOS_SCALE
     box = index_box(index, updated_style(style, {'font_size': size}),
-                    device, 0)
+                    device, 0, foreign)
     shift = VPOS_RAISE * size
     if index.pos not in UP:
         shift = -VPOS_LOWER * size
@@ -924,14 +954,16 @@ class FractionBox(MathList):
         return j1 + part.get_index(x - x1, y - y1)
 
 
-def fraction_box(fraction, style, device, level):
+def fraction_box(fraction, style, device, level, foreign=None):
     """The FractionBox of fraction at level; its parts one level higher
     (TeX: text style)."""
     font = math_font()
     size = style['font_size'] * scale(level)
     s = size / font.face.upem
-    numerator = math_list(fraction.childs[1], style, device, level + 1)
-    denominator = math_list(fraction.childs[3], style, device, level + 1)
+    numerator = math_list(fraction.childs[1], style, device, level + 1,
+                          foreign)
+    denominator = math_list(fraction.childs[3], style, device, level + 1,
+                            foreign)
     axis = font.get_math_constant(C.AXIS_HEIGHT) * s
     thickness = font.get_math_constant(C.FRACTION_RULE_THICKNESS) * s
     constants = (C.FRACTION_NUMERATOR_SHIFT_UP,
@@ -1071,13 +1103,13 @@ def sign_extents(glyphs):
     return glyphs, max(tops), min(bottoms), width
 
 
-def root_box(root, style, device, level):
+def root_box(root, style, device, level, foreign=None):
     """The RootBox of root at level: the radicand at the same level, the
     degree in scriptscript (TeX, the font's RADICAL_* constants)."""
     font = math_font()
     size = style['font_size'] * scale(level)
     s = size / font.face.upem
-    radicand = math_list(root.radicand, style, device, level)
+    radicand = math_list(root.radicand, style, device, level, foreign)
     gap = font.get_math_constant(C.RADICAL_VERTICAL_GAP) * s
     if level == DISPLAY:
         gap = font.get_math_constant(C.RADICAL_DISPLAY_STYLE_VERTICAL_GAP) * s
@@ -1093,7 +1125,7 @@ def root_box(root, style, device, level):
     items = []
     sign_x = 0
     if root.degree is not None:
-        degree = math_list(root.degree, style, device, 2)
+        degree = math_list(root.degree, style, device, 2, foreign)
         degree_size = style['font_size'] * scale(2)
         before = font.get_math_constant(C.RADICAL_KERN_BEFORE_DEGREE) * s
         after = font.get_math_constant(C.RADICAL_KERN_AFTER_DEGREE) * s
@@ -1138,7 +1170,7 @@ class FenceBox(MathList):
 FENCE_SIZES = {'big': 0.85, 'Big': 1.15, 'bigg': 1.45, 'Bigg': 1.75}
 
 
-def fence_box(fence, style, device, level):
+def fence_box(fence, style, device, level, foreign=None):
     """The FenceBox of fence at level: auto - the brackets centred on
     the math axis, as tall as the content above and below it (TeX:
     \\delimiterfactor 901, \\delimitershortfall 5pt); fixed sizes the
@@ -1147,7 +1179,7 @@ def fence_box(fence, style, device, level):
     font = math_font()
     size = style['font_size'] * scale(level)
     s = size / font.face.upem
-    content = math_list(fence.childs[1], style, device, level)
+    content = math_list(fence.childs[1], style, device, level, foreign)
     axis = font.get_math_constant(C.AXIS_HEIGHT) * s
     delta = max(content.height - axis, content.depth + axis)
     height = max(2 * delta * 0.901, 2 * delta - 0.5 * size)
@@ -1189,13 +1221,13 @@ def place_at(box, i, x, y):
     return None
 
 
-def formula_box(formula, style, device=None):
+def formula_box(formula, style, device=None, foreign=None):
     """The FormulaBox of formula; style: the text style around it."""
     size = style['font_size']
     return FormulaBox([SepBox(size, device),
                        math_list(formula.childs[1],
                                  group_style(style, formula), device,
-                                 group_level(formula, 0)),
+                                 group_level(formula, 0), foreign),
                        SepBox(size, device)], device)
 
 
@@ -1222,12 +1254,14 @@ class DisplayBox(SlotBox):
         return SlotBox.get_index(self, x, y)  # (iter_boxes adds indent)
 
 
-def display_box(formula, style, width, number=None, device=None):
+def display_box(formula, style, width, number=None, device=None,
+                foreign=None):
     """The DisplayBox of formula, width: the paragraph's; style: the
     text style around it; number: the text shown at the right."""
     size = style['font_size']
     box = DisplayBox([SepBox(size, device),
-                      math_list(formula.childs[1], style, device, DISPLAY),
+                      math_list(formula.childs[1], style, device, DISPLAY,
+                                foreign),
                       SepBox(size, device)], device)
     content = box.width
     box.indent = max(width - content, 0) / 2

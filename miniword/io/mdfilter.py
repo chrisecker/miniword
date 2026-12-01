@@ -723,11 +723,10 @@ def _inline_runs(nodes, props={}, notes={}):
             runs.append((html.unescape(node.get('raw', '')), props))
         elif t == 'softbreak':
             runs.append((' ', props))
-        elif t == 'inline_math':  # a line break in it: as a softbreak
-            source = node['raw'].replace('\n', ' ')
-            texel = math_texel(source)
+        elif t == 'inline_math':  # as text: a line break as a softbreak
+            texel = math_texel(node['raw'])
             if texel is None:
-                runs.append((source, props))
+                runs.append((node['raw'].replace('\n', ' '), props))
             else:
                 runs.append(('', {'_formula': texel}))
         elif t == 'linebreak' or t == 'inline_html' \
@@ -2277,15 +2276,14 @@ def test_59():
 def test_60():
     "formulas: $...$ in the text, $$...$$ displayed (in a paragraph or "
     "alone in one); a \\tag the number it is counted to: counted, others a "
-    "label; LaTeX the import doesn't know stays text (a block: Raw "
-    "Markdown)"
+    "label; broken LaTeX stays text (a block: Raw Markdown)"
     from miniword.mdelements.raw import Raw
     from miniword.textmodel.utils import iter_leafes
     from miniword.formulas.formula import MathGroup, DisplayFormula, \
         elements, element_tex
     doc = _load_mistune('Inline $a^2+b_i^2$ and $$x\\tag{1}$$.\n\n'
                         '$$y \\tag{5}$$\n\n$$z\\tag{3}$$\n\n'
-                        '$$\nx_1 \\\\\n$$\n\nIt costs $5 and $6.\n')
+                        '$$\nx_1^\n$$\n\nIt costs $5 and $6.\n')
     found = [t for t in elements(doc.textmodel.texel)
              if isinstance(t, (MathGroup, DisplayFormula))]
     assert [element_tex(t) for t in found] == ['a^{2}+b_{i}^{2}', 'x',
@@ -2294,7 +2292,7 @@ def test_60():
         == [None, '', '5', '']
     raws = [t for _, _, t in iter_leafes(doc.textmodel.texel, 0)
             if isinstance(t, Raw)]
-    assert [r.source for r in raws] == ['$$\nx_1 \\\\\n$$']
+    assert [r.source for r in raws] == ['$$\nx_1^\n$$']
     assert 'It costs $5 and $6.' in doc.textmodel.get_text()
 
 

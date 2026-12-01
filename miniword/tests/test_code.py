@@ -502,3 +502,45 @@ def test_CODE_24():
              for *_, elems in iter_paragraphs(document.textmodel.texel, 0)]
     assert texts.count('') == 1  # between the two quotes
     assert texts.index('') == texts.index('f') - 1
+
+
+def test_CODE_25():
+    "CODE-25: Raw TeX in a formula (LaTeX the import didn't know) expands "
+    "and collapses in it, its controller in it; expanded a CodeBox as "
+    "wide as its lines; the LaTeX stays"
+    from ..mdelements.code import CodeBox
+    from ..mdelements.raw import Raw, RawIcon, RawController, toggle_raw
+    from ..formulas.latex import formula
+    from ..formulas.formula import MathGroup, elements, element_tex
+    from .guitest import close
+    frame = frame_with(formula('x\\foo y'))
+    try:
+        editor, model = frame.editor, frame.document.textmodel
+        i = model.get_text().index(RawIcon.text)
+        assert toggle_raw(editor, i)  # expand
+        assert isinstance(editor.controller, RawController)  # (in it)
+        group, = [t for t in elements(model.texel)
+                  if isinstance(t, MathGroup)]
+        assert any(isinstance(t, Raw) for t in elements(group.childs[1]))
+        assert element_tex(group) == 'x\\foo y'
+        assert toggle_raw(editor, editor.index)  # collapse
+        group, = [t for t in elements(model.texel)
+                  if isinstance(t, MathGroup)]
+        assert element_tex(group) == 'x\\foo y'
+    finally:
+        close(frame)
+    raw = Raw.from_text('\\foo', 'tex')
+    page = pages_from(doc(par('a', MathGroup(grouped([Text('x'), raw])))),
+                      small_memo(width=400, height=400))[0]
+    found = []
+
+    def walk(box):
+        if isinstance(box, CodeBox):
+            found.append(box)
+            return
+        for *_, child in box.iter_boxes(0, 0, 0):
+            walk(child)
+    for _, _, row in page.rows:
+        walk(row)
+    box, = found
+    assert box.icon is not None and box.width < 100

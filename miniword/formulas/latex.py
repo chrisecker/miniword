@@ -1,6 +1,8 @@
 """
 LaTeX to formulas, for Markdown's $...$ and $$...$$: what the export
 writes (formula.tex) and the symbols Tab completes (symbols.SYMBOLS).
+Other commands, environments, & and ~ become RawIcons (their source; the
+braces after a command stay groups), so the export writes them back.
 Anything else gives None: the source stays text.
 """
 
@@ -9,6 +11,7 @@ from ..textmodel.texeltree import Text, grouped
 from .formula import MathGroup, Fraction, Root, Fence, DisplayFormula, \
     NAMES, VARIANT_TEX, MATHSTYLES, DELIMITER_TEX
 from .symbols import SYMBOLS
+from ..mdelements.raw import RawIcon
 
 TOKEN = re.compile(r'\\[a-zA-Z]+|\\.|\s+|.', re.S)
 TAG = re.compile(r'\\tag\*?\{([^{}]*)\}')
@@ -18,6 +21,7 @@ STYLES = {'\\%sstyle' % name: name for name in MATHSTYLES}
 DELIMITERS = {command: char for char, command in DELIMITER_TEX.items()}
 SIZES = ('big', 'Big', 'bigg', 'Bigg')
 SPECIAL = set('&#%~$')  # (alignment, macros ...: not ours)
+RAW = set('&~')  # (in the list: kept as RawIcons)
 ATTRIBUTES = ('pos', 'kind', 'variant', 'mathstyle')
 
 
@@ -137,6 +141,18 @@ def delimiter(tokens):
     return token
 
 
+def environment(tokens):
+    """The source of \\begin{..} ... \\end{..} (\\begin taken)."""
+    source, depth = '\\begin', 1
+    while depth:
+        if not tokens:
+            raise Unknown('\\end')
+        token = tokens.pop()
+        depth += {'\\begin': 1, '\\end': -1}.get(token, 0)
+        source += token
+    return source + '{%s}' % raw_argument(tokens)
+
+
 def parse_list(tokens, ends):
     """The items (texels, characters as str) up to one of ends (not
     taken; None: the end of tokens)."""
@@ -144,14 +160,16 @@ def parse_list(tokens, ends):
     columns = []  # prescripts waiting for their base, a list each
     limits = False  # after \limits: ^ and _ are over and under
     after_script = False  # {} after an index: more indices of its base
+    after_raw = False  # {...} after a RawIcon: maybe its argument
 
     def add(item):  # a base, its waiting prescripts after it
-        nonlocal limits, after_script
+        nonlocal limits, after_script, after_raw
         items.append(item)
         for column in reversed(columns):  # (the leftmost the last)
             items.extend(column)
         columns.clear()
         limits = after_script = False
+        after_raw = isinstance(item, RawIcon)
 
     def script(token, pre=False):
         pos = {'^': 'sup', '_': 'sub'}[token]
@@ -169,7 +187,9 @@ def parse_list(tokens, ends):
         elif token == '{':
             inner = parse_list(tokens, ('}',))
             take(tokens, '}')
-            if inner or peek(tokens) not in ('^', '_'):
+            if after_raw:  # (as it is: \foo{\mathbf{a}} stays)
+                add(MathGroup(content(inner)))
+            elif inner or peek(tokens) not in ('^', '_'):
                 add(group(inner))
             elif not after_script:  # {}_{a}^{b}x: prescripts of x
                 column = []
@@ -219,7 +239,11 @@ def parse_list(tokens, ends):
             add(SYMBOLS[token[1:]])
         elif token in DELIMITERS and token != '.':  # \{, \langle ...
             add(DELIMITERS[token])
-        elif token.startswith('\\') or token in SPECIAL or token == '}':
+        elif token == '\\begin':
+            add(RawIcon(environment(tokens), 'tex'))
+        elif token.startswith('\\') or token in RAW:
+            add(RawIcon(token, 'tex'))
+        elif token in SPECIAL or token == '}':
             raise Unknown(token)
         else:
             add(token)
