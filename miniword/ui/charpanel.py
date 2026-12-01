@@ -272,7 +272,8 @@ MODIFIER_KEYS = (wx.WXK_CONTROL, wx.WXK_ALT, wx.WXK_SHIFT, wx.WXK_RAW_CONTROL,
 
 def keys_of(event):
     """The keys of a key event (EVT_CHAR_HOOK), e.g. 'Shift+Alt+<', or
-    None for a modifier key alone."""
+    None for a modifier key alone or a key wx can't name (e.g. code 0:
+    a dead key)."""
     code = event.GetKeyCode()
     if code in MODIFIER_KEYS:
         return None
@@ -280,7 +281,10 @@ def keys_of(event):
     accel = (wx.ACCEL_CTRL if flags & wx.MOD_CONTROL else 0) \
         | (wx.ACCEL_ALT if flags & wx.MOD_ALT else 0) \
         | (wx.ACCEL_SHIFT if flags & wx.MOD_SHIFT else 0)
-    return wx.AcceleratorEntry(accel, code).ToString()
+    try:
+        return wx.AcceleratorEntry(accel, code).ToString()
+    except wx.wxAssertionError:
+        return None
 
 
 def user_shortcuts():
@@ -737,3 +741,14 @@ def test_03():
         frame.Destroy()
         app.Yield()
         config._instance = saved
+
+
+def test_04():
+    "keys_of: a key wx can't name (code 0) has none"
+    app = wx.App.Get() or wx.App(False)
+    event = wx.KeyEvent(wx.wxEVT_CHAR_HOOK)
+    event.SetKeyCode(0)
+    assert keys_of(event) is None
+    event.SetKeyCode(ord('A'))
+    event.SetControlDown(True)
+    assert keys_of(event) == 'Ctrl+A', keys_of(event)
