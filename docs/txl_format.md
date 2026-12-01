@@ -355,7 +355,8 @@ A single character as an atomic element (a Single).
 Container (e.g. table). The property block and slots are all optional.
 
 - The type is lower case: `"table"`, `"code"`, `"raw"`. Files written before 2026-11 use
-  `"Table"` and `"Code"`; they are still read.
+  `"Table"` and `"Code"`; they are still read. Formula containers keep their
+  names: `"MathGroup"`, `"Frac"`, `"Root"`, `"Fence"`, `"DisplayFormula"`.
 - The `{…}` block carries both style properties and structural parameters.
 - Each slot is enclosed in `[…]` and contains a sequence of elements.
 - The number of rows in a table is implicit from the slot count and `ncols`.
@@ -435,6 +436,67 @@ like a code block. It stays where it is in the paragraph, also in the text.
 C("raw", {lang="markdown"},
   [T("---") NL T("title: Notes") NL T("---")]
 )
+```
+
+### Formulas
+
+A formula in the text is a `C("MathGroup", …)`; the other formula
+containers nest inside it. Each has one slot per part; a property is
+written only when set.
+
+**`C("MathGroup", {…}, [content])`**: at the top level the formula; inside
+it a group, or with `pos` an index of the atom before it.
+
+| Parameter   | Default | Description |
+| ----------- | ------- | ----------- |
+| `pos`       | —       | `"sup"`, `"sub"` (right), `"over"`, `"under"` (above, below), `"presup"`, `"presub"` (left) |
+| `kind`      | —       | `"variable"` (each character an atom), `"name"` (one operator, upright, e.g. `sin`), `"text"` (text in the text font, as LaTeX `\text`) |
+| `variant`   | —       | Letter style: `"normal"`, `"italic"`, `"bold"`, `"bold-italic"`, `"double-struck"`, `"script"`, `"fraktur"`, `"sans-serif"`, `"monospace"` |
+| `mathstyle` | —       | Size level of the content, as LaTeX `\displaystyle` etc.: `"display"`, `"text"`, `"script"`, `"scriptscript"` |
+
+`kind`, `variant`, `mathstyle` not set (or `"auto"`): those of the group
+around it.
+
+**`C("Frac", [numerator], [denominator])`**: a fraction.
+
+**`C("Root", [radicand])`** / **`C("Root", [degree], [radicand])`**: a
+square root, or a root with a degree.
+
+**`C("Fence", {…}, [content])`**: content in brackets that grow with it.
+
+| Parameter | Default  | Description |
+| --------- | -------- | ----------- |
+| `left`    | `"("`    | Left bracket, a character; `""` none |
+| `right`   | `")"`    | Right bracket, likewise |
+| `size`    | `"auto"` | `"auto"` (as tall as the content), or a fixed height as in TeX: `"normal"`, `"big"`, `"Big"`, `"bigg"`, `"Bigg"` |
+
+**`C("DisplayFormula", {…}, [content])`**: a displayed formula, in a row
+of its own, centred, in display style. It stands in the paragraph's text,
+not inside a `MathGroup`.
+
+| Parameter | Default | Description |
+| --------- | ------- | ----------- |
+| `number`  | —       | Not set: none. `""`: counted through the document, like footnotes. Other text: shown as the number |
+
+```
+T("Sum: ")
+C("MathGroup",
+  [T("∑"), C("MathGroup", {pos="sub"},
+  [T("k=1")]
+), C("MathGroup", {pos="sup"},
+  [T("n")]
+), C("Frac",
+  [T("1")],
+  [T("k")]
+)]
+)
+NL
+C("DisplayFormula", {number=""},
+  [T("e"), C("MathGroup", {pos="sup"},
+  [T("iπ")]
+), T("+1=0")]
+)
+NL
 ```
 
 ---

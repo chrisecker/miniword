@@ -1,7 +1,8 @@
-"""
+r"""
 HTML of a text fragment, put on the clipboard with every copy (a copy
 pasted into a mail program keeps its formatting): paragraphs, headings,
-lists, quotes, tables, code, images and footnotes. Formatting as inline
+lists, quotes, tables, code, images, footnotes and formulas (LaTeX for
+KaTeX or MathJax: \(...\), \[...\]). Formatting as inline
 CSS (mail programs drop style sheets), only where it differs from the
 normal style, so the pasted text takes on the font of its new place.
 """
@@ -130,6 +131,7 @@ def inline_html(elems, nl, basestyles, notes):
     from miniword.core.texels import BR
     from miniword.mdelements.checkbox import Checkbox
     from miniword.mdelements.raw import Raw, RawIcon
+    from miniword.formulas.formula import MATH, DisplayFormula, element_tex
     runs = []  # (html, style)
     for elem in elems:
         style = getattr(elem, 'style', EMPTYSTYLE)
@@ -144,6 +146,14 @@ def inline_html(elems, nl, basestyles, notes):
             runs.append((elem.text + ' ', style))
         elif isinstance(elem, (Raw, RawIcon)):  # in the text
             runs.append((raw_html(elem), EMPTYSTYLE))
+        elif isinstance(elem, DisplayFormula):
+            tex = element_tex(elem)
+            if elem.number:  # a label; a copy can't know counted numbers
+                tex += '\\tag{%s}' % elem.number
+            runs.append(('\\[%s\\]' % escape(tex, quote=False), style))
+        elif isinstance(elem, MATH):
+            tex = escape(element_tex(elem), quote=False)
+            runs.append(('\\(%s\\)' % tex, style))
         else:
             text = escape(get_text(elem), quote=False)
             runs.append((text.replace('\t', ' '), style))
@@ -497,3 +507,20 @@ def test_08():
     html = html_of(model)
     assert '>before</p><table' in html, html
     assert '</table><p' in html and '>after</p>' in html, html
+
+
+def test_09():
+    "Formulas as LaTeX: inline in \\(...\\), displayed in \\[...\\]"
+    from miniword.textmodel import TextModel
+    from miniword.textmodel.texeltree import Text, NL, grouped
+    from miniword.formulas.formula import MathGroup, Fraction, \
+        DisplayFormula
+    model = TextModel()
+    model.set_texel(grouped([
+        Text('a '), MathGroup(Text('x<y')), Text(' b'),
+        DisplayFormula(Fraction(Text('1'), Text('2')), 'A'),
+        DisplayFormula(Text('z'), ''), NL]))
+    html = html_of(model)
+    assert 'a \\(x&lt;y\\) b' in html, html
+    assert '\\[\\frac{1}{2}\\tag{A}\\]' in html, html
+    assert '\\[z\\]' in html, html
