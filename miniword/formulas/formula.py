@@ -1178,13 +1178,13 @@ class DisplayBox(SlotBox):
     standalone = True
     indent = 0  # (the content centred)
     number = None  # its TextBox
+    number_at = (0, 0)  # where it is drawn
 
     def draw(self, x, y, gc):
         SlotBox.draw(self, x, y, gc)
-        number = self.number
-        if number:
-            number.draw(x + self.width - number.width,
-                        y + self.height - number.height, gc)
+        if self.number:
+            dx, dy = self.number_at
+            self.number.draw(x + dx, y + dy, gc)
 
     def iter_boxes(self, i, x, y):
         return SlotBox.iter_boxes(self, i, x + self.indent, y)
@@ -1202,13 +1202,24 @@ def display_box(formula, style, width, number=None, device=None):
     box = DisplayBox([SepBox(size, device),
                       math_list(formula.childs[1], style, device, DISPLAY),
                       SepBox(size, device)], device)
-    box.indent = max(width - box.width, 0) / 2
-    box.width = max(width, box.width)
+    content = box.width
+    box.indent = max(width - content, 0) / 2
+    box.width = max(width, content)
     box.margin = 0.5 * size
-    if number:
-        box.number = TextBox(number, style, device)
+    if not number:
+        return box
+    box.number = TextBox(number, style, device)
+    space = width - box.number.width - size  # left of it, 1 em apart
+    if content > space:  # as in TeX: in a row of its own below
+        top = box.height + box.depth + 0.25 * size
+    else:
+        if box.indent + content > space:  # centred left of it
+            box.indent = (space - content) / 2
         box.height = max(box.height, box.number.height)
-        box.depth = max(box.depth, box.number.depth)
+        top = box.height - box.number.height
+    box.number_at = (width - box.number.width, top)
+    box.depth = max(box.depth, top + box.number.height + box.number.depth
+                    - box.height)
     return box
 
 

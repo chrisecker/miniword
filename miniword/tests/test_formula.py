@@ -2082,3 +2082,22 @@ def test_M_79():
     finally:
         close(frame)
 
+
+def test_M_80():
+    "M-80: a displayed formula's number never overlaps it: centred if "
+    "there is room, else centred left of the number, else the number "
+    "below"
+    from ..formulas.formula import DisplayFormula
+    for text, where in (('x', 'centred'), ('x' * 41, 'left'),
+                        ('x' * 45, 'below'), ('x' * 50, 'below')):
+        box, _ = display_box_of(DisplayFormula(Text(text), ''))
+        number, content = box.number, box.childs[1].width
+        right = box.indent + box.childs[0].width + content
+        assert right <= box.width - number.width or where == 'below', \
+            text
+        centred = abs(2 * box.indent + content - 300) < 1e-6
+        assert centred == (where == 'centred'), (text, box.indent)
+        x, y = box.number_at
+        assert x + number.width == 300, text  # (also a wider formula)
+        assert (y >= box.height) == (where == 'below'), text
+
