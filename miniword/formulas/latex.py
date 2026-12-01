@@ -1,0 +1,228 @@
+"""
+LaTeX to formulas, for Markdown's $...$ and $$...$$: what the export
+writes (formula.tex) and the symbols Tab completes (symbols.SYMBOLS).
+Anything else gives None: the source stays text.
+"""
+
+import re
+from ..textmodel.texeltree import Text, grouped
+from .formula import MathGroup, Fraction, Root, Fence, DisplayFormula, \
+    NAMES, VARIANT_TEX, MATHSTYLES, DELIMITER_TEX
+from .symbols import SYMBOLS
+
+TOKEN = re.compile(r'\\[a-zA-Z]+|\\.|\s+|.', re.S)
+TAG = re.compile(r'\\tag\*?\{([^{}]*)\}')
+VARIANTS = {'\\' + command: variant for variant, command
+            in VARIANT_TEX.items()}
+STYLES = {'\\%sstyle' % name: name for name in MATHSTYLES}
+DELIMITERS = {command: char for char, command in DELIMITER_TEX.items()}
+SIZES = ('big', 'Big', 'bigg', 'Bigg')
+SPECIAL = set('&#%~$')  # (alignment, macros ...: not ours)
+ATTRIBUTES = ('pos', 'kind', 'variant', 'mathstyle')
+
+
+class Unknown(Exception):
+    """LaTeX the import doesn't know."""
+
+
+def formula(source):
+    """The formula (a MathGroup) of source ($...$ without the $), or
+    None."""
+    try:
+        return MathGroup(parse(source))
+    except Unknown:
+        return None
+
+
+def display_formula(source):
+    """The DisplayFormula of source ($$...$$ without the $$), its \\tag as
+    its number (None: none), or None."""
+    tag = TAG.search(source)
+    number = None
+    if tag:
+        number = tag.group(1)
+        source = source[:tag.start()] + source[tag.end():]
+    try:
+        return DisplayFormula(parse(source), number)
+    except Unknown:
+        return None
+
+
+def parse(source):
+    """The content texel of LaTeX source (None: empty)."""
+    tokens = TOKEN.findall(source)[::-1]  # (popped from the end)
+    items = parse_list(tokens, (None,))
+    return content(items)
+
+
+def peek(tokens):
+    """The next token, spaces skipped; None at the end."""
+    while tokens and tokens[-1].isspace():
+        tokens.pop()
+    if tokens:
+        return tokens[-1]
+    return None
+
+
+def take(tokens, expected=None):
+    """The next token (expected: it must be that one)."""
+    token = peek(tokens)
+    if token is None or expected is not None and token != expected:
+        raise Unknown(expected)
+    return tokens.pop()
+
+
+def content(items):
+    """The texel of items (characters as str), None: none."""
+    texels = []
+    for item in items:
+        if isinstance(item, str) and texels and texels[-1].is_text:
+            texels[-1] = Text(texels[-1].text + item)
+        elif isinstance(item, str):
+            texels.append(Text(item))
+        else:
+            texels.append(item)
+    if not texels:
+        return None
+    return grouped(texels)
+
+
+def group(items, **attributes):
+    """A MathGroup of items; a group alone in them takes the attributes
+    itself, its own first (\\mathbf{\\sin} is one group)."""
+    if len(items) == 1 and isinstance(items[0], MathGroup) \
+            and items[0].pos is None:
+        inner = items[0]
+        attributes = {key: getattr(inner, key) or attributes.get(key)
+                      for key in ATTRIBUTES}
+        return MathGroup(inner.childs[1], **attributes)
+    return MathGroup(content(items), **attributes)
+
+
+def argument(tokens):
+    """The items of a command's argument: {...}, a character or a
+    symbol."""
+    token = take(tokens)
+    if token == '{':
+        items = parse_list(tokens, ('}',))
+        take(tokens, '}')
+        return items
+    if token[1:] in SYMBOLS:
+        return [SYMBOLS[token[1:]]]
+    if token.startswith('\\') or token in SPECIAL or token in '}^_':
+        raise Unknown(token)
+    return [token]
+
+
+def raw_argument(tokens):
+    """The text of {...} as it is (\\text)."""
+    take(tokens, '{')
+    text = ''
+    while tokens and tokens[-1] != '}':
+        token = tokens.pop()
+        if token.startswith('\\') or token == '{':
+            raise Unknown(token)
+        text += token
+    take(tokens, '}')
+    return text
+
+
+def delimiter(tokens):
+    """The bracket after \\left, \\right, \\bigl ...; '': none."""
+    token = take(tokens)
+    if token in DELIMITERS:
+        return DELIMITERS[token]
+    if token.startswith('\\') or token in '{}':
+        raise Unknown(token)
+    return token
+
+
+def parse_list(tokens, ends):
+    """The items (texels, characters as str) up to one of ends (not
+    taken; None: the end of tokens)."""
+    items = []
+    columns = []  # prescripts waiting for their base, a list each
+    limits = False  # after \limits: ^ and _ are over and under
+    after_script = False  # {} after an index: more indices of its base
+
+    def add(item):  # a base, its waiting prescripts after it
+        nonlocal limits, after_script
+        items.append(item)
+        for column in reversed(columns):  # (the leftmost the last)
+            items.extend(column)
+        columns.clear()
+        limits = after_script = False
+
+    def script(token, pre=False):
+        pos = {'^': 'sup', '_': 'sub'}[token]
+        if pre:
+            pos = 'pre' + pos
+        elif limits:
+            pos = {'sup': 'over', 'sub': 'under'}[pos]
+        return group(argument(tokens), pos=pos)
+
+    while peek(tokens) not in ends:
+        token = take(tokens)
+        if token in ('^', '_'):
+            items.append(script(token))
+            after_script = True
+        elif token == '{':
+            inner = parse_list(tokens, ('}',))
+            take(tokens, '}')
+            if inner or peek(tokens) not in ('^', '_'):
+                add(group(inner))
+            elif not after_script:  # {}_{a}^{b}x: prescripts of x
+                column = []
+                while peek(tokens) in ('^', '_'):
+                    column.append(script(take(tokens), pre=True))
+                columns.append(column)
+            # (else x_{a}{}_{b}: another index of x)
+        elif token == '\\limits':
+            limits = True
+        elif token in STYLES:  # up to the end of the group
+            rest = parse_list(tokens, ends)
+            add(group(rest, mathstyle=STYLES[token]))
+        elif token == '\\frac':
+            add(Fraction(content(argument(tokens)),
+                         content(argument(tokens))))
+        elif token == '\\sqrt':
+            degree = None
+            if peek(tokens) == '[':
+                take(tokens)
+                degree = content(parse_list(tokens, (']',)))
+                take(tokens, ']')
+            add(Root(content(argument(tokens)), degree))
+        elif token in ('\\overset', '\\underset'):
+            limit = argument(tokens)
+            items.extend(argument(tokens))  # (its base and indices)
+            items.append(group(limit, pos=token[1:-3]))
+        elif token == '\\left':
+            left = delimiter(tokens)
+            inner = parse_list(tokens, ('\\right',))
+            take(tokens)
+            add(Fence(content(inner), left, delimiter(tokens)))
+        elif token[1:-1] in SIZES and token[-1] == 'l':
+            left = delimiter(tokens)
+            inner = parse_list(tokens, (token[:-1] + 'r',))
+            take(tokens)
+            add(Fence(content(inner), left, delimiter(tokens),
+                      token[1:-1]))
+        elif token == '\\text':
+            add(MathGroup(Text(raw_argument(tokens)), kind='text'))
+        elif token == '\\operatorname':
+            add(group(argument(tokens), kind='name'))
+        elif token[1:] in NAMES:
+            add(MathGroup(Text(token[1:]), kind='name'))
+        elif token in VARIANTS:
+            add(group(argument(tokens), variant=VARIANTS[token]))
+        elif token[1:] in SYMBOLS:
+            add(SYMBOLS[token[1:]])
+        elif token in DELIMITERS and token != '.':  # \{, \langle ...
+            add(DELIMITERS[token])
+        elif token.startswith('\\') or token in SPECIAL or token == '}':
+            raise Unknown(token)
+        else:
+            add(token)
+    for column in reversed(columns):  # (no base after them)
+        items.extend(column)
+    return items

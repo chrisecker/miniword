@@ -1,12 +1,18 @@
 # Formulas
 
-Miniword has no formulas yet: they must come back exactly as they were.
+Formulas come back as the export writes them; LaTeX the import doesn't know (here `\dots`, `\,`, `aligned`) stays text, exactly as it was.
 
-Inline: $E = mc^2$, $a^2 + b^2 = c^2$, $x_1, \dots, x_n$ and $\alpha [x] * \beta$.
+Inline: $E=mc^{2}$, $a^{2}+b^{2}=c^{2}$, $x_1, \dots, x_n$ and $α[x]*β$.
 
-Display math inside a paragraph: $$\sum_{i=1}^n i = \frac{n(n+1)}{2}$$ and on.
+Display math inside a paragraph: $$\sum_{i=1}^{n}i=\frac{n(n+1)}{2}$$ and on.
 
 Prices are no formulas: it costs $5 and $6.
+
+Numbered: counted, then a label:
+
+$$x=1\tag{1}$$
+
+$$y=2\tag{A}$$
 
 A block on one line:
 
@@ -22,10 +28,10 @@ d &= e_1^2
 $$
 
 - In a list: $\sqrt{2}$
-- And $a_i^2$
+- And $a_{i}^{2}$
 
-> In a quote: $\lim_{x \to 0} \frac{\sin x}{x} = 1$
+> In a quote: $\lim_{x→0}\frac{\sin x}{x}=1$
 
 A footnote with a formula.[^1]
 
-[^1]: It is $e^{i\pi} + 1 = 0$.
+[^1]: It is $e^{iπ}+1=0$.

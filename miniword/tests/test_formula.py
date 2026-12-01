@@ -2159,3 +2159,41 @@ def test_M_82():
         pos = positions(box)
         assert pos[x][0] >= pos[m][0] + m.width, name
 
+
+def test_M_83():
+    "M-83: LaTeX import (Markdown): every formula of test/formulas.txl "
+    "comes back from its LaTeX; prescripts in columns, \\limits, "
+    "\\overset; a variant around a name one group; unknown LaTeX: None"
+    import os
+    from ..io.txlio import load
+    from ..formulas.formula import elements, element_tex, MATH, \
+        DisplayFormula
+    from ..formulas.latex import formula, display_formula
+    from ..textmodel.texeltree import get_text
+    path = os.path.join(os.path.dirname(__file__), '..', '..', 'test',
+                        'formulas.txl')
+    found = [t for t in elements(load(path).textmodel.texel)
+             if isinstance(t, MATH)]
+    assert len(found) > 50
+    for texel in found:
+        source = element_tex(texel)
+        if isinstance(texel, DisplayFormula):
+            back = display_formula(source)
+        else:
+            back = formula(source)
+        assert back is not None and element_tex(back) == source, source
+    group = formula('{}_{c}{}_{a}^{b}x').childs[1]
+    assert [(t.pos, get_text(t.childs[1])) for t in elements(group)
+            if isinstance(t, MathGroup)] \
+        == [('presub', 'a'), ('presup', 'b'), ('presub', 'c')]
+    assert [t.pos for t in elements(formula('\\sum\\limits_k^n').childs[1])
+            if isinstance(t, MathGroup)] == ['under', 'over']
+    assert formula('\\overset{!}{=}').tex == '\\overset{!}{=}'
+    inner = formula('\\mathbf{\\operatorname{argmax}}').childs[1]
+    assert (inner.kind, inner.variant) == ('name', 'bold')
+    assert formula('E = mc^2').tex == 'E=mc^{2}'
+    assert display_formula('x\\tag{A}').number == 'A'
+    for source in ('x_1, \\dots', 'a & b', '\\frac{a}', 'x^',
+                   '\\begin{matrix}a\\end{matrix}', 'a}'):
+        assert formula(source) is None, source
+
