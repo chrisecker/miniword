@@ -2101,3 +2101,61 @@ def test_M_80():
         assert x + number.width == 300, text  # (also a wider formula)
         assert (y >= box.height) == (where == 'below'), text
 
+
+def test_M_81():
+    "M-81: indices of the same pos don't overlap: a second prescript, or "
+    "one after a pair, goes left of them, as in LaTeX {}_{b}{}_{a}x; a "
+    "second limit over (under) the first, as \\overset{b}{\\overset{a}{x}}"
+    from ..formulas.formula import DisplayFormula
+    from ..textmodel.texeltree import grouped
+    formula = index_formula('x', ('presub', 'a'), ('presub', 'b'))
+    assert formula.tex == '{}_{b}{}_{a}x'
+    box, _ = formula_box_of(formula)
+    x, a, b = all_atoms(box)
+    pos = positions(box)
+    assert abs(pos[a][0] + a.width - pos[x][0]) < 1e-6
+    assert abs(pos[b][0] + b.width - pos[a][0]) < 1e-6
+    formula = index_formula('x', ('presub', 'a'), ('presup', 'b'),
+                            ('presub', 'c'))
+    assert formula.tex == '{}_{c}{}_{a}^{b}x'
+    box, _ = formula_box_of(formula)
+    x, a, b, c = all_atoms(box)
+    pos = positions(box)
+    assert abs(pos[b][0] + b.width - pos[x][0]) < 1e-6  # a pair
+    assert abs(pos[c][0] + c.width - pos[a][0]) < 1e-6  # (a the wider)
+    for kind in ('over', 'under'):
+        formula = index_formula('x', (kind, 'a'), (kind, 'b'))
+        box, _ = formula_box_of(formula)
+        x, a, b = all_atoms(box)
+        pos = positions(box)
+        if kind == 'over':
+            assert pos[b][1] + b.height + b.depth < pos[a][1]
+        else:
+            assert pos[b][1] > pos[a][1] + a.height + a.depth
+    box, _ = display_box_of(DisplayFormula(grouped([
+        Text('∑'), MathGroup(Text('a'), 'sup'), MathGroup(Text('b'), 'sup')])))
+    op, a, b = all_atoms(box)
+    pos = positions(box)
+    assert pos[b][1] + b.height + b.depth < pos[a][1]
+
+
+def test_M_82():
+    "M-82: a name's sub in display style: under it for names with limits "
+    "in LaTeX (lim, max ...), else beside it (sin); in the text beside"
+    from ..formulas.formula import DisplayFormula
+    from ..textmodel.texeltree import grouped
+
+    def name_formula(name):
+        return grouped([MathGroup(Text(name), kind='name'),
+                        MathGroup(Text('x'), 'sub')])
+    assert MathGroup(name_formula('lim')).tex == '\\lim_{x}'
+    for name, under in (('lim', True), ('max', True), ('sin', False)):
+        box, _ = display_box_of(DisplayFormula(name_formula(name)))
+        *_, m, x = all_atoms(box)
+        pos = positions(box)
+        assert (pos[x][0] < pos[m][0] + m.width) == under, name
+        box, _ = formula_box_of(MathGroup(name_formula(name)))
+        *_, m, x = all_atoms(box)
+        pos = positions(box)
+        assert pos[x][0] >= pos[m][0] + m.width, name
+

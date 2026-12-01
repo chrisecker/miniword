@@ -12,7 +12,7 @@ import uharfbuzz as hb
 from ..core.respath import package_dir
 from ..core.styles import VPOS_SCALE, VPOS_RAISE, VPOS_LOWER
 from ..textmodel.texeltree import Container, Text, NL, NULL_TEXEL, \
-    length
+    length, get_text
 from ..textmodel.styles import updated_style
 from ..layout.boxes import Box, SingleBox, HBox, TextBox
 from ..layout.rect import Rect
@@ -184,6 +184,8 @@ def runs(texel):
 NAMES = set('sin cos tan cot sec csc arcsin arccos arctan sinh cosh tanh '
             'coth exp log ln lg lim liminf limsup max min sup inf det dim '
             'ker deg gcd hom arg Pr'.split())
+# those with limits in display style (LaTeX)
+LIMIT_NAMES = set('lim liminf limsup max min sup inf det gcd Pr'.split())
 
 
 # the LaTeX commands of the variants
@@ -255,8 +257,8 @@ def tex(texel):
             script = SCRIPT_TEX[item.pos]
             if item.pos in ('presup', 'presub'):
                 text = '%s{%s}' % (script, group_tex(item))
-                if not pre or script in pre:  # (a second one: another {})
-                    text, pre = '{}' + text, ''
+                if not pre or script in pre:  # a new {}, left of the others
+                    text, pre, pre_end = '{}' + text, '', start
                 result = result[:pre_end] + text + result[pre_end:]
                 pre, pre_end = pre + script, pre_end + len(text)
                 continue
@@ -699,7 +701,11 @@ def math_list(texel, style, device=None, level=0):
     prev = None  # the class of the atom before
     base, base_x = Box(), 0  # the atom before
     base_k = 0  # its place in items
-    pre_width, pre_last = 0, None  # its prescripts' width, the last one
+    base_limits = False  # are its sup and sub over and under it?
+    # its prescripts: the width of the columns before the last, of the
+    # last; the last prescript while another may stack with it
+    pre_used, pre_width, pre_last = 0, 0, None
+    top, bottom = 0, 0  # how far it and its limits reach up, down
     start = 0  # where its sup and sub begin
     stacked = False
     found = list(atoms(texel, style))
@@ -736,12 +742,17 @@ def math_list(texel, style, device=None, level=0):
             items.append((box, x, 0))
             end, prev = x + box.width, cls
             base, base_x = box, x
-            pre_width, pre_last = 0, None
+            base_limits = limits_of(elem, level)
+            pre_used, pre_width, pre_last = 0, 0, None
+            top, bottom = box.height, box.depth
             continue
         box = index_box(elem, style, device, max(level, 0) + 1)  # (D: S)
         box.pos = elem.pos
         up = elem.pos in UP
         if elem.pos in ('presup', 'presub'):
+            stack = pre_last and pre_last[0].pos != elem.pos
+            if not stack:  # a new column, left of the others
+                pre_used, pre_width = pre_used + pre_width, 0
             if box.width > pre_width:  # (the base moves right)
                 delta = box.width - pre_width
                 items[base_k:] = [(b, x + delta, shift)
@@ -750,13 +761,20 @@ def math_list(texel, style, device=None, level=0):
                 start += delta
                 end += delta
                 pre_width = box.width
-            x = base_x - box.width  # (right-aligned)
+            x = base_x - pre_used - box.width  # (right-aligned)
             shift = script_shift(base, up, size)
-            if pre_last and pre_last[0].pos != elem.pos:
+            if stack:  # (a pair: the next one in a new column)
                 shift += stack_lack(pre_last, box, shift, up, size)
-            pre_last = box, x, shift
-        elif elem.pos in ('over', 'under') or limits_of(base, level):
-            x, shift = limit_place(base, base_x, box, up, size)
+                pre_last = None
+            else:
+                pre_last = box, x, shift
+        elif elem.pos in ('over', 'under') or base_limits:
+            if up:  # over (under) the limits before
+                x, shift = limit_place(base, base_x, box, up, size, top)
+                top = shift + box.height
+            else:
+                x, shift = limit_place(base, base_x, box, up, size, bottom)
+                bottom = box.depth - shift
         else:
             last = items[-1][0] if items else None
             if isinstance(last, IndexBox) and {last.pos, elem.pos} \
@@ -781,11 +799,19 @@ def math_list(texel, style, device=None, level=0):
     return MathList(items, device)
 
 
-def limits_of(base, level):
-    """Are base's sup and sub over and under it (TeX: a large operator in
-    display style, not an integral)?"""
-    return level == DISPLAY and isinstance(base, AtomBox) \
-        and base.char in OPS and base.char not in INTEGRALS
+def limits_of(atom, level):
+    """Are an atom's sup and sub over and under it (TeX: in display style
+    a large operator, not an integral, or a name such as lim)?"""
+    if level != DISPLAY:
+        return False
+    if isinstance(atom, MathGroup) and atom.kind == 'name':
+        return get_text(atom.childs[1]) in LIMIT_NAMES
+    if not isinstance(atom, tuple):
+        return False
+    props, text = atom
+    if props['kind'] == 'name':
+        return text in LIMIT_NAMES
+    return text in OPS and text not in INTEGRALS
 
 
 def stack_lack(other, box, shift, up, size):
@@ -806,9 +832,10 @@ def stack_lack(other, box, shift, up, size):
     return -lack
 
 
-def limit_place(base, base_x, box, up, size):
+def limit_place(base, base_x, box, up, size, edge):
     """(x, shift) of a limit box over (up) or under the base,
-    centered, size: the base's size (TeX, the font's MATH constants)."""
+    centered, size: the base's size, edge: how far base and the limits
+    before reach up or down (TeX, the font's MATH constants)."""
     font = math_font()
     s = size / font.face.upem
     ic = 0  # (a slanted operator's limits apart; not in \overset)
@@ -820,11 +847,11 @@ def limit_place(base, base_x, box, up, size):
                    + box.depth,
                    font.get_math_constant(C.UPPER_LIMIT_BASELINE_RISE_MIN)
                    * s)
-        return x + ic, base.height + rise
+        return x + ic, edge + rise
     drop = max(font.get_math_constant(C.LOWER_LIMIT_GAP_MIN) * s
                + box.height,
                font.get_math_constant(C.LOWER_LIMIT_BASELINE_DROP_MIN) * s)
-    return x - ic, -base.depth - drop
+    return x - ic, -edge - drop
 
 
 def script_shift(base, up, size):
