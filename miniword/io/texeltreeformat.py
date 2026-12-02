@@ -316,12 +316,15 @@ def serialize_container(texel, indent=0):
         slot = _serialize_slot(texel.childs[1], None, indent + 1)
         return '\n'.join([head, slot, pad + ')'])
 
-    # C("Frac", [num], [den]) - "Fraction" is textmodel's test class
+    # C("Frac", {bar=False}, [num], [den]) - "Fraction" is textmodel's
+    # test class; bar only without the rule
     if isinstance(texel, Fraction):
         slots = [_serialize_slot(texel.childs[k], None, indent + 1)
                  for k in (1, 3)]
-        return '\n'.join(['%sC("Frac",' % pad, slots[0] + ',',
-                          slots[1], pad + ')'])
+        head = '%sC("Frac",' % pad
+        if not texel.bar:
+            head += ' %s,' % serialize_style({'bar': False})
+        return '\n'.join([head, slots[0] + ',', slots[1], pad + ')'])
 
     if isinstance(texel, Root):  # C("Root", [degree], [radicand])
         slots = [_serialize_slot(child, None, indent + 1)
@@ -742,7 +745,8 @@ class _Parser:
             return DisplayFormula(slots[0][1] if slots else None,
                                   dict(sep0_style or {}).get('number'))
         if ctype == 'Frac':
-            return Fraction(*[content for _, content in slots[:2]])
+            return Fraction(*[content for _, content in slots[:2]],
+                            dict(sep0_style or {}).get('bar', True))
         if ctype == 'Root' and len(slots) == 2:
             return Root(slots[1][1], slots[0][1])
         if ctype == 'Root':

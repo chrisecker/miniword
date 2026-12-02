@@ -23,6 +23,11 @@ STYLES = {'\\%sstyle' % name: name for name in MATHSTYLES}
 FONTS = {'\\rm': 'normal', '\\bf': 'bold', '\\it': 'italic',
          '\\cal': 'script', '\\sf': 'sans-serif', '\\tt': 'monospace'}
 TEXTS = ('\\text', '\\mbox', '\\hbox')  # (written as \text)
+# plain TeX's fractions, numerator \over denominator: the rule, the
+# brackets around
+INFIX = {'\\over': (True, ''), '\\atop': (False, ''),
+         '\\choose': (False, '()'), '\\brace': (False, '{}'),
+         '\\brack': (False, '[]')}
 DELIMITERS = {command: char for char, command in DELIMITER_TEX.items()}
 SIZES = ('big', 'Big', 'bigg', 'Bigg')
 SPECIAL = set('&#%~$')  # (alignment, macros ...: not ours)
@@ -227,6 +232,8 @@ def parse_list(tokens, ends, spaces=False):
                 add(inner[0])  # (its export writes the braces)
             elif after_raw:  # (as it is: \foo{\mathbf{a}} stays)
                 add(MathGroup(content(inner)))
+            elif len(inner) == 1 and isinstance(inner[0], (Fraction, Fence)):
+                add(inner[0])  # ({a \over b}: the braces its syntax)
             elif inner or peek(tokens) not in ('^', '_'):
                 add(group(inner))
             elif not after_script:  # {}_{a}^{b}x: prescripts of x
@@ -237,15 +244,31 @@ def parse_list(tokens, ends, spaces=False):
             # (else x_{a}{}_{b}: another index of x)
         elif token == '\\limits':
             limits = True
-        elif token in STYLES:  # up to the end of the group
-            rest = parse_list(tokens, ends)
+        elif token in STYLES:  # up to the end of the group (or \over)
+            rest = parse_list(tokens, ends + tuple(INFIX), spaces)
             add(group(rest, mathstyle=STYLES[token]))
         elif token in FONTS:  # (the same)
-            rest = parse_list(tokens, ends)
+            rest = parse_list(tokens, ends + tuple(INFIX), spaces)
             add(group(rest, variant=FONTS[token]))
         elif token == '\\frac':
             add(Fraction(content(argument(tokens)),
                          content(argument(tokens))))
+        elif token == '\\binom':
+            add(Fence(Fraction(content(argument(tokens)),
+                               content(argument(tokens)), False)))
+        elif token in INFIX:  # (all before it the numerator)
+            for column in reversed(columns):
+                items.extend(column)
+            columns.clear()
+            numerator = content(items)
+            items.clear()
+            bar, brackets = INFIX[token]
+            fraction = Fraction(numerator,
+                                content(parse_list(tokens, ends, spaces)),
+                                bar)
+            if brackets:
+                fraction = Fence(fraction, *brackets)
+            add(fraction)
         elif token == '\\sqrt':
             degree = None
             if peek(tokens) == '[':

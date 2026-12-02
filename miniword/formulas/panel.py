@@ -77,7 +77,7 @@ NAMES = {Fraction: "Fraction", Root: "Root", Fence: "Brackets",
 
 # the rows shown for the innermost element
 ROWS = {MathGroup: ('position', 'kind', 'variant', 'mathstyle', 'ungroup'),
-        Root: ('degree',), Fence: tuple(FENCE_CHOICES),
+        Fraction: ('bar',), Root: ('degree',), Fence: tuple(FENCE_CHOICES),
         Delimiter: tuple('delimiter_' + key for key in DELIMITER_CHOICES),
         DisplayFormula: ('number', 'label')}
 
@@ -184,6 +184,10 @@ class MathPanel(SidePanel):
         self.degree.Bind(wx.EVT_CHECKBOX, lambda event: set_degree(
             self.editor, self.degree.GetValue()))
         self.add_setting(sizer, 'degree', "Degree", self.degree)
+        self.bar = wx.CheckBox(self)  # (off: as \atop, \binom)
+        self.bar.Bind(wx.EVT_CHECKBOX, lambda event: set_attributes(
+            self.editor, Fraction, bar=self.bar.GetValue()))
+        self.add_setting(sizer, 'bar', "Bar", self.bar)
         self.fence_choices = {}
         for key, (caption, values) in FENCE_CHOICES.items():
             choice = wx.Choice(self, size=(width, -1), choices=[
@@ -237,6 +241,8 @@ class MathPanel(SidePanel):
             for key, choice in self.choices.items():
                 keys = [value for value, _ in CHOICES[key]]
                 choice.SetSelection(keys.index(group_value(editor, key)))
+        elif isinstance(elem, Fraction):
+            self.bar.SetValue(elem.bar)
         elif isinstance(elem, Root):
             self.degree.SetValue(elem.degree is not None)
         elif isinstance(elem, Fence):

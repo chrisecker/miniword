@@ -759,7 +759,7 @@ def test_M_33():
                    for t in elements(model.texel))
         panel.update()
         assert path_names(panel) == ['Fraction']
-        assert rows_shown(panel) == []
+        assert rows_shown(panel) == ['bar']
     finally:
         close(frame)
 
@@ -2215,7 +2215,7 @@ def test_M_83():
     assert display_formula('x\\tag{A}').number == 'A'
     for source in ('x_{1},\\ldots', 'a&b\\\\c', '\\foo{\\mathbf{a}}',
                    '\\foo a', '\\begin{matrix}a&b\\end{matrix}^{2}',
-                   '\\foo{if, and only if }x', '1\\over{\\displaystyle a}',
+                   '\\foo{if, and only if }x', '1\\foo{\\displaystyle a}',
                    '\\{a\\}\\%\\#\\&\\$\\_'):
         assert formula(source).tex == source, source
     assert get_text(formula('\\{a\\}\\%').childs[1]) == '{a}%'
@@ -2317,7 +2317,7 @@ def test_M_86():
         == [('/', 'bigg', ''), ('(', 'big', 'l'), ('|', 'big', 'm')]
     fence = formula('\\Bigl\\{x\\Bigm\\vert x>0\\Bigr\\}').childs[1]
     assert isinstance(fence, Fence) and fence.size == 'Big'
-    for source in ('{a\\over b}\\bigg/c', '\\Bigl\\{x\\Bigm|x>0\\Bigr\\}',
+    for source in ('\\frac{a}{b}\\bigg/c', '\\Bigl\\{x\\Bigm|x>0\\Bigr\\}',
                    '\\bigl(a', 'a\\Bigr\\backslash'):
         texel = formula(source)
         assert texel.tex == source
@@ -2379,5 +2379,50 @@ def test_M_87():
         assert formulas_in(model) == ['x\\Bigm⟮y']
         assert panel.delimiter_choices['char'].GetSelection() == wx.NOT_FOUND
         assert panel.delimiter_choices['side'].GetSelection() == 3
+    finally:
+        close(frame)
+
+
+def test_M_88():
+    "M-88: fractions without the rule: plain TeX's \\over, \\atop, \\choose, "
+    "\\brace, \\brack (all of the group before it the numerator, a style "
+    "switch only in its part) and \\binom - LaTeX (\\frac, {a\\atop b}, "
+    "\\binom) and TXL come back; set with TeX's stack gap, no rule; the "
+    "panel's Bar switches it in one undo step"
+    from ..formulas.latex import formula
+    from ..formulas.formula import Fraction, fraction_box, elements
+    from ..io.txlio import dumps, loads
+    from ..textmodel.textmodel import TextModel
+    from .test_code import frame_with
+    from .guitest import close
+    for source, back in (('{a+1\\over b}c', '\\frac{a+1}{b}c'),
+                         ('n\\choose k', '\\binom{n}{k}'),
+                         ('{n\\brack k}', '\\left[{n\\atop k}\\right]'),
+                         ('x_{\\scriptstyle a\\atop b}',
+                          'x_{{{\\scriptstyle a}\\atop b}}'),
+                         ('\\binom{n}{k}', '\\binom{n}{k}')):
+        texel = formula(source)
+        assert texel.tex == back, source
+        model = TextModel()
+        model.texel = Group([texel, NL])
+        assert loads(dumps(model))[0].texel.childs[0].tex == back
+    style = Style(font_size=18)
+    box = fraction_box(Fraction(Text('a'), Text('b'), False), style, None, 0)
+    assert box.rule[1] == 0
+    (upper, _, up), (lower, _, down) = box.items[1], box.items[3]
+    assert up - upper.depth - (down + lower.height) > 0  # (a gap)
+    frame = frame_with(Group([Text('a '), formula('\\frac{x}{y}'), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        editor.set_index(model.get_text().index('x'))
+        panel.update()
+        assert 'bar' in rows_shown(panel) and panel.bar.GetValue()
+        panel.bar.SetValue(False)
+        panel.bar.ProcessEvent(wx.CommandEvent(wx.wxEVT_CHECKBOX,
+                                               panel.bar.GetId()))
+        assert formulas_in(model) == ['{x\\atop y}']
+        editor.undo()
+        assert formulas_in(model) == ['\\frac{x}{y}']
     finally:
         close(frame)

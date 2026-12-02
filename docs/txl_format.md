@@ -458,7 +458,9 @@ it a group, or with `pos` an index of the atom before it.
 `kind`, `variant`, `mathstyle` not set (or `"auto"`): those of the group
 around it.
 
-**`C("Frac", [numerator], [denominator])`**: a fraction.
+**`C("Frac", [numerator], [denominator])`** / **`C("Frac", {bar=False}, [numerator], [denominator])`**:
+a fraction; `bar=False` without the rule (LaTeX `{a\atop b}`; in round
+brackets `\binom{a}{b}`).
 
 **`C("Root", [radicand])`** / **`C("Root", [degree], [radicand])`**: a
 square root, or a root with a degree.

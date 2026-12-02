@@ -74,12 +74,17 @@ class MathGroup(Container):
 
 
 class Fraction(Container):
-    """A fraction: numerator over denominator."""
+    """A fraction: numerator over denominator; bar: with the rule
+    (else TeX's \\atop, a binomial coefficient in brackets)."""
 
-    def __init__(self, numerator=None, denominator=None):
+    def __init__(self, numerator=None, denominator=None, bar=True):
         self.childs = [NL, numerator or NULL_TEXEL, NL,
                        denominator or NULL_TEXEL, NL]
+        self.bar = bar
         self.compute_weights()
+
+    def set_bar(self, bar):  # (for editor.set_texel_attributes)
+        return changed(self, 'bar', bar)
 
 
 class Root(Container):
@@ -354,8 +359,7 @@ def tex(texel):
             if not has_command(item):
                 text = '{%s}' % text
         elif isinstance(item, Fraction):
-            text = '\\frac{%s}{%s}' % (tex(item.childs[1]),
-                                        tex(item.childs[3]))
+            text = fraction_tex(item)
         elif isinstance(item, Root) and item.degree is not None:
             text = '\\sqrt[%s]{%s}' % (tex(item.degree), tex(item.radicand))
         elif isinstance(item, Root):
@@ -392,9 +396,23 @@ def tex_join(a, b):
     return a + b
 
 
+def fraction_tex(fraction):
+    """\\frac{a}{b}; without the rule {a\\atop b}."""
+    numerator, denominator = tex(fraction.childs[1]), tex(fraction.childs[3])
+    if fraction.bar:
+        return '\\frac{%s}{%s}' % (numerator, denominator)
+    return '{%s}' % tex_join(numerator + '\\atop', denominator)
+
+
 def fence_tex(fence):
-    """\\left( ... \\right), ( ... ) or \\bigl( ... \\bigr)."""
+    """\\left( ... \\right), ( ... ) or \\bigl( ... \\bigr); a
+    fraction without the rule alone in ( ): \\binom{a}{b}."""
     left, right = fence.left, fence.right
+    found = list(runs(fence.childs[1]))
+    if (left, right, fence.size) == ('(', ')', 'auto') and len(found) == 1 \
+            and isinstance(found[0], Fraction) and not found[0].bar:
+        return '\\binom{%s}{%s}' % (tex(found[0].childs[1]),
+                                    tex(found[0].childs[3]))
     content = tex(fence.childs[1])
     if fence.size == 'normal':
         return char_tex(left) + content + char_tex(right)
@@ -1059,9 +1077,10 @@ class FractionBox(MathList):
     def draw(self, x, y, gc):
         MathList.draw(self, x, y, gc)
         top, thickness = self.rule
-        self.device.fill_rect(x + self.pad, y + top,
-                              self.width - 2 * self.pad, thickness,
-                              'black', gc)
+        if thickness:  # (none: \atop)
+            self.device.fill_rect(x + self.pad, y + top,
+                                  self.width - 2 * self.pad, thickness,
+                                  'black', gc)
 
     def get_index(self, x, y):
         """Above the rule: in the numerator, below: in the
@@ -1085,21 +1104,36 @@ def fraction_box(fraction, style, device, level, foreign=None):
     denominator = math_list(fraction.childs[3], style, device, level + 1,
                             foreign)
     axis = font.get_math_constant(C.AXIS_HEIGHT) * s
-    thickness = font.get_math_constant(C.FRACTION_RULE_THICKNESS) * s
-    constants = (C.FRACTION_NUMERATOR_SHIFT_UP,
-                 C.FRACTION_NUMERATOR_GAP_MIN,
-                 C.FRACTION_DENOMINATOR_SHIFT_DOWN,
-                 C.FRACTION_DENOMINATOR_GAP_MIN)
-    if level == DISPLAY:
-        constants = (C.FRACTION_NUMERATOR_DISPLAY_STYLE_SHIFT_UP,
-                     C.FRACTION_NUM_DISPLAY_STYLE_GAP_MIN,
-                     C.FRACTION_DENOMINATOR_DISPLAY_STYLE_SHIFT_DOWN,
-                     C.FRACTION_DENOM_DISPLAY_STYLE_GAP_MIN)
-    up_min, up_gap, down_min, down_gap = [
-        font.get_math_constant(c) * s for c in constants]
-    up = max(up_min, axis + thickness / 2 + numerator.depth + up_gap)
-    down = max(down_min,
-               denominator.height - axis + thickness / 2 + down_gap)
+    thickness = 0  # (no rule: \atop)
+    if fraction.bar:
+        thickness = font.get_math_constant(C.FRACTION_RULE_THICKNESS) * s
+        constants = (C.FRACTION_NUMERATOR_SHIFT_UP,
+                     C.FRACTION_NUMERATOR_GAP_MIN,
+                     C.FRACTION_DENOMINATOR_SHIFT_DOWN,
+                     C.FRACTION_DENOMINATOR_GAP_MIN)
+        if level == DISPLAY:
+            constants = (C.FRACTION_NUMERATOR_DISPLAY_STYLE_SHIFT_UP,
+                         C.FRACTION_NUM_DISPLAY_STYLE_GAP_MIN,
+                         C.FRACTION_DENOMINATOR_DISPLAY_STYLE_SHIFT_DOWN,
+                         C.FRACTION_DENOM_DISPLAY_STYLE_GAP_MIN)
+        up_min, up_gap, down_min, down_gap = [
+            font.get_math_constant(c) * s for c in constants]
+        up = max(up_min, axis + thickness / 2 + numerator.depth + up_gap)
+        down = max(down_min,
+                   denominator.height - axis + thickness / 2 + down_gap)
+    else:  # (TeX: the gap at least the minimum, both moved apart)
+        constants = (C.STACK_TOP_SHIFT_UP, C.STACK_BOTTOM_SHIFT_DOWN,
+                     C.STACK_GAP_MIN)
+        if level == DISPLAY:
+            constants = (C.STACK_TOP_DISPLAY_STYLE_SHIFT_UP,
+                         C.STACK_BOTTOM_DISPLAY_STYLE_SHIFT_DOWN,
+                         C.STACK_DISPLAY_STYLE_GAP_MIN)
+        up, down, gap_min = [font.get_math_constant(c) * s
+                             for c in constants]
+        lack = gap_min - (up - numerator.depth) \
+            + (denominator.height - down)
+        if lack > 0:
+            up, down = up + lack / 2, down + lack / 2
     pad = 0.12 * size  # (TeX: \nulldelimiterspace)
     width = max(numerator.width, denominator.width) + 2 * pad
     xn = (width - numerator.width) / 2
