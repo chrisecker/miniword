@@ -271,6 +271,25 @@ def group_style(style, group):
                                  if getattr(group, key)})
 
 
+def colored_runs(texel):
+    """As runs, the texts as (text, color): consecutive characters of
+    the same color (None: none set) joined."""
+    text, color = '', None
+    for elem in elements(texel):
+        if elem.is_text and text and elem.style.get('color') == color:
+            text += elem.text
+            continue
+        if text:
+            yield text, color
+        text = ''
+        if elem.is_text:
+            text, color = elem.text, elem.style.get('color')
+        else:
+            yield elem
+    if text:
+        yield text, color
+
+
 def runs(texel):
     """The content of a formula: its containers and texts (consecutive
     characters joined)."""
@@ -380,7 +399,10 @@ def tex(texel):
     scripts = ''  # ^ and _ of the base so far
     pre, pre_end = '', 0  # its prescripts' ^ and _, their end
     arrow, labels = None, {}  # an arrow base (XARROWS), its over, under
-    for item in runs(texel):
+    for item in colored_runs(texel):
+        color = None
+        if isinstance(item, tuple):
+            item, color = item
         if is_script(item):
             script = SCRIPT_TEX[item.pos]
             if item.pos in ('presup', 'presub'):
@@ -440,12 +462,14 @@ def tex(texel):
             text = ''
             for chars in re.findall('\u2003\u2003|.', item, re.S):
                 text = tex_join(text, char_tex(chars))
+            if color:  # (all of it the base)
+                text = '\\textcolor{%s}{%s}' % (color, text)
         else:  # foreign
             continue
         base = text
         op = isinstance(item, str) and item[-1] in OPS
         arrow, labels = None, {}
-        if isinstance(item, str):  # (the base: its last character)
+        if isinstance(item, str) and not color:  # (its last character)
             base = char_tex(item[-1])
             if item[-1] in XARROWS:
                 arrow = item[-1]
@@ -730,11 +754,11 @@ class AtomBox(MathBox):
     lift = 0  # the glyph raised above the baseline
 
     def __init__(self, char, cls, size, device=None, variant='auto',
-                 large=False):
+                 large=False, color='black'):
         if device is not None:
             self.device = device
         font = math_font()
-        self.char, self.cls, self.size = char, cls, size
+        self.char, self.cls, self.size, self.color = char, cls, size, color
         self.gid = font.get_nominal_glyph(math_char(char, variant)) or 0
         if char in OPS and large:  # the first variant tall enough (TeX)
             least = font.get_math_constant(C.DISPLAY_OPERATOR_MIN_HEIGHT)
@@ -760,7 +784,8 @@ class AtomBox(MathBox):
 
     def draw(self, x, y, gc):
         self.device.draw_glyph(math_font(), self.gid, x,
-                               y + self.height - self.lift, self.size, gc)
+                               y + self.height - self.lift, self.size, gc,
+                               self.color)
 
 
 class SepBox(MathBox):
@@ -921,17 +946,20 @@ def joined(line):
 
 def atoms(texel, style=GROUP_DEFAULTS):
     """The atoms and indices of a formula's content: (props, text) - a
-    variable's character, a name, a text (kind and variant from style) -
-    and containers."""
-    props = {key: style.get(key, value)
+    variable's character, a name, a text (kind and variant from style,
+    its own color) - and containers."""
+    group = {key: style.get(key, value)
              for key, value in GROUP_DEFAULTS.items()}
-    for item in runs(texel):
-        if not isinstance(item, str):
+    for item in colored_runs(texel):
+        if not isinstance(item, tuple):
             yield item
-        elif props['kind'] != 'variable':
-            yield props, item
+            continue
+        text, color = item
+        props = dict(group, color=color)  # (None: the text's around)
+        if props['kind'] != 'variable':
+            yield props, text
         else:
-            for char in item:
+            for char in text:
                 yield props, char
 
 
@@ -969,13 +997,14 @@ def atom_box(props, text, cls, style, device=None, large=False):
     font."""
     size = style['font_size']
     kind, variant = props['kind'], props['variant']
+    color = props.get('color') or style.get('color', 'black')
     if kind == 'text':
-        return TextBox(text, style, device)
+        return TextBox(text, updated_style(style, {'color': color}), device)
     if kind == 'variable':
-        return AtomBox(text, cls, size, device, variant, large)
+        return AtomBox(text, cls, size, device, variant, large, color)
     if variant == 'auto':
         variant = 'normal'
-    return HBox([AtomBox(char, cls, size, device, variant)
+    return HBox([AtomBox(char, cls, size, device, variant, color=color)
                  for char in text], device)
 
 
@@ -1083,14 +1112,17 @@ def math_list(texel, style, device=None, level=0, foreign=None,
                     width = 0.6 * size + max(
                         index_box(label, style, device, max(level, 0) + 1,
                                   foreign).width for label in labels)
-                    stretched = arrow_box(elem[1], width, size, device)
+                    stretched = arrow_box(elem[1], width, size, device,
+                                          box.color)
                     # (its width the ink's: narrower than the glyph's)
                     if stretched.width > box.width:
                         box = stretched
             elif isinstance(elem, Delimiter):
                 height = FENCE_SIZES[elem.size] * size
-                box = SignAtomBox(delimiter_sign(elem.char, height, size,
-                                                 device), size, device)
+                sign = delimiter_sign(elem.char, height, size, device)
+                sign.color = elem.style.get('color') \
+                    or style.get('color', 'black')
+                box = SignAtomBox(sign, size, device)
             elif isinstance(elem, RawIcon):
                 box = RawBox(elem, atom_style, device)
             else:
@@ -1172,11 +1204,12 @@ def labels_after(found, at):
     return labels
 
 
-def arrow_box(char, width, size, device=None):
+def arrow_box(char, width, size, device=None, color='black'):
     """The SignAtomBox of an arrow stretched to width (\\xrightarrow)."""
     s = size / math_font().face.upem
-    return SignAtomBox(GlyphRow(h_stretched(char, width / s), size, device),
-                       size, device)
+    row = GlyphRow(h_stretched(char, width / s), size, device)
+    row.color = color
+    return SignAtomBox(row, size, device)
 
 
 def limits_of(atom, level):
@@ -1285,6 +1318,7 @@ class FractionBox(MathList):
     rule (on the math axis); its separators at their ends."""
     rule = (0, 0)  # the rule: its top, thickness
     pad = 0  # the space left and right of the rule
+    color = 'black'  # the rule's
 
     def can_leftappend(self):
         return False
@@ -1295,7 +1329,7 @@ class FractionBox(MathList):
         if thickness:  # (none: \atop)
             self.device.fill_rect(x + self.pad, y + top,
                                   self.width - 2 * self.pad, thickness,
-                                  'black', gc)
+                                  self.color, gc)
 
     def get_index(self, x, y):
         """Above the rule: in the numerator, below: in the
@@ -1362,12 +1396,14 @@ def fraction_box(fraction, style, device, level, foreign=None):
                         -down)], device)
     box.width, box.pad = width, pad
     box.rule = (box.height - axis - thickness / 2, thickness)
+    box.color = style.get('color', 'black')  # (the text's around)
     return box
 
 
 class SignBox(Box):
     """A sign without an index (the radical sign): its glyphs (gid, y)
     - each raised by y font units -, the whole raised by lift."""
+    color = 'black'
 
     def __init__(self, sign, size, lift, device=None):
         if device is not None:
@@ -1388,7 +1424,7 @@ class SignBox(Box):
         base = y + self.height - self.lift
         for gid, raised in self.glyphs:
             self.device.draw_glyph(font, gid, x, base - raised * s,
-                                   self.size, gc)
+                                   self.size, gc, self.color)
 
 
 class RootBox(MathList):
@@ -1397,6 +1433,7 @@ class RootBox(MathList):
     rule = (0, 0)  # the rule: its top, thickness
     rule_x = 0  # where it starts
     sign = None  # the SignBox
+    color = 'black'  # the rule's
 
     def can_leftappend(self):
         return False
@@ -1406,7 +1443,7 @@ class RootBox(MathList):
         top, thickness = self.rule
         self.device.fill_rect(x + self.rule_x, y + top,
                               self.width - self.rule_x, thickness,
-                              'black', gc)
+                              self.color, gc)
 
     def get_index(self, x, y):
         """Left of the radicand: in the degree, else in the radicand."""
@@ -1491,6 +1528,7 @@ def root_box(root, style, device, level, foreign=None):
         gap += (total - need) / 2
     rule_top = radicand.height + gap + thickness
     sign = SignBox(sign, size, rule_top - top * s, device)
+    sign.color = style.get('color', 'black')  # (the text's around)
     items = []
     sign_x = 0
     if root.degree is not None:
@@ -1559,6 +1597,7 @@ def fence_box(fence, style, device, level, foreign=None):
     left, right = [delimiter_sign(char, height, size, device,
                                   fence.size != 'normal')
                    for char in (fence.left, fence.right)]
+    left.color = right.color = style.get('color', 'black')
     x = left.width
     end = x + content.width
     box = FenceBox([(SepBox(size, device), x, 0), (left, 0, 0),
@@ -1610,6 +1649,7 @@ class AccentBox(MathList):
 class GlyphRow(Box):
     """Glyphs (gid, x - font units) side by side, from their ink's left
     edge (a stretched accent); no index."""
+    color = 'black'
 
     def __init__(self, glyphs, size, device=None):
         if device is not None:
@@ -1632,7 +1672,8 @@ class GlyphRow(Box):
         s = self.size / font.face.upem
         for gid, gx in self.glyphs:
             self.device.draw_glyph(font, gid, x + (gx - self.left) * s,
-                                   y + self.height, self.size, gc)
+                                   y + self.height, self.size, gc,
+                                   self.color)
 
 
 def h_stretched(char, width):
@@ -1667,6 +1708,7 @@ def accent_box(accent, style, device, level, foreign=None):
     if accent.char in STRETCHY:
         glyphs = h_stretched(char, content.width / s)
     sign = GlyphRow(glyphs, size, device)
+    sign.color = style.get('color', 'black')  # (the text's around)
     center = content.width / 2
     atoms = [box for box, _, _ in content.items]
     if len(atoms) == 1 and isinstance(atoms[0], AtomBox):

@@ -8,7 +8,8 @@ Anything else gives None: the source stays text.
 
 import re
 import unicodedata
-from ..textmodel.texeltree import Text, grouped
+from ..textmodel.texeltree import Text, grouped, length
+from ..textmodel.styles import set_properties
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
     Delimiter, Matrix, DisplayFormula, NAMES, VARIANT_TEX, MATHSTYLES, \
     DELIMITER_TEX, ACCENTS, ENVIRONMENTS, XARROWS
@@ -97,7 +98,8 @@ def content(items):
     """The texel of items (characters as str), None: none."""
     texels = []
     for item in items:
-        if isinstance(item, str) and texels and texels[-1].is_text:
+        if isinstance(item, str) and texels and texels[-1].is_text \
+                and not texels[-1].style:  # (not into a colored one)
             texels[-1] = Text(texels[-1].text + item)
         elif isinstance(item, str):
             texels.append(Text(item))
@@ -192,6 +194,14 @@ def environment(tokens):
         depth += {'\\begin': 1, '\\end': -1}.get(token, 0)
         source += token
     return source + '{%s}' % raw_argument(tokens)
+
+
+def colored(items, color):
+    """The texel of items (not none), its characters in color
+    (\\textcolor)."""
+    texel = content(items)
+    return grouped(set_properties(texel, 0, length(texel),
+                                  {'color': color}))
 
 
 def negated(token):
@@ -310,6 +320,14 @@ def parse_list(tokens, ends, spaces=False):
         elif token in FONTS:  # (the same)
             rest = parse_list(tokens, ends + tuple(INFIX), spaces)
             add(group(rest, variant=FONTS[token]))
+        elif token in ('\\color', '\\textcolor'):  # (\color: the same)
+            color = raw_argument(tokens)
+            if token == '\\color':
+                inner = parse_list(tokens, ends + tuple(INFIX), spaces)
+            else:
+                inner = argument(tokens)
+            if inner:
+                add(colored(inner, color))
         elif token == '\\frac':
             add(Fraction(content(argument(tokens)),
                          content(argument(tokens))))

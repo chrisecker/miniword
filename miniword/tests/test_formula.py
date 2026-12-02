@@ -2654,3 +2654,27 @@ def test_M_94():
     assert formula('x\\not\\equiv y\\not=z').tex == 'x\u2262y\u2260z'
     assert char_class('\u2262') == 'rel'
     assert isinstance(formula('\\not x').childs[1].childs[0], RawIcon)
+
+
+def test_M_95():
+    "M-95: colour: a character's colour (style color) is its glyph's, "
+    "else the text's around the formula, also of rules and signs; "
+    "\\textcolor{c}{...} and \\color{c} (up to the group's end) colour the "
+    "characters, the export writes \\textcolor; a character after a "
+    "coloured one keeps its own"
+    from ..formulas.latex import formula
+    from ..formulas.formula import formula_box, AtomBox, FractionBox
+    red = Style(color='#ff0000')
+    texel = MathGroup(Group([Text('a'), Text('b', red)]))
+    assert texel.tex == 'a\\textcolor{#ff0000}{b}'
+    style = Style(font_size=18, color='#0000ff')
+    items = formula_box(texel, style).childs[1].items
+    assert [b.color for b, _, _ in items if isinstance(b, AtomBox)] \
+        == ['#0000ff', '#ff0000']
+    box = formula_box(formula('\\frac{x}{y}'), style).childs[1].items[0][0]
+    assert isinstance(box, FractionBox) and box.color == '#0000ff'
+    for source, back in (('a\\textcolor{red}{b}c', 'a\\textcolor{red}{b}c'),
+                         ('{\\color{red}x}+y', '{\\textcolor{red}{x}}+y'),
+                         ('\\textcolor{red}{\\frac{a}{b}}',
+                          '\\frac{\\textcolor{red}{a}}{\\textcolor{red}{b}}')):
+        assert formula(source).tex == back, source

@@ -8,6 +8,8 @@ Accents: $\hat{x}$, $\vec{v}$, $\widehat{xyz}$, $\overline{a+b}$ and $\underbrac
 
 Arrows over and under their labels: $A\xrightarrow{f}B$ and $\xleftarrow[n→∞]{g}$.
 
+Colour: $a+\textcolor{red}{b}=c$.
+
 Fractions: $\frac{a}{b}$, ${a\atop b}$, $\binom{n}{k}$, $\dfrac{a}{b}$ and $\tbinom{n}{k}$.
 
 Brackets of a fixed size, also alone: $\Bigl\{x\Bigm|x>0\Bigr\}$ and $\frac{a}{b}\bigg/c$.
