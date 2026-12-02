@@ -11,9 +11,10 @@ from functools import partial
 from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
-    DisplayFormula, MATH, MATHSTYLES, is_script, NAMES, GROUP_DEFAULTS, \
-    VARIANT_TEX, ACCENTS, changed
+    Delimiter, DisplayFormula, MATH, MATHSTYLES, is_script, NAMES, \
+    GROUP_DEFAULTS, VARIANT_TEX, ACCENTS, changed
 from .symbols import SYMBOLS
+from ..mdelements import texel_at
 
 
 def container_at(editor, cls, j1, j2):
@@ -24,6 +25,16 @@ def container_at(editor, cls, j1, j2):
         if isinstance(node, cls) and i1 < j1 and j2 < i2:
             found = i1, node
     return found
+
+
+def delimiter_at(editor):
+    """(index, texel) of the Delimiter selected, or without a selection
+    at the cursor (before or after it), or None."""
+    j1, j2 = sorted(editor.selection)
+    found = texel_at(editor, j1, Delimiter)
+    if j1 == j2 or found and found[0] == j1 == j2 - 1:
+        return found
+    return None
 
 
 def replace(editor, i, texel, new):
@@ -303,10 +314,14 @@ def insert_accent(editor, name):
 
 def set_attributes(editor, cls, **attributes):
     """Change the attributes of the innermost element of class cls at
-    the cursor (brackets: left, right, size; a displayed formula: its
-    number), in one undo step; the selection stays."""
+    the cursor (brackets: left, right, size; a bracket alone: char,
+    size, side; a displayed formula: its number), in one undo step; the
+    selection stays."""
     j1, j2 = editor.selection
-    found = container_at(editor, cls, *sorted(editor.selection))
+    if cls is Delimiter:
+        found = delimiter_at(editor)
+    else:
+        found = container_at(editor, cls, *sorted(editor.selection))
     if found is None:
         return
     i, texel = found

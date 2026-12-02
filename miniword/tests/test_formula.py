@@ -2332,3 +2332,45 @@ def test_M_86():
     assert _doc_to_md(document) == 'a $\\Big/$$\\bigm|\\foo$\n'
     assert _check_md(document) == []
     generate(document.textmodel.texel)  # (no Delimiter_handler: an error)
+
+
+def test_M_87():
+    "M-87: the Math panel at a bracket alone (Delimiter) - the cursor "
+    "before or after it, or it selected: the path ends with Bracket, "
+    "the rows Bracket, Height, Role; a change in one undo step, the "
+    "cursor kept; another character: no choice"
+    from .test_code import frame_with
+    from .guitest import close
+    from ..formulas.latex import formula
+    from ..formulas.formula import Delimiter
+    from ..formulas.commands import set_attributes
+    frame = frame_with(Group([Text('a '), formula('x\\big/y'), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        j = model.get_text().index('x') + 1  # (before the bracket)
+        editor.set_index(j)
+        panel.update()
+        assert path_names(panel) == ['Formula', 'Bracket']
+        assert rows_shown(panel) == ['delimiter_char', 'delimiter_size',
+                                     'delimiter_side']
+        for key, k in (('side', 3), ('size', 1), ('char', 0)):
+            panel.delimiter_choices[key].SetSelection(k)
+            panel.on_delimiter(key)
+        assert formulas_in(model) == ['x\\Bigm(y']
+        assert editor.index == j
+        editor.undo()
+        assert formulas_in(model) == ['x\\Bigm/y']
+        editor.set_index(j + 2)  # (after y: none)
+        panel.update()
+        assert path_names(panel) == ['Formula']
+        assert 'delimiter_char' not in rows_shown(panel)
+        editor.set_index(j)
+        editor.set_index(j + 1, extend=True)  # (selected)
+        set_attributes(editor, Delimiter, char='⟮')
+        panel.update()
+        assert formulas_in(model) == ['x\\Bigm⟮y']
+        assert panel.delimiter_choices['char'].GetSelection() == wx.NOT_FOUND
+        assert panel.delimiter_choices['side'].GetSelection() == 3
+    finally:
+        close(frame)

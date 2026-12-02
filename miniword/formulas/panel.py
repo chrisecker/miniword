@@ -13,8 +13,8 @@ from ..ui.buttonbar import ButtonBar, EVT_BUTTONBAR
 from ..ui.colours import colours
 from ..textmodel.utils import get_path
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
-    DisplayFormula, MATH
-from .commands import container_at, set_pos, insert_formula, \
+    Delimiter, DisplayFormula, MATH
+from .commands import container_at, delimiter_at, set_pos, insert_formula, \
     insert_integral, insert_fraction, insert_root, insert_fence, \
     insert_display, set_degree, set_attributes, make_group, ungroup, \
     group_value, set_group, content_selected, selected_texel
@@ -56,6 +56,15 @@ FENCE_CHOICES = {
     'right': ("Right", list(CLOSING + '|\u2016' + OPENING) + ['']),
     'size': ("Height", ['auto', 'normal', 'big', 'Big', 'bigg', 'Bigg'])}
 LABELS = {'': "None", 'auto': "Auto", 'normal': "Normal"}
+# the settings of a bracket alone (row: delimiter_<attribute>): label,
+# [(value, shown)]
+DELIMITER_CHOICES = {
+    'char': ("Bracket", [(char, char) for char
+                         in OPENING + CLOSING + '|\u2016/\\']),
+    'size': ("Height", [(size, size) for size
+                        in ('big', 'Big', 'bigg', 'Bigg')]),
+    'side': ("Role", [('', "Ordinary"), ('l', "Opening"),
+                      ('r', "Closing"), ('m', "Relation")])}
 
 # a group's positions (icons/math_<pos>.svg): pos, its name; none
 # pressed: on the baseline
@@ -64,11 +73,12 @@ POSITION_NAMES = {'sup': "Superscript", 'sub': "Subscript",
                   'presup': "Presuperscript", 'presub': "Presubscript"}
 
 NAMES = {Fraction: "Fraction", Root: "Root", Fence: "Brackets",
-         Accent: "Accent", DisplayFormula: "Display"}
+         Accent: "Accent", Delimiter: "Bracket", DisplayFormula: "Display"}
 
 # the rows shown for the innermost element
 ROWS = {MathGroup: ('position', 'kind', 'variant', 'mathstyle', 'ungroup'),
         Root: ('degree',), Fence: tuple(FENCE_CHOICES),
+        Delimiter: tuple('delimiter_' + key for key in DELIMITER_CHOICES),
         DisplayFormula: ('number', 'label')}
 
 
@@ -81,9 +91,16 @@ def group_name(group, in_math):
     return "Formula"
 
 
+def select_value(choice, values, value):
+    """Select value of values in choice; another one (from LaTeX):
+    none."""
+    k = values.index(value) if value in values else wx.NOT_FOUND
+    choice.SetSelection(k)
+
+
 def math_path(editor):
     """[(i1, i2, name)] of the math elements holding the selection, the
-    outermost first."""
+    outermost first; last a bracket alone at it (delimiter_at)."""
     j1, j2 = sorted(editor.selection)
     path = []
     for i1, i2, node in get_path(editor.target.texel, j1):
@@ -94,6 +111,9 @@ def math_path(editor):
         else:
             name = NAMES[type(node)]
         path.append((i1, i2, name))
+    found = delimiter_at(editor)
+    if found:
+        path.append((found[0], found[0] + 1, NAMES[Delimiter]))
     return path
 
 
@@ -172,6 +192,14 @@ class MathPanel(SidePanel):
                         lambda event, key=key: self.on_fence(key))
             self.add_setting(sizer, key, caption, choice)
             self.fence_choices[key] = choice
+        self.delimiter_choices = {}
+        for key, (caption, values) in DELIMITER_CHOICES.items():
+            choice = wx.Choice(self, size=(width, -1), choices=[
+                shown for _, shown in values])
+            choice.Bind(wx.EVT_CHOICE,
+                        lambda event, key=key: self.on_delimiter(key))
+            self.add_setting(sizer, 'delimiter_' + key, caption, choice)
+            self.delimiter_choices[key] = choice
         self.numbered = wx.CheckBox(self)
         self.numbered.Bind(wx.EVT_CHECKBOX, lambda event: self.on_number())
         self.add_setting(sizer, 'number', "Number", self.numbered)
@@ -195,7 +223,7 @@ class MathPanel(SidePanel):
         path = math_path(editor)
         self.show_path(path)
         self.hint.Show(not path)
-        found = container_at(editor, MATH, j1, j2)
+        found = delimiter_at(editor) or container_at(editor, MATH, j1, j2)
         elem = None
         if found:
             elem = found[1]
@@ -213,10 +241,12 @@ class MathPanel(SidePanel):
             self.degree.SetValue(elem.degree is not None)
         elif isinstance(elem, Fence):
             for key, choice in self.fence_choices.items():
-                values = FENCE_CHOICES[key][1]
-                value = getattr(elem, key)
-                k = values.index(value) if value in values else wx.NOT_FOUND
-                choice.SetSelection(k)
+                select_value(choice, FENCE_CHOICES[key][1],
+                             getattr(elem, key))
+        elif isinstance(elem, Delimiter):
+            for key, choice in self.delimiter_choices.items():
+                values = [value for value, _ in DELIMITER_CHOICES[key][1]]
+                select_value(choice, values, getattr(elem, key))
         elif isinstance(elem, DisplayFormula):
             self.numbered.SetValue(elem.number is not None)
             self.number_label.ChangeValue(elem.number or '')
@@ -279,6 +309,12 @@ class MathPanel(SidePanel):
         choice = self.fence_choices[key]
         set_attributes(self.editor, Fence,
                        **{key: values[choice.GetSelection()]})
+        self.update()
+
+    def on_delimiter(self, key):
+        values = DELIMITER_CHOICES[key][1]
+        value = values[self.delimiter_choices[key].GetSelection()][0]
+        set_attributes(self.editor, Delimiter, **{key: value})
         self.update()
 
     def on_number(self):

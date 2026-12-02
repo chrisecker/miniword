@@ -137,6 +137,16 @@ class Delimiter(Single):
         Single.__init__(self, style)
         self.char, self.size, self.side = char, size, side
 
+    # (for editor.set_texel_attributes)
+    def set_char(self, char):
+        return changed(self, 'char', char)
+
+    def set_size(self, size):
+        return changed(self, 'size', size)
+
+    def set_side(self, side):
+        return changed(self, 'side', side)
+
 
 # the side of a Delimiter: its atom class
 SIDE_CLASSES = {'': 'ord', 'l': 'open', 'r': 'close', 'm': 'rel'}
