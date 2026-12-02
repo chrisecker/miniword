@@ -2230,3 +2230,44 @@ def test_M_84():
         return formula_box(formula(source), style).width
     assert abs(width('a\\quad b') - width('ab') - 18) < 0.01
     assert abs(width('a\\,+b') - width('a+b') - 3) < 0.01
+
+
+def test_M_85():
+    "M-85: accents: every LaTeX accent comes back (LaTeX, TXL); Shift-Tab "
+    "inserts one; a combining one over taller content raised, others "
+    "stacked; stretchy ones as wide as the content; a brace's sub under "
+    "it"
+    from ..formulas.latex import formula
+    from ..formulas.formula import Accent, ACCENTS, accent_box, \
+        formula_box, IndexBox
+    from ..io.txlio import dumps, loads
+    from ..textmodel.textmodel import TextModel
+    for name in ACCENTS:
+        source = '\\%s{x+1}' % name
+        texel = formula(source)
+        assert texel.tex == source
+        model = TextModel()
+        model.texel = Group([texel, NL])
+        back = loads(dumps(model))[0].texel.childs[0]
+        assert back.tex == source, name
+    assert tab('\\hat', shift=True)[2] == ['x\\hat{}']
+    style = Style(font_size=18)
+
+    def parts(source):
+        box = accent_box(formula(source).childs[1], style, None, 0)
+        return box, box.items[1][0], box.items[3]
+    box, content, (sign, _, shift) = parts('\\hat{x}')
+    low = shift
+    box, content, (sign, _, shift) = parts('\\hat{A}')
+    assert shift > low  # (raised over a capital)
+    box, content, (sign, _, shift) = parts('\\overbrace{a+b}')
+    assert shift - sign.depth > content.height  # (a gap)
+    assert abs(sign.width - content.width) < 0.1
+    box, content, (sign, _, shift) = parts('\\underline{a+b}')
+    assert shift < 0 and abs(sign.width - content.width) < 0.1
+    found = formula_box(formula('\\underbrace{x+y}_{n}'), style)
+    inner = found.childs[1]
+    brace, index = [(b, x, s) for b, x, s in inner.items
+                    if isinstance(b, (type(box), IndexBox))]
+    assert index[2] < -brace[0].depth + 0.01  # (under it)
+    assert isinstance(formula('\\vec v').childs[1], Accent)

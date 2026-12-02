@@ -7,11 +7,12 @@ degree on and off; completing and replacing \\name (Tab, Shift-Tab).
 
 import os
 import re
+from functools import partial
 from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
-from .formula import MathGroup, Fraction, Root, Fence, DisplayFormula, \
-    MATH, MATHSTYLES, is_script, NAMES, GROUP_DEFAULTS, VARIANT_TEX, \
-    changed
+from .formula import MathGroup, Fraction, Root, Fence, Accent, \
+    DisplayFormula, MATH, MATHSTYLES, is_script, NAMES, GROUP_DEFAULTS, \
+    VARIANT_TEX, ACCENTS, changed
 from .symbols import SYMBOLS
 
 
@@ -48,7 +49,7 @@ def insert_math(editor, texel, offset):
     with editor.atomic():
         editor.remove()
         i = editor.index
-        if not isinstance(texel, (Fraction, Root, Fence)) \
+        if not isinstance(texel, (Fraction, Root, Fence, Accent)) \
                 and container_at(editor, MATH, i, i) is None:
             texel, offset = MathGroup(texel), offset + 1
         editor.insert_texel(texel)
@@ -289,6 +290,17 @@ def insert_fence(editor):
     insert_math(editor, Fence(content if n else None), 1 + n)
 
 
+def insert_accent(editor, name):
+    """Insert the accent of LaTeX's \\name (outside math alone in the
+    text): the selection becomes its content, the cursor goes after it."""
+    content = selected_texel(editor)
+    if content is None:
+        return  # (across container borders)
+    n = length(content)
+    insert_math(editor, Accent(content if n else None, *ACCENTS[name]),
+                1 + n)
+
+
 def set_attributes(editor, cls, **attributes):
     """Change the attributes of the innermost element of class cls at
     the cursor (brackets: left, right, size; a displayed formula: its
@@ -321,6 +333,8 @@ def set_degree(editor, on):
 
 # commands inserting an element
 STRUCTURES = {'frac': insert_fraction, 'sqrt': insert_root}
+STRUCTURES.update((name, partial(insert_accent, name=name))
+                  for name in ACCENTS)
 
 # commands inserting an empty group with an attribute: key, value
 GROUPS = {command: ('variant', variant)

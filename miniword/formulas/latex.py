@@ -8,8 +8,8 @@ Anything else gives None: the source stays text.
 
 import re
 from ..textmodel.texeltree import Text, grouped
-from .formula import MathGroup, Fraction, Root, Fence, DisplayFormula, \
-    NAMES, VARIANT_TEX, MATHSTYLES, DELIMITER_TEX
+from .formula import MathGroup, Fraction, Root, Fence, Accent, \
+    DisplayFormula, NAMES, VARIANT_TEX, MATHSTYLES, DELIMITER_TEX, ACCENTS
 from .symbols import SYMBOLS
 from ..mdelements.raw import RawIcon
 
@@ -227,6 +227,8 @@ def parse_list(tokens, ends):
             take(tokens)
             add(Fence(content(inner), left, delimiter(tokens),
                       token[1:-1]))
+        elif token[1:] in ACCENTS:
+            add(Accent(content(argument(tokens)), *ACCENTS[token[1:]]))
         elif token == '\\text':
             add(MathGroup(Text(raw_argument(tokens)), kind='text'))
         elif token == '\\operatorname':

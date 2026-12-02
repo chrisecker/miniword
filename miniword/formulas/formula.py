@@ -1,12 +1,13 @@
 """
 Formulas (develnotes/math_plan.md): the texels MathGroup (a group, also
-an index or limit of the atom before it), Fraction, Root, Fence and
-DisplayFormula, their LaTeX and their layout - characters as math atoms,
-set by TeX's rules with the font's MATH constants. Metrics and glyphs
-come from HarfBuzz only.
+an index or limit of the atom before it), Fraction, Root, Fence, Accent
+and DisplayFormula, their LaTeX and their layout - characters as math
+atoms, set by TeX's rules with the font's MATH constants. Metrics and
+glyphs come from HarfBuzz only.
 """
 
 import re
+import unicodedata
 from copy import copy as shallow_copy
 import uharfbuzz as hb
 from ..core.respath import package_dir
@@ -126,6 +127,38 @@ class Fence(Container):
         return changed(self, 'size', size)
 
 
+class Accent(Container):
+    """An accent: its character over or under the content (side),
+    [NL, content, NL]; a character of STRETCHY as wide as the content."""
+
+    def __init__(self, content=None, char='\u0302', side='over'):
+        self.childs = [NL, content or NULL_TEXEL, NL]
+        self.char, self.side = char, side
+        self.compute_weights()
+
+
+# the LaTeX accents over the content: their character
+OVER = {'hat': '\u0302', 'check': '\u030c', 'tilde': '\u0303',
+        'acute': '\u0301', 'grave': '\u0300', 'dot': '\u0307',
+        'ddot': '\u0308', 'breve': '\u0306', 'bar': '\u0304',
+        'vec': '\u20d7', 'mathring': '\u030a', 'widehat': '\u02c6',
+        'widetilde': '\u02dc', 'widecheck': '\u02c7', 'overline': '\u0305',
+        'overrightarrow': '\u2192', 'overleftarrow': '\u2190',
+        'overleftrightarrow': '\u2194', 'overbrace': '\u23de'}
+# all: their character and side
+ACCENTS = {name: (char, 'over') for name, char in OVER.items()}
+ACCENTS.update(underline=('\u0332', 'under'),
+               underrightarrow=('\u2192', 'under'),
+               underleftarrow=('\u2190', 'under'),
+               underleftrightarrow=('\u2194', 'under'),
+               underbrace=('\u23df', 'under'))
+ACCENT_TEX = {accent: name for name, accent in ACCENTS.items()}
+# wide accents (\widehat ...): drawn with the combining character
+WIDE = {'\u02c6': '\u0302', '\u02dc': '\u0303', '\u02c7': '\u030c'}
+BRACES = set('\u23de\u23df')  # (their sup and sub over and under)
+STRETCHY = set(WIDE) | set('\u0305\u0332\u2192\u2190\u2194') | BRACES
+
+
 class DisplayFormula(Container):
     """A displayed formula (develnotes/optionen_math.md): in a row of its
     own, centred, set in display style. Its number: None (none), ''
@@ -141,7 +174,7 @@ class DisplayFormula(Container):
 
 
 # the math elements; each can also stand alone in the text
-MATH = (MathGroup, Fraction, Root, Fence, DisplayFormula)
+MATH = (MathGroup, Fraction, Root, Fence, Accent, DisplayFormula)
 
 
 def elements(texel):
@@ -302,6 +335,8 @@ def tex(texel):
             text = '\\sqrt{%s}' % tex(item.radicand)
         elif isinstance(item, Fence):
             text = fence_tex(item)
+        elif isinstance(item, Accent):
+            text = accent_tex(item)
         elif isinstance(item, (RawIcon, Raw)):  # (LaTeX we don't know)
             text = item.source
         elif isinstance(item, str):
@@ -339,6 +374,15 @@ def fence_tex(fence):
     if fence.size != 'auto':
         before, after = '\\%sl' % fence.size, '\\%sr' % fence.size
     return tex_join(tex_join(before + left, content), after + right)
+
+
+def accent_tex(accent):
+    """\\hat{x} ...; a character LaTeX has no accent for: \\overset."""
+    content = tex(accent.childs[1])
+    name = ACCENT_TEX.get((accent.char, accent.side))
+    if name is None:
+        return '\\%sset{%s}{%s}' % (accent.side, accent.char, content)
+    return '\\%s{%s}' % (name, content)
 
 
 def element_tex(elem):
@@ -784,6 +828,8 @@ def math_list(texel, style, device=None, level=0, foreign=None):
                 box = root_box(elem, style, device, level, foreign)
             elif isinstance(elem, Fence):
                 box = fence_box(elem, style, device, level, foreign)
+            elif isinstance(elem, Accent):
+                box = accent_box(elem, style, device, level, foreign)
             elif isinstance(elem, MathGroup):  # a group
                 box = FormulaBox([SepBox(size, device),
                                   math_list(elem.childs[1],
@@ -862,7 +908,10 @@ def math_list(texel, style, device=None, level=0, foreign=None):
 
 def limits_of(atom, level):
     """Are an atom's sup and sub over and under it (TeX: in display style
-    a large operator, not an integral, or a name such as lim)?"""
+    a large operator, not an integral, or a name such as lim; always a
+    brace: \\underbrace{x}_{a})?"""
+    if isinstance(atom, Accent):
+        return atom.char in BRACES
     if level != DISPLAY:
         return False
     if isinstance(atom, MathGroup) and atom.kind == 'name':
@@ -1102,11 +1151,11 @@ def stretched(char, height):
     return sign_extents(glyphs)
 
 
-def assemble(parts, height):
+def assemble(parts, height, direction='TTB'):
     """The glyphs (gid, y) of an assembly height (font units) tall, bottom
-    up (MathML Core: the extenders as often as needed, the parts
-    overlapping evenly)."""
-    overlap = math_font().get_math_min_connector_overlap('TTB')
+    up (LTR: (gid, x), width, from the left; MathML Core: the extenders
+    as often as needed, the parts overlapping evenly)."""
+    overlap = math_font().get_math_min_connector_overlap(direction)
     n = 0  # the extenders repeated
     while True:
         seq = [part for part in parts for _ in range(n if part.flags else 1)]
@@ -1236,6 +1285,98 @@ def fence_box(fence, style, device, level, foreign=None):
                     (right, end, 0)], device)
     box.left, box.right = left, right
     return box
+
+
+class AccentBox(MathList):
+    """An accent: the content, the accent over or under it; its
+    separators at the content's ends."""
+
+    def can_leftappend(self):
+        return False
+
+
+class GlyphRow(Box):
+    """Glyphs (gid, x - font units) side by side, from their ink's left
+    edge (a stretched accent); no index."""
+
+    def __init__(self, glyphs, size, device=None):
+        if device is not None:
+            self.device = device
+        font = math_font()
+        s = size / font.face.upem
+        found = [(x, font.get_glyph_extents(gid)) for gid, x in glyphs]
+        self.left = min(x + e.x_bearing for x, e in found)
+        right = max(x + e.x_bearing + e.width for x, e in found)
+        self.glyphs, self.size = glyphs, size
+        self.width = (right - self.left) * s
+        self.height = max(e.y_bearing for _, e in found) * s
+        self.depth = -min(e.y_bearing + e.height for _, e in found) * s
+
+    def __len__(self):
+        return 0
+
+    def draw(self, x, y, gc):
+        font = math_font()
+        s = self.size / font.face.upem
+        for gid, gx in self.glyphs:
+            self.device.draw_glyph(font, gid, x + (gx - self.left) * s,
+                                   y + self.height, self.size, gc)
+
+
+def h_stretched(char, width):
+    """The glyphs (gid, x) of char at least width (font units) wide: the
+    glyph, wider the assembly of its parts (exactly width), without
+    parts the first variant wide enough (else the widest)."""
+    font = math_font()
+    gid = font.get_nominal_glyph(ord(char))
+    if font.get_glyph_extents(gid).width >= width:
+        return [(gid, 0)]
+    parts, _ = font.get_math_glyph_assembly(gid, 'LTR')
+    if parts:
+        return assemble(parts, width, 'LTR')
+    for variant in font.get_math_glyph_variants(gid, 'LTR'):
+        gid = variant.glyph
+        if font.get_glyph_extents(gid).width >= width:
+            break
+    return [(gid, 0)]
+
+
+def accent_box(accent, style, device, level, foreign=None):
+    """The AccentBox of accent at level: a combining character (\\hat)
+    as designed over the x-height, raised over taller content (TeX,
+    the font's ACCENT_BASE_HEIGHT), others (\\overbrace) stacked with a
+    gap; over a single character centred at its accent attachment."""
+    font = math_font()
+    size = style['font_size'] * scale(level)
+    s = size / font.face.upem
+    content = math_list(accent.childs[1], style, device, level, foreign)
+    char = WIDE.get(accent.char, accent.char)
+    glyphs = [(font.get_nominal_glyph(ord(char)) or 0, 0)]
+    if accent.char in STRETCHY:
+        glyphs = h_stretched(char, content.width / s)
+    sign = GlyphRow(glyphs, size, device)
+    center = content.width / 2
+    atoms = [box for box, _, _ in content.items]
+    if len(atoms) == 1 and isinstance(atoms[0], AtomBox):
+        atom = atoms[0]
+        center = font.get_math_glyph_top_accent_attachment(atom.gid) \
+            * atom.size / font.face.upem
+    over = accent.side == 'over'
+    if unicodedata.combining(char) and over:
+        base = font.get_math_constant(C.ACCENT_BASE_HEIGHT) * s
+        shift = max(content.height - base, 0)
+    elif unicodedata.combining(char):
+        shift = -content.depth
+    elif over:
+        gap = font.get_math_constant(C.STRETCH_STACK_GAP_BELOW_MIN) * s
+        shift = content.height + gap + sign.depth
+    else:
+        gap = font.get_math_constant(C.STRETCH_STACK_GAP_ABOVE_MIN) * s
+        shift = -content.depth - gap - sign.height
+    x = max(sign.width / 2 - center, 0)  # (the content right of 0)
+    return AccentBox([(SepBox(size, device), x, 0), (content, x, 0),
+                     (SepBox(size, device), x + content.width, 0),
+                     (sign, x + center - sign.width / 2, shift)], device)
 
 
 def place_at(box, i, x, y):

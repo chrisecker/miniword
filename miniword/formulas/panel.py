@@ -12,8 +12,8 @@ from ..ui.flatbutton import FlatButton
 from ..ui.buttonbar import ButtonBar, EVT_BUTTONBAR
 from ..ui.colours import colours
 from ..textmodel.utils import get_path
-from .formula import MathGroup, Fraction, Root, Fence, DisplayFormula, \
-    MATH
+from .formula import MathGroup, Fraction, Root, Fence, Accent, \
+    DisplayFormula, MATH
 from .commands import container_at, set_pos, insert_formula, \
     insert_integral, insert_fraction, insert_root, insert_fence, \
     insert_display, set_degree, set_attributes, make_group, ungroup, \
@@ -62,7 +62,7 @@ POSITION_NAMES = {'sup': "Superscript", 'sub': "Subscript",
                   'presup': "Presuperscript", 'presub': "Presubscript"}
 
 NAMES = {Fraction: "Fraction", Root: "Root", Fence: "Brackets",
-         DisplayFormula: "Display"}
+         Accent: "Accent", DisplayFormula: "Display"}
 
 # the rows shown for the innermost element
 ROWS = {MathGroup: ('position', 'kind', 'variant', 'mathstyle', 'ungroup'),

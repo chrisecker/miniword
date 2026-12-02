@@ -356,7 +356,8 @@ Container (e.g. table). The property block and slots are all optional.
 
 - The type is lower case: `"table"`, `"code"`, `"raw"`. Files written before 2026-11 use
   `"Table"` and `"Code"`; they are still read. Formula containers keep their
-  names: `"MathGroup"`, `"Frac"`, `"Root"`, `"Fence"`, `"DisplayFormula"`.
+  names: `"MathGroup"`, `"Frac"`, `"Root"`, `"Fence"`, `"Accent"`,
+  `"DisplayFormula"`.
 - The `{…}` block carries both style properties and structural parameters.
 - Each slot is enclosed in `[…]` and contains a sequence of elements.
 - The number of rows in a table is implicit from the slot count and `ncols`.
@@ -469,6 +470,15 @@ square root, or a root with a degree.
 | `left`    | `"("`    | Left bracket, a character; `""` none |
 | `right`   | `")"`    | Right bracket, likewise |
 | `size`    | `"auto"` | `"auto"` (as tall as the content), or a fixed height as in TeX: `"normal"`, `"big"`, `"Big"`, `"bigg"`, `"Bigg"` |
+
+**`C("Accent", {…}, [content])`**: a character over or under the content,
+as LaTeX `\hat{x}`, `\overline{x}`, `\underbrace{x}`. Lines, arrows,
+braces and the wide accents (`\widehat`) grow with the content.
+
+| Parameter | Default  | Description |
+| --------- | -------- | ----------- |
+| `char`    | —        | The accent, a character: a combining one for the accents of letters, written as an escape (`"\u0302"` for `\hat`), `"→"`, `"⏞"` ... |
+| `side`    | `"over"` | `"over"` or `"under"` |
 
 **`C("DisplayFormula", {…}, [content])`**: a displayed formula, in a row
 of its own, centred, in display style. It stands in the paragraph's text,

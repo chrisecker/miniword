@@ -4,6 +4,8 @@ Formulas come back as the export writes them; LaTeX the import doesn't know (her
 
 Inline: $E=mc^{2}$, $a^{2}+b^{2}=c^{2}$, $x_{1},\ldots,x_{n}$ and $α[x]*β$.
 
+Accents: $\hat{x}$, $\vec{v}$, $\widehat{xyz}$, $\overline{a+b}$ and $\underbrace{x+y}_{n}$.
+
 Display math inside a paragraph: $$\sum_{i=1}^{n}i=\frac{n(n+1)}{2}$$ and on.
 
 Prices are no formulas: it costs $5 and $6.

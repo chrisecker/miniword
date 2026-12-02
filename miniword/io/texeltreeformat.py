@@ -47,6 +47,7 @@ Document format:
 import ast
 import json
 import re
+import unicodedata
 from ..textmodel.texeltree import (
     Text, Single, Group, Container, NewLine, Tabulator,
     NL, TAB, ENDMARK, EMPTYSTYLE,
@@ -60,7 +61,7 @@ from ..mdelements.checkbox import Checkbox
 from ..mdelements.raw import Raw, RawIcon
 from ..mdelements.code import Code
 from ..formulas.formula import MathGroup, Fraction, Root, Fence, \
-    DisplayFormula
+    Accent, DisplayFormula
 from ..textmodel.submodel import Footnote
 
 
@@ -294,6 +295,17 @@ def serialize_container(texel, indent=0):
         head = '%sC("DisplayFormula",' % pad
         if texel.number is not None:
             head += ' %s,' % serialize_style({'number': texel.number})
+        slot = _serialize_slot(texel.childs[1], None, indent + 1)
+        return '\n'.join([head, slot, pad + ')'])
+
+    # C("Accent", {char=..., side=...}, [...]), side only if under; a
+    # combining character escaped (as it is it would sit on the quote)
+    if isinstance(texel, Accent):
+        escaped = unicodedata.combining(texel.char) > 0
+        props = 'char=%s' % json.dumps(texel.char, ensure_ascii=escaped)
+        if texel.side != 'over':
+            props += ', side="%s"' % texel.side
+        head = '%sC("Accent", {%s},' % (pad, props)
         slot = _serialize_slot(texel.childs[1], None, indent + 1)
         return '\n'.join([head, slot, pad + ')'])
 
@@ -710,6 +722,10 @@ class _Parser:
             return Fence(slots[0][1] if slots else None,
                          d.get('left', '('), d.get('right', ')'),
                          d.get('size', 'auto'))
+        if ctype == 'Accent':
+            d = dict(sep0_style or {})
+            return Accent(slots[0][1] if slots else None,
+                          d.get('char', '\u0302'), d.get('side', 'over'))
         if ctype == 'DisplayFormula':
             return DisplayFormula(slots[0][1] if slots else None,
                                   dict(sep0_style or {}).get('number'))
