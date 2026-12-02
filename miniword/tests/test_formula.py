@@ -2179,12 +2179,12 @@ def test_M_83():
     "comes back from its LaTeX; prescripts in columns, \\limits, "
     "\\overset; a variant around a name one group; unknown commands, "
     "environments, & and ~ as RawIcons (the braces after a command as "
-    "they are, spaces kept); \\{ \\% ...: characters; # % $ and broken "
-    "LaTeX: None"
+    "they are, spaces kept); \\{ \\% \\backslash ...: characters, also "
+    "as brackets; # % $ and broken LaTeX: None"
     import os
     from ..io.txlio import load
     from ..formulas.formula import elements, element_tex, MATH, \
-        DisplayFormula
+        DisplayFormula, Fence
     from ..formulas.latex import formula, display_formula
     from ..mdelements.raw import RawIcon
     from ..textmodel.texeltree import get_text
@@ -2217,6 +2217,12 @@ def test_M_83():
                    '\\{a\\}\\%\\#\\&\\$\\_'):
         assert formula(source).tex == source, source
     assert get_text(formula('\\{a\\}\\%').childs[1]) == '{a}%'
+    assert formula('g^\\bullet\\uparrow\\vert a\\backslash b').tex \
+        == 'g^{\u2219}\u2191|a\\backslash b'
+    fence = formula('\\bigl\\backslash a\\bigr\\Vert').childs[1]
+    assert (fence.left, fence.right) == ('\\', '\u2016')
+    fence = Fence(Text('a'), '{', '\\', 'normal')  # (no \left)
+    assert MathGroup(fence).tex == '\\{a\\backslash'
     raws = [t.source for t in elements(formula('\\foo{a}\\begin{x} '
                                                '\\end{x}').childs[1])
             if isinstance(t, RawIcon)]

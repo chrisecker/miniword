@@ -36,19 +36,27 @@ ARROWS = {
     'to': '→', 'rightarrow': '→', 'leftarrow': '←',
     'leftrightarrow': '↔', 'Rightarrow': '⇒',
     'Leftarrow': '⇐', 'Leftrightarrow': '⇔',
-    'mapsto': '↦', 'implies': '⟹', 'iff': '⟺', 'gets': '←'}
+    'mapsto': '↦', 'implies': '⟹', 'iff': '⟺', 'gets': '←',
+    'uparrow': '↑', 'downarrow': '↓', 'updownarrow': '↕',
+    'Uparrow': '⇑', 'Downarrow': '⇓', 'Updownarrow': '⇕'}
 
 BINARY = {
     'pm': '±', 'mp': '∓', 'times': '×', 'cdot': '⋅',
     'div': '÷', 'circ': '∘', 'cup': '∪', 'cap': '∩',
     'setminus': '∖', 'wedge': '∧', 'vee': '∨',
-    'oplus': '⊕', 'otimes': '⊗', 'land': '∧', 'lor': '∨'}
+    'oplus': '⊕', 'otimes': '⊗', 'land': '∧', 'lor': '∨', 'bullet': '∙'}
 
 OTHERS = {
     'infty': '∞', 'partial': '∂', 'nabla': '∇',
     'forall': '∀', 'exists': '∃', 'neg': '¬',
     'emptyset': '∅', 'hbar': 'ℏ', 'ell': 'ℓ', 'prime': '′',
     'angle': '∠', 'lnot': '¬', 'varnothing': '∅'}
+
+# brackets (after \left, \bigl ... any symbol is one)
+DELIMITER_SYMBOLS = {
+    'vert': '|', 'Vert': '‖', 'lgroup': '⟮', 'rgroup': '⟯',
+    'lmoustache': '⎰', 'rmoustache': '⎱', 'arrowvert': '⏐',
+    'Arrowvert': '‖', 'bracevert': '⎪'}
 
 # dots, spaces, special characters (formula.CHAR_TEX), \dots and the
 # spaces' names
@@ -58,4 +66,5 @@ DOTS_SPACES = dict({name: chars for chars, name in CHAR_TEX.items()},
 
 # name: character(s)
 SYMBOLS = dict(GREEK, **RELATIONS, **ARROWS, **BINARY, **OTHERS,
+               **DELIMITER_SYMBOLS,
                **DOTS_SPACES, **{name: char for char, name in OPS.items()})

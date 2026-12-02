@@ -241,15 +241,15 @@ INTEGRALS = set('\u222b\u222c\u222d\u222e')  # (their indices beside)
 CHAR_TEX = {'\u2026': 'ldots', '\u22ef': 'cdots', '\u22ee': 'vdots',
             '\u22f1': 'ddots', '\u2009': ',', '\u205f': ':', '\u2004': ';',
             '\u2003': 'quad', '\u2003\u2003': 'qquad',
-            **{char: char for char in '{}%#&$_'}}
+            '\\': 'backslash', **{char: char for char in '{}%#&$_'}}
 # spaces: their width in em (TeX: \, 3mu, \: 4mu, \; 5mu, \quad 1em);
 # no atoms: the space between their neighbours stays
 SPACES = {'\u2009': 3 / 18, '\u205f': 4 / 18, '\u2004': 5 / 18,
           '\u2003': 1}
 SCRIPT_TEX = {'sup': '^', 'sub': '_', 'over': '^', 'under': '_',
               'presup': '^', 'presub': '_'}
-# brackets: their LaTeX (others as they are), none: '.'
-DELIMITER_TEX = {'': '.', '{': '\\{', '}': '\\}', '\u27e8': '\\langle',
+# brackets: their LaTeX (others as characters, char_tex), none: '.'
+DELIMITER_TEX = {'': '.', '\u27e8': '\\langle',
                  '\u27e9': '\\rangle', '\u2016': '\\|',
                  '\u230a': '\\lfloor', '\u230b': '\\rfloor',
                  '\u2308': '\\lceil', '\u2309': '\\rceil'}
@@ -369,9 +369,9 @@ def fence_tex(fence):
     left, right = fence.left, fence.right
     content = tex(fence.childs[1])
     if fence.size == 'normal':
-        return left + content + right
-    left = DELIMITER_TEX.get(left, left)
-    right = DELIMITER_TEX.get(right, right)
+        return char_tex(left) + content + char_tex(right)
+    left = DELIMITER_TEX.get(left, char_tex(left))
+    right = DELIMITER_TEX.get(right, char_tex(right))
     before, after = '\\left', '\\right'
     if fence.size != 'auto':
         before, after = '\\%sl' % fence.size, '\\%sr' % fence.size

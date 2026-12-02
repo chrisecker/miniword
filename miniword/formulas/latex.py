@@ -136,6 +136,8 @@ def delimiter(tokens):
     token = take(tokens)
     if token in DELIMITERS:
         return DELIMITERS[token]
+    if token[1:] in SYMBOLS:  # (\{, \vert, \uparrow ...)
+        return SYMBOLS[token[1:]]
     if token.startswith('\\') or token in '{}':
         raise Unknown(token)
     return token
