@@ -2181,8 +2181,9 @@ def test_M_83():
     "environments, & and ~ as RawIcons (the braces after a command as "
     "they are, spaces kept); \\{ \\% \\backslash ...: characters, also "
     "as brackets; \\rm, \\bf ... variants up to the group's end; \\mbox, "
-    "\\hbox \\text (other LaTeX in it: a RawIcon); # % $ and broken "
-    "LaTeX: None"
+    "\\hbox \\text (other LaTeX in it: a RawIcon); \\root n \\of x a "
+    "root; \\eqno (n), \\leqno (n) the number; # % $ and broken LaTeX: "
+    "None"
     import os
     from ..io.txlio import load
     from ..formulas.formula import elements, element_tex, MATH, \
@@ -2213,6 +2214,8 @@ def test_M_83():
     assert (inner.kind, inner.variant) == ('name', 'bold')
     assert formula('E = mc^2').tex == 'E=mc^{2}'
     assert display_formula('x\\tag{A}').number == 'A'
+    assert display_formula('x\\leqno (16)').number == '16'
+    assert formula('\\root n+1 \\of a').tex == '\\sqrt[n+1]{a}'
     for source in ('x_{1},\\ldots', 'a&b\\\\c', '\\foo{\\mathbf{a}}',
                    '\\foo a', '\\begin{matrix}a&b\\end{matrix}^{2}',
                    '\\foo{if, and only if }x', '1\\foo{\\displaystyle a}',

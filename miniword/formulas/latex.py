@@ -16,6 +16,7 @@ from ..mdelements.raw import RawIcon
 
 TOKEN = re.compile(r'\\[a-zA-Z]+|\\.|\s+|.', re.S)
 TAG = re.compile(r'\\tag\*?\{([^{}]*)\}')
+EQNO = re.compile(r'\\l?eqno\s*\(([^()\\]*)\)\s*$')  # (plain TeX's \tag)
 VARIANTS = {'\\' + command: variant for variant, command
             in VARIANT_TEX.items()}
 STYLES = {'\\%sstyle' % name: name for name in MATHSTYLES}
@@ -49,9 +50,9 @@ def formula(source):
 
 
 def display_formula(source):
-    """The DisplayFormula of source ($$...$$ without the $$), its \\tag as
-    its number (None: none), or None."""
-    tag = TAG.search(source)
+    """The DisplayFormula of source ($$...$$ without the $$), its \\tag
+    (or \\eqno (n), \\leqno (n)) as its number (None: none), or None."""
+    tag = TAG.search(source) or EQNO.search(source)
     number = None
     if tag:
         number = tag.group(1)
@@ -269,6 +270,10 @@ def parse_list(tokens, ends, spaces=False):
             if brackets:
                 fraction = Fence(fraction, *brackets)
             add(fraction)
+        elif token == '\\root':  # (plain TeX: \root n \of x)
+            degree = content(parse_list(tokens, ('\\of',) + ends))
+            take(tokens, '\\of')
+            add(Root(content(argument(tokens)), degree))
         elif token == '\\sqrt':
             degree = None
             if peek(tokens) == '[':
