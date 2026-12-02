@@ -14,8 +14,9 @@ from ..ui.colours import colours
 from ..textmodel.utils import get_path
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
     Delimiter, DisplayFormula, MATH
-from .commands import container_at, delimiter_at, set_pos, insert_formula, \
-    insert_integral, insert_fraction, insert_root, insert_fence, \
+from .commands import container_at, delimiter_at, sorted_selection, \
+    set_pos, insert_formula, insert_integral, insert_fraction, \
+    insert_root, insert_fence, \
     insert_display, set_degree, set_attributes, make_group, ungroup, \
     group_value, set_group, content_selected, selected_texel
 
@@ -101,7 +102,7 @@ def select_value(choice, values, value):
 def math_path(editor):
     """[(i1, i2, name)] of the math elements holding the selection, the
     outermost first; last a bracket alone at it (delimiter_at)."""
-    j1, j2 = sorted(editor.selection)
+    j1, j2 = sorted_selection(editor)
     path = []
     for i1, i2, node in get_path(editor.target.texel, j1):
         if not (isinstance(node, MATH) and i1 < j1 and j2 < i2):
@@ -223,7 +224,7 @@ class MathPanel(SidePanel):
 
     def update(self):
         editor = self.editor
-        j1, j2 = sorted(editor.selection)
+        j1, j2 = sorted_selection(editor)
         path = math_path(editor)
         self.show_path(path)
         self.hint.Show(not path)

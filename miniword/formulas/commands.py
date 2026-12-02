@@ -17,6 +17,14 @@ from .symbols import SYMBOLS
 from ..mdelements import texel_at
 
 
+def sorted_selection(editor):
+    """(j1, j2) of the selection, sorted; without one (also before the
+    first, just after loading): the cursor's index twice."""
+    if not editor.has_selection():
+        return editor.index, editor.index
+    return tuple(sorted(editor.selection))
+
+
 def container_at(editor, cls, j1, j2):
     """(index, texel) of the innermost container of class cls whose
     content holds [j1, j2], or None."""
@@ -30,7 +38,7 @@ def container_at(editor, cls, j1, j2):
 def delimiter_at(editor):
     """(index, texel) of the Delimiter selected, or without a selection
     at the cursor (before or after it), or None."""
-    j1, j2 = sorted(editor.selection)
+    j1, j2 = sorted_selection(editor)
     found = texel_at(editor, j1, Delimiter)
     if j1 == j2 or found and found[0] == j1 == j2 - 1:
         return found
@@ -46,7 +54,7 @@ def replace(editor, i, texel, new):
 
 def selected_texel(editor):
     """A copy of the selection; None if it crosses container borders."""
-    j1, j2 = sorted(editor.selection)
+    j1, j2 = sorted_selection(editor)
     try:
         return editor.target.copy(j1, j2).texel
     except IndexError:
@@ -75,7 +83,7 @@ def select(editor, j1, j2):
 def content_selected(editor):
     """(index, group) whose whole content is selected (an empty group:
     the cursor in it), or None."""
-    j1, j2 = sorted(editor.selection)
+    j1, j2 = sorted_selection(editor)
     found = container_at(editor, MathGroup, j1, j2)
     if found is None or (j1, j2) != (found[0] + 1,
                                      found[0] + length(found[1]) - 1):
@@ -88,7 +96,7 @@ def index_target(editor):
     whose content is selected, or without a selection the innermost
     raised or lowered one around the cursor; None: they wrap the
     selection into a new one."""
-    j1, j2 = sorted(editor.selection)
+    j1, j2 = sorted_selection(editor)
     if j1 < j2:
         return content_selected(editor)
     found = None
@@ -101,7 +109,7 @@ def index_target(editor):
 def group_value(editor, key):
     """The kind or variant (key) at the cursor (the selection): of the
     innermost group holding it that sets it, else the default."""
-    j1, j2 = sorted(editor.selection)
+    j1, j2 = sorted_selection(editor)
     value = GROUP_DEFAULTS[key]
     for i1, i2, node in get_path(editor.target.texel, j1):
         if isinstance(node, MathGroup) and i1 < j1 and j2 < i2 \
@@ -115,7 +123,7 @@ def set_group(editor, key, value):
     innermost group around it, or the one whose content is selected; any
     other selection becomes a new group with it, still selected
     (develnotes/math_box_concept.md)."""
-    j1, j2 = sorted(editor.selection)
+    j1, j2 = sorted_selection(editor)
     if j1 == j2:
         found = container_at(editor, MathGroup, j1, j2)
         if found:
@@ -161,7 +169,7 @@ def set_pos(editor, pos):
     """The Position buttons: the group at the cursor (or whose content
     is selected) gets pos; another selection becomes a new group with
     it."""
-    j1, j2 = sorted(editor.selection)
+    j1, j2 = sorted_selection(editor)
     if j1 < j2:
         found = content_selected(editor)
     else:
@@ -172,7 +180,7 @@ def set_pos(editor, pos):
 def change_pos(editor, found, pos):
     """found (index, group) gets pos; None: the selection becomes a new
     group with it. Its content is selected afterwards."""
-    j1, j2 = sorted(editor.selection)
+    j1, j2 = sorted_selection(editor)
     content = selected_texel(editor)
     if found is None and content is None:
         return  # (across container borders)
@@ -192,7 +200,7 @@ def ungroup(editor, cls=MathGroup):
     """Ungroup the innermost group (or other container of class cls)
     holding the cursor (the selection): it is replaced by its content
     (selected) - an empty one deleted."""
-    j1, j2 = sorted(editor.selection)
+    j1, j2 = sorted_selection(editor)
     found = container_at(editor, cls, j1, j2)
     if found is None:
         return
@@ -226,7 +234,7 @@ def leave_group(editor):
 def make_group(editor):
     """The button Group: the selection becomes a new group, still
     selected (the panel enables it only for a suitable selection)."""
-    j1, j2 = sorted(editor.selection)
+    j1, j2 = sorted_selection(editor)
     content = selected_texel(editor)
     with editor.atomic():
         editor.remove_range(j1, j2)
@@ -237,7 +245,7 @@ def make_group(editor):
 def insert_display(editor):
     """Insert a displayed formula, the selection its content (not in
     math); the cursor goes to its end."""
-    j1, j2 = sorted(editor.selection)
+    j1, j2 = sorted_selection(editor)
     content = selected_texel(editor)
     if content is None or container_at(editor, MATH, j1, j2):
         return
@@ -317,11 +325,11 @@ def set_attributes(editor, cls, **attributes):
     the cursor (brackets: left, right, size; a bracket alone: char,
     size, side; a displayed formula: its number), in one undo step; the
     selection stays."""
-    j1, j2 = editor.selection
+    j1, j2 = editor.selection or (editor.index, editor.index)
     if cls is Delimiter:
         found = delimiter_at(editor)
     else:
-        found = container_at(editor, cls, *sorted(editor.selection))
+        found = container_at(editor, cls, *sorted_selection(editor))
     if found is None:
         return
     i, texel = found

@@ -2429,3 +2429,22 @@ def test_M_88():
         assert formulas_in(model) == ['\\frac{x}{y}']
     finally:
         close(frame)
+
+
+def test_M_89():
+    "M-89: no selection yet (just loaded): the Math panel shows the "
+    "element at the cursor, its commands work"
+    from .test_code import frame_with
+    from .guitest import close, click_button
+    frame = frame_with(Group([Text('a '), MathGroup(Text('x')), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        editor.set_index(model.get_text().index('x'))
+        editor.selection = None
+        panel.update()
+        assert path_names(panel) == ['Formula']
+        click_button(panel.buttons['fraction'])
+        assert formulas_in(model) == ['\\frac{}{}x']
+    finally:
+        close(frame)
