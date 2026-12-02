@@ -10,7 +10,7 @@ import re
 from ..textmodel.texeltree import Text, grouped
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
     Delimiter, Matrix, DisplayFormula, NAMES, VARIANT_TEX, MATHSTYLES, \
-    DELIMITER_TEX, ACCENTS, ENVIRONMENTS
+    DELIMITER_TEX, ACCENTS, ENVIRONMENTS, XARROWS
 from .symbols import SYMBOLS, DOTS_SPACES
 from ..mdelements.raw import RawIcon
 
@@ -30,6 +30,7 @@ INFIX = {'\\over': (True, ''), '\\atop': (False, ''),
          '\\choose': (False, '()'), '\\brace': (False, '{}'),
          '\\brack': (False, '[]')}
 DELIMITERS = {command: char for char, command in DELIMITER_TEX.items()}
+XARROW_CHARS = {name: char for char, name in XARROWS.items()}
 PLAIN_MATRICES = {'\\matrix': 'matrix', '\\pmatrix': 'pmatrix'}
 SIZES = ('big', 'Big', 'bigg', 'Bigg')
 SPECIAL = set('&#%~$')  # (alignment, macros ...: not ours)
@@ -344,6 +345,17 @@ def parse_list(tokens, ends, spaces=False):
             else:
                 add(Delimiter(char, size, side))
                 items.extend(inner)
+        elif token[1:] in XARROW_CHARS:  # \xrightarrow[under]{over}
+            under = []
+            if peek(tokens) == '[':
+                take(tokens)
+                under = parse_list(tokens, (']',))
+                take(tokens, ']')
+            over = argument(tokens)
+            add(XARROW_CHARS[token[1:]])
+            for label, pos in ((over, 'over'), (under, 'under')):
+                if label:
+                    items.append(group(label, pos=pos))
         elif token[1:] in ACCENTS:
             add(Accent(content(argument(tokens)), *ACCENTS[token[1:]]))
         elif token in TEXTS:

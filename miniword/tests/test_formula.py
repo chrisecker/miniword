@@ -2576,3 +2576,38 @@ def test_M_91():
             '\\begin{aligned}a & b \\\\ c & d\\end{aligned}']
     finally:
         close(frame)
+
+
+def test_M_92():
+    "M-92: stretchable arrows: \\xrightarrow[u]{o} ... is an arrow with "
+    "a limit over (under) it and comes back (LaTeX, TXL; \\overset{o}{\\to} "
+    "too); with a limit the arrow is as wide as its widest one and 0.6 em "
+    "(at least as wide as it is), the limits centred over it; without "
+    "one it stays as it is"
+    from ..formulas.latex import formula
+    from ..formulas.formula import formula_box, AtomBox, SignAtomBox, \
+        IndexBox
+    from ..io.txlio import dumps, loads
+    from ..textmodel.textmodel import TextModel
+    for source, back in (('A\\xrightarrow{f}B', 'A\\xrightarrow{f}B'),
+                         ('\\xleftarrow[g]{f}', '\\xleftarrow[g]{f}'),
+                         ('\\xRightarrow[n]{}', '\\xRightarrow[n]{}'),
+                         ('\\overset{a}{\\to}', '\\xrightarrow{a}')):
+        texel = formula(source)
+        assert texel.tex == back, source
+        model = TextModel()
+        model.texel = Group([texel, NL])
+        assert loads(dumps(model))[0].texel.childs[0].tex == back
+    style = Style(font_size=18)
+
+    def parts(source):
+        items = formula_box(formula(source), style).childs[1].items
+        return [(box, x) for box, x, _ in items
+                if isinstance(box, (AtomBox, SignAtomBox, IndexBox))]
+    (arrow, xa), (label, xl) = parts('\\xrightarrow{a+b+c+d}')
+    assert isinstance(arrow, SignAtomBox)
+    assert abs(arrow.width - label.width - 0.6 * 18) < 1.5  # (its ink)
+    assert abs(xa + arrow.width / 2 - xl - label.width / 2) < 0.01
+    (plain, _), = parts('\\to')
+    (short, _), _ = parts('\\xrightarrow{a}')
+    assert isinstance(plain, AtomBox) and short.width >= plain.width - 0.01

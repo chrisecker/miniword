@@ -319,6 +319,13 @@ CHAR_TEX = {'\u2026': 'ldots', '\u22ef': 'cdots', '\u22ee': 'vdots',
 # no atoms: the space between their neighbours stays
 SPACES = {'\u2009': 3 / 18, '\u205f': 4 / 18, '\u2004': 5 / 18,
           '\u2003': 1}
+# arrows stretched under and over their labels: LaTeX's \xrightarrow ...
+XARROWS = {'\u2192': 'xrightarrow', '\u2190': 'xleftarrow',
+           '\u2194': 'xleftrightarrow', '\u21d2': 'xRightarrow',
+           '\u21d0': 'xLeftarrow', '\u21d4': 'xLeftrightarrow',
+           '\u21a6': 'xmapsto', '\u21aa': 'xhookrightarrow',
+           '\u21a9': 'xhookleftarrow', '\u21c0': 'xrightharpoonup',
+           '\u21bd': 'xleftharpoondown'}
 SCRIPT_TEX = {'sup': '^', 'sub': '_', 'over': '^', 'under': '_',
               'presup': '^', 'presub': '_'}
 # brackets: their LaTeX (others as characters, char_tex), none: '.'
@@ -372,6 +379,7 @@ def tex(texel):
     op = False  # is the base a large operator?
     scripts = ''  # ^ and _ of the base so far
     pre, pre_end = '', 0  # its prescripts' ^ and _, their end
+    arrow, labels = None, {}  # an arrow base (XARROWS), its over, under
     for item in runs(texel):
         if is_script(item):
             script = SCRIPT_TEX[item.pos]
@@ -383,6 +391,14 @@ def tex(texel):
                 pre, pre_end = pre + script, pre_end + len(text)
                 continue
             limit = item.pos in ('over', 'under')
+            if limit and arrow and item.pos not in labels:
+                labels[item.pos] = group_tex(item)  # \xrightarrow[u]{o}
+                text = '\\' + XARROWS[arrow]
+                if 'under' in labels:
+                    text += '[%s]' % labels['under']
+                over = labels.get('over', '')
+                result = result[:start] + text + '{%s}' % over
+                continue
             if limit and not op:
                 text = '\\%sset{%s}{' % (item.pos, group_tex(item))
                 result = result[:start] + text + result[start:] + '}'
@@ -426,8 +442,11 @@ def tex(texel):
             continue
         base = text
         op = isinstance(item, str) and item[-1] in OPS
+        arrow, labels = None, {}
         if isinstance(item, str):  # (the base: its last character)
             base = char_tex(item[-1])
+            if item[-1] in XARROWS:
+                arrow = item[-1]
         result, scripts = tex_join(result, text), ''
         start = len(result) - len(base)
         pre, pre_end = '', start
@@ -937,7 +956,7 @@ def math_list(texel, style, device=None, level=0, foreign=None,
                                           for item in found
                                           if not is_script(item)
                                           and not is_space(item)])[1:])
-    for elem in found:
+    for at, elem in enumerate(found):
         if is_space(elem):  # (TeX: glue, the atoms' gap stays)
             box = SpaceBox(SPACES[elem[1]] * size, size, device)
             items.append((box, end, 0))
@@ -972,10 +991,21 @@ def math_list(texel, style, device=None, level=0, foreign=None,
             elif isinstance(elem, tuple):
                 box = atom_box(*elem, cls, atom_style, device,
                                level == DISPLAY)
+                labels = []  # (\xrightarrow: as wide as its labels)
+                if elem[1] in XARROWS and elem[0]['kind'] == 'variable':
+                    labels = labels_after(found, at)
+                if labels:
+                    width = 0.6 * size + max(
+                        index_box(label, style, device, max(level, 0) + 1,
+                                  foreign).width for label in labels)
+                    stretched = arrow_box(elem[1], width, size, device)
+                    # (its width the ink's: narrower than the glyph's)
+                    if stretched.width > box.width:
+                        box = stretched
             elif isinstance(elem, Delimiter):
                 height = FENCE_SIZES[elem.size] * size
-                box = DelimiterBox(delimiter_sign(elem.char, height, size,
-                                                  device), size, device)
+                box = SignAtomBox(delimiter_sign(elem.char, height, size,
+                                                 device), size, device)
             elif isinstance(elem, RawIcon):
                 box = RawBox(elem, atom_style, device)
             else:
@@ -1040,6 +1070,24 @@ def math_list(texel, style, device=None, level=0, foreign=None,
     if not items:
         items = [(PlaceholderBox(size, device), 0, 0)]
     return MathList(items, device)
+
+
+def labels_after(found, at):
+    """The limits (over, under) of the atom found[at]."""
+    labels = []
+    for item in found[at + 1:]:
+        if not is_script(item):
+            break
+        if item.pos in ('over', 'under'):
+            labels.append(item)
+    return labels
+
+
+def arrow_box(char, width, size, device=None):
+    """The SignAtomBox of an arrow stretched to width (\\xrightarrow)."""
+    s = size / math_font().face.upem
+    return SignAtomBox(GlyphRow(h_stretched(char, width / s), size, device),
+                       size, device)
 
 
 def limits_of(atom, level):
@@ -1448,8 +1496,9 @@ def delimiter_sign(char, height, size, device=None, centred=True):
     return SignBox(sign, size, lift, device)
 
 
-class DelimiterBox(MathBox):
-    """A Delimiter: its sign; one index, as the texel."""
+class SignAtomBox(MathBox):
+    """A sign as an atom (a Delimiter, a stretched arrow): one index, as
+    the texel."""
 
     def __init__(self, sign, size, device=None):
         if device is not None:
