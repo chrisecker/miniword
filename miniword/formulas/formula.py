@@ -203,6 +203,9 @@ class Matrix(Container):
         self.ncols, self.align, self.kind = ncols, align, kind
         self.compute_weights()
 
+    def set_kind(self, kind):  # (for editor.set_texel_attributes)
+        return changed(self, 'kind', kind)
+
 
 def column_align(matrix, k):
     """The alignment of column k: as set, else c (aligned: r and l by

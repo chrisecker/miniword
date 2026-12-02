@@ -2521,3 +2521,58 @@ def test_M_90():
     finally:
         close(frame)
     generate(Group([Matrix([Text('a')]), NL]))  # (alone in the text)
+
+
+def test_M_91():
+    "M-91: the Math panel at a matrix: Row and Column (Insert under or "
+    "right of the cursor's, Delete it; not the last), the cursor's "
+    "column's Align, Kind - each in one undo step, the cursor in the "
+    "cell (a new one: in it)"
+    from .test_code import frame_with
+    from .guitest import close, click_button
+    from ..formulas.latex import formula
+    frame = frame_with(Group([Text('a '), formula(
+        '\\begin{matrix}a&b\\\\c&d\\end{matrix}'), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        editor.set_index(model.get_text().index('b'))
+        panel.update()
+        assert path_names(panel) == ['Formula', 'Matrix']
+        assert rows_shown(panel) == ['matrix_row', 'matrix_column',
+                                     'matrix_align', 'matrix_kind']
+        insert_row, delete_row = panel.matrix_buttons['row']
+        insert_column, delete_column = panel.matrix_buttons['column']
+        click_button(insert_row)
+        editor.insert_text('x')  # (in the new cell)
+        assert formulas_in(model) == [
+            '\\begin{matrix}a & b \\\\  & x \\\\ c & d\\end{matrix}']
+        click_button(insert_column)
+        assert formulas_in(model) == [
+            '\\begin{matrix}a & b &  \\\\  & x &  \\\\ c & d & '
+            '\\end{matrix}']
+        panel.matrix_align.SetSelection(0)  # (Left)
+        panel.matrix_align.ProcessEvent(wx.CommandEvent(
+            wx.wxEVT_CHOICE, panel.matrix_align.GetId()))
+        assert formulas_in(model)[0].startswith('\\begin{array}{ccl}')
+        editor.undo()
+        # (undo puts the cursor after it) into the new column, x's row
+        editor.set_index(model.get_text().index('x') + 2)
+        click_button(delete_column)
+        click_button(delete_row)
+        assert formulas_in(model) == [
+            '\\begin{matrix}a & b \\\\ c & d\\end{matrix}']
+        panel.matrix_kind.SetSelection(1)  # (Aligned)
+        panel.matrix_kind.ProcessEvent(wx.CommandEvent(
+            wx.wxEVT_CHOICE, panel.matrix_kind.GetId()))
+        assert formulas_in(model) == [
+            '\\begin{aligned}a & b \\\\ c & d\\end{aligned}']
+        assert panel.matrix_align.GetSelection() == 0  # (b: left)
+        click_button(delete_column)
+        assert formulas_in(model) == ['\\begin{aligned}a \\\\ c\\end{aligned}']
+        assert not delete_column.IsEnabled()
+        editor.undo()
+        assert formulas_in(model) == [
+            '\\begin{aligned}a & b \\\\ c & d\\end{aligned}']
+    finally:
+        close(frame)

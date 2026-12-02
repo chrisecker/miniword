@@ -12,7 +12,7 @@ from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
     Delimiter, Matrix, DisplayFormula, MATH, MATHSTYLES, is_script, NAMES, \
-    GROUP_DEFAULTS, VARIANT_TEX, ACCENTS, changed
+    GROUP_DEFAULTS, VARIANT_TEX, ACCENTS, changed, column_align
 from .symbols import SYMBOLS
 from ..mdelements import texel_at
 
@@ -318,6 +318,111 @@ def insert_matrix(editor):
     n = length(content)
     insert_math(editor, Matrix([content if n else None, None, None, None],
                                2), 1 + n)
+
+
+def matrix_cell(editor):
+    """(index, matrix, k) of the innermost matrix at the cursor and its
+    cell k holding the cursor, or None."""
+    j = sorted_selection(editor)[0]
+    found = container_at(editor, Matrix, j, j)
+    if found is None:
+        return None
+    i, matrix = found
+    start = i + 1
+    for k, cell in enumerate(matrix.childs[1::2]):
+        if start <= j <= start + length(cell):
+            return i, matrix, k
+        start += length(cell) + 1
+
+
+def aligns(matrix):
+    """The alignment of each column of matrix."""
+    return [column_align(matrix, c) for c in range(matrix.ncols)]
+
+
+def replace_matrix(editor, i, matrix, cells, ncols, columns, k):
+    """Replace matrix at i by one of cells, ncols a row, columns the
+    alignment of each column, in one undo step; the cursor goes into cell
+    k."""
+    align = ''.join(columns)
+    if columns == aligns(Matrix([], ncols, '', matrix.kind)):
+        align = ''  # (the default of its kind)
+    new = Matrix(cells, ncols, align, matrix.kind)
+    editor.replace_texel(editor.abs_idx(i), matrix, new)
+    editor.set_index(i + 1 + sum(length(cell) + 1
+                                 for cell in new.childs[1:2 * k:2]))
+
+
+def insert_row(editor):
+    """Insert an empty row under the cursor's (in a matrix)."""
+    found = matrix_cell(editor)
+    if found is None:
+        return
+    i, matrix, k = found
+    n, cells = matrix.ncols, matrix.childs[1::2]
+    at = (k // n + 1) * n
+    replace_matrix(editor, i, matrix, cells[:at] + [None] * n + cells[at:],
+                   n, aligns(matrix), at + k % n)
+
+
+def delete_row(editor):
+    """Delete the cursor's row (not the last one)."""
+    found = matrix_cell(editor)
+    if found is None:
+        return
+    i, matrix, k = found
+    n, cells = matrix.ncols, matrix.childs[1::2]
+    if len(cells) == n:
+        return  # (the last row)
+    r = k // n
+    rows = len(cells) // n
+    replace_matrix(editor, i, matrix, cells[:r * n] + cells[r * n + n:],
+                   n, aligns(matrix), min(r, rows - 2) * n + k % n)
+
+
+def insert_column(editor):
+    """Insert an empty column right of the cursor's (in a matrix)."""
+    found = matrix_cell(editor)
+    if found is None:
+        return
+    i, matrix, k = found
+    n, cells = matrix.ncols, matrix.childs[1::2]
+    r, c = divmod(k, n)
+    new = []
+    for x in range(0, len(cells), n):
+        new += cells[x:x + c + 1] + [None] + cells[x + c + 1:x + n]
+    columns = aligns(matrix)
+    # the new column aligned as is the default of its kind there
+    columns.insert(c + 1, column_align(Matrix(kind=matrix.kind), c + 1))
+    replace_matrix(editor, i, matrix, new, n + 1, columns,
+                   r * (n + 1) + c + 1)
+
+
+def delete_column(editor):
+    """Delete the cursor's column (not the last one)."""
+    found = matrix_cell(editor)
+    if found is None or found[1].ncols == 1:
+        return  # (none, the last column)
+    i, matrix, k = found
+    n, cells = matrix.ncols, matrix.childs[1::2]
+    r, c = divmod(k, n)
+    new = [cell for x, cell in enumerate(cells) if x % n != c]
+    columns = aligns(matrix)
+    del columns[c]
+    replace_matrix(editor, i, matrix, new, n - 1, columns,
+                   r * (n - 1) + min(c, n - 2))
+
+
+def set_column_align(editor, align):
+    """The cursor's column gets align (l, c or r)."""
+    found = matrix_cell(editor)
+    if found is None:
+        return
+    i, matrix, k = found
+    columns = aligns(matrix)
+    columns[k % matrix.ncols] = align
+    replace_matrix(editor, i, matrix, matrix.childs[1::2], matrix.ncols,
+                   columns, k)
 
 
 def insert_accent(editor, name):
