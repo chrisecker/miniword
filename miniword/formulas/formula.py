@@ -776,7 +776,9 @@ class PlaceholderBox(Box):
 
 class MathList(Box):
     """A formula's content: its boxes in text order, each at its x and
-    raised by its shift (a superscript) or lowered (a subscript)."""
+    raised by its shift (a superscript) or lowered (a subscript); breaks:
+    where a line may break (the index of an item; see formula_parts)."""
+    breaks = ()
 
     def __init__(self, items, device=None):
         if device is not None:
@@ -833,6 +835,49 @@ class IndexBox(SlotBox):
 
 class FormulaBox(SlotBox):
     """An inline formula: its separators and content (unbroken)."""
+
+
+class FormulaPart(MathList):
+    """A part of an inline formula broken across lines (formula_parts):
+    its boxes, the first part's with the separator before, the last
+    part's with the one after; formula: the whole, parts: all."""
+    break_after = True  # (the last part: False)
+
+
+def formula_parts(box):
+    """The parts of a FormulaBox to break across lines (TeX: after a
+    relation or a binary operator on its top level), else [box]. Side by
+    side they are the formula: the gap after a part belongs to it."""
+    if type(box) is not FormulaBox or not box.childs[1].breaks:
+        return [box]
+    start, content, end = box.childs
+    items = content.items
+    cuts = [0] + list(content.breaks) + [len(items)]
+    edges = [0] + [items[k][1] for k in content.breaks] + [content.width]
+    parts = []
+    for k1, k2, x1, x2 in zip(cuts, cuts[1:], edges, edges[1:]):
+        part = [(b, x - x1, shift) for b, x, shift in items[k1:k2]]
+        if k1 == 0:
+            part.insert(0, (start, 0, 0))
+        if k2 == len(items):
+            part.append((end, x2 - x1, 0))
+        parts.append(FormulaPart(part, box.device))
+        parts[-1].width = x2 - x1
+        parts[-1].formula, parts[-1].parts = box, parts
+    parts[-1].break_after = False
+    return parts
+
+
+def joined(line):
+    """line (its boxes) with the parts of a formula that are all in it
+    as the formula again (not broken)."""
+    result = []
+    for box in line:
+        result.append(box)
+        if isinstance(box, FormulaPart) and box is box.parts[-1] \
+                and result[-len(box.parts):] == box.parts:
+            result[-len(box.parts):] = [box.formula]
+    return result
 
 
 def atoms(texel, style=GROUP_DEFAULTS):
@@ -951,6 +996,7 @@ def math_list(texel, style, device=None, level=0, foreign=None,
     top, bottom = 0, 0  # how far it and its limits reach up, down
     start = 0  # where its sup and sub begin
     stacked = False
+    breaks = []  # (see MathList)
     found = list(atoms(texel, style))
     atom_classes = iter(fixed([before] + [item_class(item, style)
                                           for item in found
@@ -1010,6 +1056,8 @@ def math_list(texel, style, device=None, level=0, foreign=None,
                 box = RawBox(elem, atom_style, device)
             else:
                 box = foreign_box(elem, size, device, foreign)
+            if prev in ('rel', 'bin'):  # (a line may break after it)
+                breaks.append(len(items))
             base_k = len(items)
             items.append((box, x, 0))
             end, prev = x + box.width, cls
@@ -1069,7 +1117,9 @@ def math_list(texel, style, device=None, level=0, foreign=None,
         end = max(end, x + box.width)
     if not items:
         items = [(PlaceholderBox(size, device), 0, 0)]
-    return MathList(items, device)
+    box = MathList(items, device)
+    box.breaks = breaks
+    return box
 
 
 def labels_after(found, at):
@@ -1684,7 +1734,7 @@ def place_at(box, i, x, y):
             found = place_at(child, i - j1, x1, y1)
             if found:
                 return found
-    if type(box) is MathList:  # (not a fraction or root)
+    if type(box) in (MathList, FormulaPart):  # (not a fraction or root)
         return x, y, box
     return None
 

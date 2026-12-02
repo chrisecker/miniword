@@ -75,17 +75,13 @@ def test_M_4():
 
 
 def test_M_5():
-    "M-5: in a paragraph the formula is one box on the baseline, not "
-    "broken; an empty one shows a placeholder"
+    "M-5: in a paragraph the formula is one box on the baseline (not "
+    "broken, see M-93); an empty one shows a placeholder"
     box, records = formula_box('a+b')
     assert box.height > 0 and box.depth >= 0
     assert len(box) == length(MathGroup.from_text('a+b'))
     empty, _ = formula_box('')
     assert empty.width > 0  # the placeholder
-    long, records = formula_box('a+b+c+d+e+f+g', width=20)
-    rows = [row for row, *_ in records
-            if any(isinstance(b, FormulaBox) for b in row.childs)]
-    assert len(rows) == 1  # not broken
 
 
 def test_M_6():
@@ -2611,3 +2607,29 @@ def test_M_92():
     (plain, _), = parts('\\to')
     (short, _), _ = parts('\\xrightarrow{a}')
     assert isinstance(plain, AtomBox) and short.width >= plain.width - 0.01
+
+
+def test_M_93():
+    "M-93: a formula in the text longer than the line breaks after a "
+    "relation or a binary operator on its top level (TeX), not in "
+    "brackets; its parts have its length; one not broken is one box as "
+    "before; the cursor's frame in the part holding it"
+    from ..formulas.latex import formula
+    from ..formulas.formula import FormulaPart, FenceBox, place_at
+    texel = formula('a+b=c\\cdot\\left(x+y\\right)-d')
+    records = flat(generate(doc(par('a ', texel, ' b')), width=40)[0])
+    rows = [[b for b in row.childs if isinstance(b, FormulaPart)]
+            for row, *_ in records]
+    rows = [parts for parts in rows if parts]
+    assert len(rows) > 1
+    parts = [b for row in rows for b in row]
+    assert sum(len(b) for b in parts) == length(texel)
+    assert all(isinstance(b.items[-1][0], AtomBox)
+               and b.items[-1][0].char in '+=\u22c5-' for b in parts[:-1])
+    assert sum(isinstance(box, FenceBox)  # (brackets whole, in one)
+               for b in parts for box, _, _ in b.items) == 1
+    assert place_at(parts[1], 1, 0, 0)[2] is parts[1]  # (the frame's)
+    records = flat(generate(doc(par('a ', texel, ' b')), width=400)[0])
+    assert not any(isinstance(b, FormulaPart)
+                   for row, *_ in records for b in row.childs)
+

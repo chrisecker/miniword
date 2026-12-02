@@ -16,15 +16,16 @@ from ..textmodel.texeltree import length
 from ..layout.boxes import find_box_at
 from ..textmodel.utils import get_path
 from .formula import MathGroup, MATH, FormulaBox, RootBox, FractionBox, \
-    ScriptBox, Fence, FenceBox, AccentBox, MatrixBox, DisplayBox, place_at
+    ScriptBox, Fence, FenceBox, AccentBox, MatrixBox, DisplayBox, place_at, \
+    FormulaPart
 from .commands import container_at, step_index, ungroup, leave_group, \
     complete, replace_command, completions, group_value
 from .popup import CommandList
 from ..mdelements.code import code_at
 
 # the boxes of math elements in a row
-ROW_BOXES = (FormulaBox, RootBox, FractionBox, ScriptBox, FenceBox,
-             AccentBox, MatrixBox, DisplayBox)
+ROW_BOXES = (FormulaBox, FormulaPart, RootBox, FractionBox, ScriptBox,
+             FenceBox, AccentBox, MatrixBox, DisplayBox)
 
 STEPS = {'move_par_up': 1, 'move_par_down': -1}
 
@@ -60,6 +61,9 @@ class FormulaController(ElementController):
             return
         found = find_box_at(canvas.layout, editor.abs_idx(outer[0]),
                             ROW_BOXES, editor.flow)
+        if found and isinstance(found[2], FormulaPart):  # (broken: its part)
+            found = find_box_at(canvas.layout, editor.abs_idx(i),
+                                (FormulaPart,), editor.flow)
         if found is None:
             return
         j, (x, y), box = found

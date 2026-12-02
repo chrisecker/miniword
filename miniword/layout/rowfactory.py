@@ -61,7 +61,7 @@ from ..mdelements.code import CodeBox, shown
 from ..mdelements.raw import Raw, RawIconBox, LABELS
 from ..formulas.formula import formula_box, index_alone_box, \
     fraction_box, root_box, fence_box, accent_box, display_box, math_list, \
-    matrix_box
+    matrix_box, formula_parts, joined
 from .page import ForceBreakBox, Page, FootnoteBox
 from .testdevice import TESTDEVICE
 from .counters import set_counter, inc_counter, format_number, copy_counters
@@ -362,6 +362,8 @@ class RowFactory(Factory):
         boxes = [self.limit(self.create_box(elem, p),
                             min(width_first, width_rest))
                  for elem in texels]
+        # inline formulas in parts: a line may break between them
+        boxes = [part for box in boxes for part in formula_parts(box)]
         alignment = p['alignment']
         # A forced line break (BR/ForceBreakBox) always ends its own
         # line, even if more would still fit - each segment after one
@@ -386,8 +388,8 @@ class RowFactory(Factory):
             for sub in split_at_breaks(segment):
                 w_first = width_first if len(lines) in starts \
                     else width_rest
-                lines.extend(simple_linewrap(sub, w_first, width_rest,
-                                             hyphenate=hyphenate))
+                lines.extend(joined(line) for line in simple_linewrap(
+                    sub, w_first, width_rest, hyphenate=hyphenate))
         n = len(lines)
         starts.add(n)
 
