@@ -61,7 +61,7 @@ from ..mdelements.code import CodeBox, shown
 from ..mdelements.raw import Raw, RawIconBox, LABELS
 from ..formulas.formula import formula_box, index_alone_box, \
     fraction_box, root_box, fence_box, accent_box, display_box, math_list, \
-    matrix_box, formula_parts, joined
+    matrix_box, enclose_box, formula_parts, joined
 from .page import ForceBreakBox, Page, FootnoteBox
 from .testdevice import TESTDEVICE
 from .counters import set_counter, inc_counter, format_number, copy_counters
@@ -251,6 +251,11 @@ class Factory:
         style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
         return accent_box(texel, style, self.device, 0,
                           self.foreign(parstyle))
+
+    def Enclose_handler(self, texel, parstyle):
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
+        return enclose_box(texel, style, self.device, 0,
+                           self.foreign(parstyle))
 
     def Matrix_handler(self, texel, parstyle):
         style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)

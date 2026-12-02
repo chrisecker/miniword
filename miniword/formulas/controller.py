@@ -17,7 +17,7 @@ from ..layout.boxes import find_box_at
 from ..textmodel.utils import get_path
 from .formula import MathGroup, MATH, FormulaBox, RootBox, FractionBox, \
     ScriptBox, Fence, FenceBox, AccentBox, MatrixBox, DisplayBox, place_at, \
-    FormulaPart
+    FormulaPart, EncloseBox
 from .commands import container_at, step_index, ungroup, leave_group, \
     complete, replace_command, completions, group_value
 from .popup import CommandList
@@ -25,7 +25,7 @@ from ..mdelements.code import code_at
 
 # the boxes of math elements in a row
 ROW_BOXES = (FormulaBox, FormulaPart, RootBox, FractionBox, ScriptBox,
-             FenceBox, AccentBox, MatrixBox, DisplayBox)
+             FenceBox, AccentBox, EncloseBox, MatrixBox, DisplayBox)
 
 STEPS = {'move_par_up': 1, 'move_par_down': -1}
 

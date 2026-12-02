@@ -11,8 +11,8 @@ import unicodedata
 from ..textmodel.texeltree import Text, grouped, length
 from ..textmodel.styles import set_properties
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
-    Delimiter, Matrix, DisplayFormula, NAMES, VARIANT_TEX, MATHSTYLES, \
-    DELIMITER_TEX, ACCENTS, ENVIRONMENTS, XARROWS
+    Enclose, ENCLOSURES, Delimiter, Matrix, DisplayFormula, NAMES, \
+    VARIANT_TEX, MATHSTYLES, DELIMITER_TEX, ACCENTS, ENVIRONMENTS, XARROWS
 from .symbols import SYMBOLS, DOTS_SPACES
 from ..mdelements.raw import RawIcon
 
@@ -401,6 +401,8 @@ def parse_list(tokens, ends, spaces=False):
             for label, pos in ((over, 'over'), (under, 'under')):
                 if label:
                     items.append(group(label, pos=pos))
+        elif token[1:] in ENCLOSURES:  # \boxed, \cancel ...
+            add(Enclose(content(argument(tokens)), token[1:]))
         elif token[1:] in ACCENTS:
             add(Accent(content(argument(tokens)), *ACCENTS[token[1:]]))
         elif token in TEXTS:

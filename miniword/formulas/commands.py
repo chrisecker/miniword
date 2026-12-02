@@ -11,8 +11,9 @@ from functools import partial
 from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
-    Delimiter, Matrix, DisplayFormula, MATH, MATHSTYLES, is_script, NAMES, \
-    GROUP_DEFAULTS, VARIANT_TEX, ACCENTS, changed, column_align
+    Enclose, ENCLOSURES, Delimiter, Matrix, DisplayFormula, MATH, \
+    MATHSTYLES, is_script, NAMES, GROUP_DEFAULTS, VARIANT_TEX, ACCENTS, \
+    changed, column_align
 from .symbols import SYMBOLS
 from ..mdelements import texel_at
 
@@ -68,7 +69,7 @@ def insert_math(editor, texel, offset):
     with editor.atomic():
         editor.remove()
         i = editor.index
-        if not isinstance(texel, (Fraction, Root, Fence, Accent)) \
+        if not isinstance(texel, (Fraction, Root, Fence, Accent, Enclose)) \
                 and container_at(editor, MATH, i, i) is None:
             texel, offset = MathGroup(texel), offset + 1
         editor.insert_texel(texel)
@@ -299,14 +300,18 @@ def insert_root(editor):
     insert_math(editor, Root(radicand if n else None), 1 + n)
 
 
-def insert_fence(editor):
-    """Insert brackets (outside math alone in the text): the selection
-    becomes their content, the cursor goes after it."""
+def insert_around(editor, make):
+    """Insert make(content) - brackets, an accent ... (outside math alone
+    in the text): the selection becomes its content, the cursor goes
+    after it."""
     content = selected_texel(editor)
     if content is None:
         return  # (across container borders)
     n = length(content)
-    insert_math(editor, Fence(content if n else None), 1 + n)
+    insert_math(editor, make(content if n else None), 1 + n)
+
+
+insert_fence = partial(insert_around, make=Fence)
 
 
 def insert_matrix(editor):
@@ -425,17 +430,6 @@ def set_column_align(editor, align):
                    columns, k)
 
 
-def insert_accent(editor, name):
-    """Insert the accent of LaTeX's \\name (outside math alone in the
-    text): the selection becomes its content, the cursor goes after it."""
-    content = selected_texel(editor)
-    if content is None:
-        return  # (across container borders)
-    n = length(content)
-    insert_math(editor, Accent(content if n else None, *ACCENTS[name]),
-                1 + n)
-
-
 def set_attributes(editor, cls, **attributes):
     """Change the attributes of the innermost element of class cls at
     the cursor (brackets: left, right, size; a bracket alone: char,
@@ -472,8 +466,10 @@ def set_degree(editor, on):
 
 # commands inserting an element
 STRUCTURES = {'frac': insert_fraction, 'sqrt': insert_root}
-STRUCTURES.update((name, partial(insert_accent, name=name))
-                  for name in ACCENTS)
+STRUCTURES.update((name, partial(insert_around, make=partial(
+    Accent, char=char, side=side))) for name, (char, side) in ACCENTS.items())
+STRUCTURES.update((name, partial(insert_around, make=partial(
+    Enclose, notation=name))) for name in ENCLOSURES)
 
 # commands inserting an empty group with an attribute: key, value
 GROUPS = {command: ('variant', variant)

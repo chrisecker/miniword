@@ -357,7 +357,7 @@ Container (e.g. table). The property block and slots are all optional.
 - The type is lower case: `"table"`, `"code"`, `"raw"`. Files written before 2026-11 use
   `"Table"` and `"Code"`; they are still read. Formula containers keep their
   names: `"MathGroup"`, `"Frac"`, `"Root"`, `"Fence"`, `"Accent"`,
-  `"Matrix"`, `"DisplayFormula"`.
+  `"Enclose"`, `"Matrix"`, `"DisplayFormula"`.
 - The `{…}` block carries both style properties and structural parameters.
 - Each slot is enclosed in `[…]` and contains a sequence of elements.
 - The number of rows in a table is implicit from the slot count and `ncols`.
@@ -490,6 +490,13 @@ braces and the wide accents (`\widehat`) grow with the content.
 | --------- | -------- | ----------- |
 | `char`    | —        | The accent, a character: a combining one for the accents of letters, written as an escape (`"\u0302"` for `\hat`), `"→"`, `"⏞"` ... |
 | `side`    | `"over"` | `"over"` or `"under"` |
+
+**`C("Enclose", {…}, [content])`**: the content framed or struck
+through.
+
+| Parameter  | Default   | Description |
+| ---------- | --------- | ----------- |
+| `notation` | `"boxed"` | The LaTeX command: `"boxed"` (a frame), `"cancel"` (struck through from bottom left to top right), `"bcancel"` (from top left to bottom right), `"xcancel"` (both) |
 
 **`C("Matrix", {ncols=…, …}, [cell], [cell], …)`**: cells in rows and
 columns, row by row, `ncols` cells a row (LaTeX `\begin{matrix}`,

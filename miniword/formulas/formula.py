@@ -1,7 +1,7 @@
 """
 Formulas (develnotes/math_plan.md): the texels MathGroup (a group, also
 an index or limit of the atom before it), Fraction, Root, Fence, Accent,
-Delimiter, Matrix and DisplayFormula, their LaTeX and their layout -
+Enclose, Delimiter, Matrix and DisplayFormula, their LaTeX and layout -
 characters as math atoms, set by TeX's rules with the font's MATH
 constants. Metrics and glyphs come from HarfBuzz only.
 """
@@ -132,6 +132,23 @@ class Fence(Container):
         return changed(self, 'size', size)
 
 
+class Enclose(Container):
+    """The content framed or struck through (MathML's menclose): its
+    notation is the LaTeX command - boxed, cancel (/), bcancel (\\),
+    xcancel (both)."""
+
+    def __init__(self, content=None, notation='boxed'):
+        self.childs = [NL, content or NULL_TEXEL, NL]
+        self.notation = notation
+        self.compute_weights()
+
+    def set_notation(self, notation):  # (for editor.set_texel_attributes)
+        return changed(self, 'notation', notation)
+
+
+ENCLOSURES = ('boxed', 'cancel', 'bcancel', 'xcancel')
+
+
 class Delimiter(Single):
     """A bracket of a fixed size (big ...) alone, no content: TeX's \\big/
     (side ''), \\bigl( (l), \\bigr) (r), \\bigm| (m); the side gives
@@ -246,8 +263,8 @@ class DisplayFormula(Container):
 
 
 # the math elements; each can also stand alone in the text
-MATH = (MathGroup, Fraction, Root, Fence, Accent, Delimiter, Matrix,
-        DisplayFormula)
+MATH = (MathGroup, Fraction, Root, Fence, Accent, Enclose, Delimiter,
+        Matrix, DisplayFormula)
 
 
 def elements(texel):
@@ -453,6 +470,8 @@ def tex(texel):
             text = accent_tex(item)
         elif isinstance(item, Matrix):
             text = matrix_tex(item)
+        elif isinstance(item, Enclose):
+            text = '\\%s{%s}' % (item.notation, tex(item.childs[1]))
         elif isinstance(item, Delimiter):
             text = '\\%s%s%s' % (item.size, item.side,
                                  delimiter_tex(item.char))
@@ -1095,6 +1114,8 @@ def math_list(texel, style, device=None, level=0, foreign=None,
                 box = accent_box(elem, style, device, level, foreign)
             elif isinstance(elem, Matrix):
                 box = matrix_box(elem, style, device, level, foreign)
+            elif isinstance(elem, Enclose):
+                box = enclose_box(elem, style, device, level, foreign)
             elif isinstance(elem, MathGroup):  # a group
                 box = FormulaBox([SepBox(size, device),
                                   math_list(elem.childs[1],
@@ -1731,6 +1752,48 @@ def accent_box(accent, style, device, level, foreign=None):
     return AccentBox([(SepBox(size, device), x, 0), (content, x, 0),
                      (SepBox(size, device), x + content.width, 0),
                      (sign, x + center - sign.width / 2, shift)], device)
+
+
+class EncloseBox(FenceBox):
+    """An Enclose: its content, the frame or strokes over it; its
+    separators at the content's ends (as brackets: clicks into it)."""
+    notation, thickness, color = 'boxed', 0, 'black'
+
+    def draw(self, x, y, gc):
+        MathList.draw(self, x, y, gc)
+        w, h, t = self.width, self.height + self.depth, self.thickness
+        device, color = self.device, self.color
+        if self.notation == 'boxed':
+            for rect in ((x, y, w, t), (x, y + h - t, w, t), (x, y, t, h),
+                         (x + w - t, y, t, h)):
+                device.fill_rect(*rect, color, gc)
+        if self.notation in ('cancel', 'xcancel'):
+            device.draw_line(x, y + h, x + w, y, 1, gc, color)
+        if self.notation in ('bcancel', 'xcancel'):
+            device.draw_line(x, y, x + w, y + h, 1, gc, color)
+
+
+def enclose_box(enclose, style, device, level, foreign=None):
+    """The EncloseBox of enclose at level: boxed - a frame as thick as a
+    fraction's rule, 0.3 em around the content (TeX: \\fboxsep 3pt);
+    struck through - the strokes from corner to corner of the content;
+    in the colour of the text around."""
+    font = math_font()
+    size = style['font_size'] * scale(level)
+    content = math_list(enclose.childs[1], style, device, level, foreign)
+    pad = 0
+    thickness = font.get_math_constant(C.FRACTION_RULE_THICKNESS) \
+        * size / font.face.upem
+    if enclose.notation == 'boxed':
+        pad = 0.3 * size + thickness
+    end = pad + content.width
+    box = EncloseBox([(SepBox(size, device), pad, 0), (content, pad, 0),
+                      (SepBox(size, device), end, 0)], device)
+    box.width = end + pad
+    box.height, box.depth = content.height + pad, content.depth + pad
+    box.notation, box.thickness = enclose.notation, thickness
+    box.color = style.get('color', 'black')
+    return box
 
 
 class MatrixBox(MathList):

@@ -2678,3 +2678,52 @@ def test_M_95():
                          ('\\textcolor{red}{\\frac{a}{b}}',
                           '\\frac{\\textcolor{red}{a}}{\\textcolor{red}{b}}')):
         assert formula(source).tex == back, source
+
+
+def test_M_96():
+    "M-96: Enclose: \\boxed, \\cancel, \\bcancel, \\xcancel come back (LaTeX, "
+    "TXL); Shift-Tab inserts one; boxed: a frame 0.3 em and a rule's "
+    "thickness around the content, struck through: as wide as it; the "
+    "panel's Kind switches it; alone in the text laid out"
+    from ..formulas.latex import formula
+    from ..formulas.formula import Enclose, EncloseBox, ENCLOSURES, \
+        formula_box, math_font, C
+    from ..io.txlio import dumps, loads
+    from ..textmodel.textmodel import TextModel
+    from .test_code import frame_with
+    from .guitest import close
+    for name in ENCLOSURES:
+        source = '\\%s{x+1}' % name
+        texel = formula(source)
+        assert texel.tex == source
+        model = TextModel()
+        model.texel = Group([texel, NL])
+        assert loads(dumps(model))[0].texel.childs[0].tex == source
+    assert tab('\\boxed', shift=True)[2] == ['x\\boxed{}']
+    style = Style(font_size=18)
+
+    def parts(source):
+        box = formula_box(formula(source), style).childs[1].items[0][0]
+        return box, box.items[1][0]
+    font = math_font()
+    rule = font.get_math_constant(C.FRACTION_RULE_THICKNESS) \
+        * 18 / font.face.upem
+    box, content = parts('\\boxed{a}')
+    assert isinstance(box, EncloseBox)
+    assert abs(box.width - content.width - 2 * (0.3 * 18 + rule)) < 0.01
+    box, content = parts('\\cancel{a}')
+    assert box.width == content.width
+    frame = frame_with(Group([Text('t '), formula('\\boxed{x}'), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        editor.set_index(model.get_text().index('x'))
+        panel.update()
+        assert path_names(panel) == ['Formula', 'Enclosure']
+        panel.notation.SetSelection(3)  # (Strike X)
+        panel.notation.ProcessEvent(wx.CommandEvent(
+            wx.wxEVT_CHOICE, panel.notation.GetId()))
+        assert formulas_in(model) == ['\\xcancel{x}']
+    finally:
+        close(frame)
+    generate(Group([Enclose(Text('a')), NL]))  # (alone in the text)

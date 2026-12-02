@@ -8,7 +8,7 @@ Accents: $\hat{x}$, $\vec{v}$, $\widehat{xyz}$, $\overline{a+b}$ and $\underbrac
 
 Arrows over and under their labels: $A\xrightarrow{f}B$ and $\xleftarrow[n→∞]{g}$.
 
-Colour: $a+\textcolor{red}{b}=c$.
+Colour: $a+\textcolor{red}{b}=c$. Framed and struck through: $\boxed{E=mc^{2}}$ and $\cancel{x}$.
 
 Fractions: $\frac{a}{b}$, ${a\atop b}$, $\binom{n}{k}$, $\dfrac{a}{b}$ and $\tbinom{n}{k}$.
 

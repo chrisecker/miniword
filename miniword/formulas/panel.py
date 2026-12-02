@@ -13,7 +13,7 @@ from ..ui.buttonbar import ButtonBar, EVT_BUTTONBAR
 from ..ui.colours import colours
 from ..textmodel.utils import get_path
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
-    Delimiter, Matrix, DisplayFormula, MATH
+    Enclose, Delimiter, Matrix, DisplayFormula, MATH
 from .commands import container_at, delimiter_at, sorted_selection, \
     set_pos, insert_formula, insert_integral, insert_fraction, \
     insert_root, insert_fence, insert_matrix, matrix_cell, insert_row, \
@@ -79,6 +79,8 @@ MATRIX_BUTTONS = {
                            "cursor's"),
                           (delete_column, "Delete the cursor's column")))}
 ALIGNS = [('l', "Left"), ('c', "Center"), ('r', "Right")]
+NOTATIONS = [('boxed', "Box"), ('cancel', "Strike /"),
+             ('bcancel', "Strike \\"), ('xcancel', "Strike X")]
 KINDS = [('matrix', "Matrix"), ('aligned', "Aligned")]
 
 # a group's positions (icons/math_<pos>.svg): pos, its name; none
@@ -88,7 +90,8 @@ POSITION_NAMES = {'sup': "Superscript", 'sub': "Subscript",
                   'presup': "Presuperscript", 'presub': "Presubscript"}
 
 NAMES = {Fraction: "Fraction", Root: "Root", Fence: "Brackets",
-         Accent: "Accent", Delimiter: "Bracket", Matrix: "Matrix",
+         Accent: "Accent", Enclose: "Enclosure", Delimiter: "Bracket",
+         Matrix: "Matrix",
          DisplayFormula: "Display"}
 
 # the rows shown for the innermost element
@@ -97,6 +100,7 @@ ROWS = {MathGroup: ('position', 'kind', 'variant', 'mathstyle', 'ungroup'),
         Delimiter: tuple('delimiter_' + key for key in DELIMITER_CHOICES),
         Matrix: ('matrix_row', 'matrix_column', 'matrix_align',
                  'matrix_kind'),
+        Enclose: ('notation',),
         DisplayFormula: ('number', 'label')}
 
 
@@ -233,7 +237,7 @@ class MathPanel(SidePanel):
                                      ((width - dip(4)) // 2, dip(24)))
                 button.SetToolTip(tip)
                 button.Bind(wx.EVT_BUTTON, lambda event, f=command:
-                            self.on_matrix(f))
+                            self.on_command(f))
                 pair_sizer.Add(button, 0, wx.RIGHT, dip(4))
                 buttons.append(button)
             pair.SetSizer(pair_sizer)
@@ -242,7 +246,7 @@ class MathPanel(SidePanel):
         self.matrix_align = wx.Choice(self, size=(width, -1), choices=[
             name for _, name in ALIGNS])
         self.matrix_align.SetToolTip("The alignment of the cursor's column")
-        self.matrix_align.Bind(wx.EVT_CHOICE, lambda event: self.on_matrix(
+        self.matrix_align.Bind(wx.EVT_CHOICE, lambda event: self.on_command(
             set_column_align,
             ALIGNS[self.matrix_align.GetSelection()][0]))
         self.add_setting(sizer, 'matrix_align', "Align", self.matrix_align)
@@ -250,10 +254,16 @@ class MathPanel(SidePanel):
             name for _, name in KINDS])
         self.matrix_kind.SetToolTip("Aligned: pairs of columns, right and "
                                     "left aligned, as equations")
-        self.matrix_kind.Bind(wx.EVT_CHOICE, lambda event: self.on_matrix(
+        self.matrix_kind.Bind(wx.EVT_CHOICE, lambda event: self.on_command(
             set_attributes, Matrix,
             kind=KINDS[self.matrix_kind.GetSelection()][0]))
         self.add_setting(sizer, 'matrix_kind', "Kind", self.matrix_kind)
+        self.notation = wx.Choice(self, size=(width, -1), choices=[
+            name for _, name in NOTATIONS])
+        self.notation.Bind(wx.EVT_CHOICE, lambda event: self.on_command(
+            set_attributes, Enclose,
+            notation=NOTATIONS[self.notation.GetSelection()][0]))
+        self.add_setting(sizer, 'notation', "Kind", self.notation)
         self.numbered = wx.CheckBox(self)
         self.numbered.Bind(wx.EVT_CHECKBOX, lambda event: self.on_number())
         self.add_setting(sizer, 'number', "Number", self.numbered)
@@ -312,6 +322,9 @@ class MathPanel(SidePanel):
             rows = len(matrix.childs) // 2 // matrix.ncols
             self.matrix_buttons['row'][1].Enable(rows > 1)
             self.matrix_buttons['column'][1].Enable(matrix.ncols > 1)
+        elif isinstance(elem, Enclose):
+            select_value(self.notation, [value for value, _ in NOTATIONS],
+                         elem.notation)
         elif isinstance(elem, DisplayFormula):
             self.numbered.SetValue(elem.number is not None)
             self.number_label.ChangeValue(elem.number or '')
@@ -382,7 +395,7 @@ class MathPanel(SidePanel):
         set_attributes(self.editor, Delimiter, **{key: value})
         self.update()
 
-    def on_matrix(self, command, *args, **kw):
+    def on_command(self, command, *args, **kw):
         command(self.editor, *args, **kw)
         self.update()
 
