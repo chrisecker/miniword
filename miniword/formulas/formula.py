@@ -1,9 +1,9 @@
 """
 Formulas (develnotes/math_plan.md): the texels MathGroup (a group, also
-an index or limit of the atom before it), Fraction, Root, Fence, Accent
-and DisplayFormula, their LaTeX and their layout - characters as math
-atoms, set by TeX's rules with the font's MATH constants. Metrics and
-glyphs come from HarfBuzz only.
+an index or limit of the atom before it), Fraction, Root, Fence, Accent,
+Delimiter and DisplayFormula, their LaTeX and their layout - characters as
+math atoms, set by TeX's rules with the font's MATH constants. Metrics
+and glyphs come from HarfBuzz only.
 """
 
 import re
@@ -12,8 +12,8 @@ from copy import copy as shallow_copy
 import uharfbuzz as hb
 from ..core.respath import package_dir
 from ..core.styles import VPOS_SCALE, VPOS_RAISE, VPOS_LOWER
-from ..textmodel.texeltree import Container, Text, NL, NULL_TEXEL, \
-    length, get_text
+from ..textmodel.texeltree import Container, Single, Text, NL, \
+    NULL_TEXEL, length, get_text
 from ..textmodel.styles import updated_style
 from ..layout.boxes import Box, SingleBox, HBox, TextBox
 from ..layout.rect import Rect
@@ -127,6 +127,21 @@ class Fence(Container):
         return changed(self, 'size', size)
 
 
+class Delimiter(Single):
+    """A bracket of a fixed size (big ...) alone, no content: TeX's \\big/
+    (side ''), \\bigl( (l), \\bigr) (r), \\bigm| (m); the side gives
+    its spacing."""
+    text = '\ufffc'
+
+    def __init__(self, char='|', size='big', side='', style=None):
+        Single.__init__(self, style)
+        self.char, self.size, self.side = char, size, side
+
+
+# the side of a Delimiter: its atom class
+SIDE_CLASSES = {'': 'ord', 'l': 'open', 'r': 'close', 'm': 'rel'}
+
+
 class Accent(Container):
     """An accent: its character over or under the content (side),
     [NL, content, NL]; a character of STRETCHY as wide as the content."""
@@ -174,7 +189,7 @@ class DisplayFormula(Container):
 
 
 # the math elements; each can also stand alone in the text
-MATH = (MathGroup, Fraction, Root, Fence, Accent, DisplayFormula)
+MATH = (MathGroup, Fraction, Root, Fence, Accent, Delimiter, DisplayFormula)
 
 
 def elements(texel):
@@ -339,6 +354,9 @@ def tex(texel):
             text = fence_tex(item)
         elif isinstance(item, Accent):
             text = accent_tex(item)
+        elif isinstance(item, Delimiter):
+            text = '\\%s%s%s' % (item.size, item.side,
+                                 delimiter_tex(item.char))
         elif isinstance(item, (RawIcon, Raw)):  # (LaTeX we don't know)
             text = item.source
         elif isinstance(item, str):
@@ -370,12 +388,16 @@ def fence_tex(fence):
     content = tex(fence.childs[1])
     if fence.size == 'normal':
         return char_tex(left) + content + char_tex(right)
-    left = DELIMITER_TEX.get(left, char_tex(left))
-    right = DELIMITER_TEX.get(right, char_tex(right))
+    left, right = delimiter_tex(left), delimiter_tex(right)
     before, after = '\\left', '\\right'
     if fence.size != 'auto':
         before, after = '\\%sl' % fence.size, '\\%sr' % fence.size
     return tex_join(tex_join(before + left, content), after + right)
+
+
+def delimiter_tex(char):
+    """A bracket after \\left, \\bigl ... in LaTeX."""
+    return DELIMITER_TEX.get(char, char_tex(char))
 
 
 def accent_tex(accent):
@@ -717,6 +739,8 @@ def item_class(item, style=GROUP_DEFAULTS):
         return 'inner'
     if isinstance(item, Fence):
         return 'fence'  # (open to the left, close to the right)
+    if isinstance(item, Delimiter):
+        return SIDE_CLASSES[item.side]
     if isinstance(item, tuple):
         return atom_class(*item)
     if isinstance(item, MathGroup):
@@ -842,6 +866,10 @@ def math_list(texel, style, device=None, level=0, foreign=None):
             elif isinstance(elem, tuple):
                 box = atom_box(*elem, cls, atom_style, device,
                                level == DISPLAY)
+            elif isinstance(elem, Delimiter):
+                height = FENCE_SIZES[elem.size] * size
+                box = DelimiterBox(delimiter_sign(elem.char, height, size,
+                                                  device), size, device)
             elif isinstance(elem, RawIcon):
                 box = RawBox(elem, atom_style, device)
             else:
@@ -1269,17 +1297,9 @@ def fence_box(fence, style, device, level, foreign=None):
         height = FENCE_SIZES[fence.size] * size
     if fence.size == 'normal':
         height = 0
-    signs = []
-    for char in (fence.left, fence.right):
-        sign = [], 0, 0, 0.12 * font.face.upem  # (none: a gap)
-        lift = 0
-        if char:
-            sign = stretched(char, height / s)
-            _, top, bottom, _ = sign
-            if fence.size != 'normal':  # (centred; normal: as typed)
-                lift = axis - (top + bottom) / 2 * s
-        signs.append(SignBox(sign, size, lift, device))
-    left, right = signs
+    left, right = [delimiter_sign(char, height, size, device,
+                                  fence.size != 'normal')
+                   for char in (fence.left, fence.right)]
     x = left.width
     end = x + content.width
     box = FenceBox([(SepBox(size, device), x, 0), (left, 0, 0),
@@ -1287,6 +1307,36 @@ def fence_box(fence, style, device, level, foreign=None):
                     (right, end, 0)], device)
     box.left, box.right = left, right
     return box
+
+
+def delimiter_sign(char, height, size, device=None, centred=True):
+    """The SignBox of a bracket: char at least height tall, centred on the
+    math axis (else as typed); none (''): a small gap
+    (\\nulldelimiterspace)."""
+    font = math_font()
+    s = size / font.face.upem
+    if not char:
+        return SignBox(([], 0, 0, 0.12 * font.face.upem), size, 0, device)
+    sign = stretched(char, height / s)
+    lift = 0
+    if centred:
+        _, top, bottom, _ = sign
+        axis = font.get_math_constant(C.AXIS_HEIGHT) * s
+        lift = axis - (top + bottom) / 2 * s
+    return SignBox(sign, size, lift, device)
+
+
+class DelimiterBox(MathBox):
+    """A Delimiter: its sign; one index, as the texel."""
+
+    def __init__(self, sign, size, device=None):
+        if device is not None:
+            self.device = device
+        self.sign, self.size, self.width = sign, size, sign.width
+        self.height, self.depth = sign.height, sign.depth
+
+    def draw(self, x, y, gc):
+        self.sign.draw(x, y, gc)
 
 
 class AccentBox(MathList):

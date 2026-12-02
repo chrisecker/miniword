@@ -9,7 +9,8 @@ Anything else gives None: the source stays text.
 import re
 from ..textmodel.texeltree import Text, grouped
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
-    DisplayFormula, NAMES, VARIANT_TEX, MATHSTYLES, DELIMITER_TEX, ACCENTS
+    Delimiter, DisplayFormula, NAMES, VARIANT_TEX, MATHSTYLES, \
+    DELIMITER_TEX, ACCENTS
 from .symbols import SYMBOLS
 from ..mdelements.raw import RawIcon
 
@@ -232,12 +233,20 @@ def parse_list(tokens, ends, spaces=False):
             inner = parse_list(tokens, ('\\right',))
             take(tokens)
             add(Fence(content(inner), left, delimiter(tokens)))
-        elif token[1:-1] in SIZES and token[-1] == 'l':
-            left = delimiter(tokens)
-            inner = parse_list(tokens, (token[:-1] + 'r',))
-            take(tokens)
-            add(Fence(content(inner), left, delimiter(tokens),
-                      token[1:-1]))
+        elif token[1:] in SIZES or token[1:-1] in SIZES \
+                and token[-1] in 'lrm':
+            size = token[1:].rstrip('lrm')
+            side, char = token[len(size) + 1:], delimiter(tokens)
+            closing = '\\%sr' % size
+            inner = []  # (\bigl( without \bigr: alone, its content after)
+            if side == 'l':
+                inner = parse_list(tokens, (closing,) + ends)
+            if side == 'l' and peek(tokens) == closing:
+                take(tokens)
+                add(Fence(content(inner), char, delimiter(tokens), size))
+            else:
+                add(Delimiter(char, size, side))
+                items.extend(inner)
         elif token[1:] in ACCENTS:
             add(Accent(content(argument(tokens)), *ACCENTS[token[1:]]))
         elif token == '\\text':

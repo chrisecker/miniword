@@ -2292,3 +2292,43 @@ def test_M_85():
                     if isinstance(b, (type(box), IndexBox))]
     assert index[2] < -brace[0].depth + 0.01  # (under it)
     assert isinstance(formula('\\vec v').childs[1], Accent)
+
+
+def test_M_86():
+    "M-86: a bracket of a fixed size alone (Delimiter): \\big/, \\bigm| "
+    "in brackets, \\bigl( without \\bigr) - LaTeX and TXL come back; as "
+    "tall as in brackets; \\bigm spaced as a relation; alone in the text "
+    "(laid out, Markdown: $...$, no foreign content, nor a Raw)"
+    from ..formulas.latex import formula
+    from ..formulas.formula import Delimiter, Fence, formula_box, elements
+    from ..io.txlio import dumps, loads
+    from ..io.mdfilter import _load_mistune, _doc_to_md, _check_md
+    from ..textmodel.textmodel import TextModel
+    found = [t for t in elements(formula('\\bigg/\\bigl(a\\bigm|b').childs[1])
+             if isinstance(t, Delimiter)]
+    assert [(t.char, t.size, t.side) for t in found] \
+        == [('/', 'bigg', ''), ('(', 'big', 'l'), ('|', 'big', 'm')]
+    fence = formula('\\Bigl\\{x\\Bigm\\vert x>0\\Bigr\\}').childs[1]
+    assert isinstance(fence, Fence) and fence.size == 'Big'
+    for source in ('{a\\over b}\\bigg/c', '\\Bigl\\{x\\Bigm|x>0\\Bigr\\}',
+                   '\\bigl(a', 'a\\Bigr\\backslash'):
+        texel = formula(source)
+        assert texel.tex == source
+        model = TextModel()
+        model.texel = Group([texel, NL])
+        assert loads(dumps(model))[0].texel.childs[0].tex == source
+    style = Style(font_size=18)
+
+    def box(source):
+        return formula_box(formula(source), style)
+    assert abs(box('\\Big/').height + box('\\Big/').depth
+               - box('\\Bigl/\\Bigr.').height
+               - box('\\Bigl/\\Bigr.').depth) < 0.01
+    assert box('\\Big/').height > box('/').height
+    assert abs(box('a\\bigm|b').width - box('a\\big|b').width - 10) < 0.01
+    document = _load_mistune('')
+    document.textmodel.texel = Group([Text('a '), Delimiter('/', 'Big'),
+                                      formula('\\bigm|\\foo'), NL])
+    assert _doc_to_md(document) == 'a $\\Big/$$\\bigm|\\foo$\n'
+    assert _check_md(document) == []
+    generate(document.textmodel.texel)  # (no Delimiter_handler: an error)

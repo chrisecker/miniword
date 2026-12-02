@@ -61,7 +61,7 @@ from ..mdelements.checkbox import Checkbox
 from ..mdelements.raw import Raw, RawIcon
 from ..mdelements.code import Code
 from ..formulas.formula import MathGroup, Fraction, Root, Fence, \
-    Accent, DisplayFormula
+    Accent, Delimiter, DisplayFormula
 from ..textmodel.submodel import Footnote
 
 
@@ -132,6 +132,13 @@ def serialize_texel(texel, indent=0):
                 props['lang'] = texel.lang
             s = serialize_style(props)
             return '%sRAW(%r%s)' % (pad, texel.source, s and ', ' + s)
+
+        elif isinstance(texel, Delimiter):  # side only if one
+            props = dict(texel.style or {}, size=texel.size)
+            if texel.side:
+                props['side'] = texel.side
+            s = serialize_style(props)
+            return '%sDELIM(%r, %s)' % (pad, texel.char, s)
 
         elif isinstance(texel, (BR, Rule, Checkbox)):
             name = {BR: 'BR', Rule: 'HR', Checkbox: 'CB'}[type(texel)]
@@ -551,6 +558,11 @@ class _Parser:
             style = dict(text.style)
             lang = style.pop('lang', None)
             return RawIcon(text.text, lang, as_style(style) or None)
+        elif value == 'DELIM':
+            text = self.parse_text()  # DELIM("/", {size=..., side=...})
+            style = dict(text.style)
+            return Delimiter(text.text, style.pop('size', 'big'),
+                             style.pop('side', ''), as_style(style) or None)
         elif value == 'NL':
             return self.parse_newline()
         elif value == 'TAB':

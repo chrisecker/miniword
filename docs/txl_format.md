@@ -471,6 +471,15 @@ square root, or a root with a degree.
 | `right`   | `")"`    | Right bracket, likewise |
 | `size`    | `"auto"` | `"auto"` (as tall as the content), or a fixed height as in TeX: `"normal"`, `"big"`, `"Big"`, `"bigg"`, `"Bigg"` |
 
+**`DELIM("char", {size=…, side=…})`**: a bracket of a fixed height
+alone, without content, inside a formula: LaTeX `\big/` or the bar in
+`\bigl\{x \bigm| x>0\bigr\}`.
+
+| Parameter | Default | Description |
+| --------- | ------- | ----------- |
+| `size`    | `"big"` | `"big"`, `"Big"`, `"bigg"`, `"Bigg"` |
+| `side`    | `""`    | `""` (an ordinary character, `\big`), `"l"` opening (`\bigl`), `"r"` closing (`\bigr`), `"m"` a relation (`\bigm`); it sets the spacing |
+
 **`C("Accent", {…}, [content])`**: a character over or under the content,
 as LaTeX `\hat{x}`, `\overline{x}`, `\underbrace{x}`. Lines, arrows,
 braces and the wide accents (`\widehat`) grow with the content.

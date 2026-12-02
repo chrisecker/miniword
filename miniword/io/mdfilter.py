@@ -1131,11 +1131,15 @@ def _table_grid(node):
 
 def _formula_runs(texel):
     """The text runs of a formula's content texel, also in its
-    containers; None for a foreign texel (not a formula's element)."""
-    from miniword.formulas.formula import runs, MATH
+    containers; None for a foreign texel (not a formula's element; Raw
+    is its LaTeX)."""
+    from miniword.formulas.formula import runs, MATH, Delimiter
+    from miniword.mdelements.raw import Raw, RawIcon
     for item in runs(texel):
         if isinstance(item, str):
             yield item
+        elif isinstance(item, (Delimiter, Raw, RawIcon)):
+            continue  # (no slots)
         elif isinstance(item, MATH):
             for slot in item.childs[1::2]:
                 yield from _formula_runs(slot)

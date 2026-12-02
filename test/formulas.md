@@ -6,6 +6,8 @@ Inline: $E=mc^{2}$, $a^{2}+b^{2}=c^{2}$, $x_{1},\ldots,x_{n}$ and $α[x]*β$.
 
 Accents: $\hat{x}$, $\vec{v}$, $\widehat{xyz}$, $\overline{a+b}$ and $\underbrace{x+y}_{n}$.
 
+Brackets of a fixed size, also alone: $\Bigl\{x\Bigm|x>0\Bigr\}$ and $\frac{a}{b}\bigg/c$.
+
 Display math inside a paragraph: $$\sum_{i=1}^{n}i=\frac{n(n+1)}{2}$$ and on.
 
 Prices are no formulas: it costs $5 and $6.
