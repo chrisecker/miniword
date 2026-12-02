@@ -2180,7 +2180,9 @@ def test_M_83():
     "\\overset; a variant around a name one group; unknown commands, "
     "environments, & and ~ as RawIcons (the braces after a command as "
     "they are, spaces kept); \\{ \\% \\backslash ...: characters, also "
-    "as brackets; # % $ and broken LaTeX: None"
+    "as brackets; \\rm, \\bf ... variants up to the group's end; \\mbox, "
+    "\\hbox \\text (other LaTeX in it: a RawIcon); # % $ and broken "
+    "LaTeX: None"
     import os
     from ..io.txlio import load
     from ..formulas.formula import elements, element_tex, MATH, \
@@ -2213,7 +2215,7 @@ def test_M_83():
     assert display_formula('x\\tag{A}').number == 'A'
     for source in ('x_{1},\\ldots', 'a&b\\\\c', '\\foo{\\mathbf{a}}',
                    '\\foo a', '\\begin{matrix}a&b\\end{matrix}^{2}',
-                   '\\hbox{if, and only if }x', '1\\over{\\displaystyle a}',
+                   '\\foo{if, and only if }x', '1\\over{\\displaystyle a}',
                    '\\{a\\}\\%\\#\\&\\$\\_'):
         assert formula(source).tex == source, source
     assert get_text(formula('\\{a\\}\\%').childs[1]) == '{a}%'
@@ -2223,6 +2225,11 @@ def test_M_83():
     assert (fence.left, fence.right) == ('\\', '\u2016')
     fence = Fence(Text('a'), '{', '\\', 'normal')  # (no \left)
     assert MathGroup(fence).tex == '\\{a\\backslash'
+    for source, back in (('{\\rm Var}(X)', '\\mathrm{Var}(X)'),
+                         ('\\bf a+\\cal A', '\\mathbf{a+\\mathcal{A}}'),
+                         ('\\mbox{\\quad a b\\%}', '\\text{\\quad a b\\%}'),
+                         ('\\hbox{\\tiny a}', '\\hbox{\\tiny a}')):
+        assert formula(source).tex == back, source
     raws = [t.source for t in elements(formula('\\foo{a}\\begin{x} '
                                                '\\end{x}').childs[1])
             if isinstance(t, RawIcon)]

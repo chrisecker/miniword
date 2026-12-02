@@ -11,7 +11,7 @@ from ..textmodel.texeltree import Text, grouped
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
     Delimiter, DisplayFormula, NAMES, VARIANT_TEX, MATHSTYLES, \
     DELIMITER_TEX, ACCENTS
-from .symbols import SYMBOLS
+from .symbols import SYMBOLS, DOTS_SPACES
 from ..mdelements.raw import RawIcon
 
 TOKEN = re.compile(r'\\[a-zA-Z]+|\\.|\s+|.', re.S)
@@ -19,6 +19,10 @@ TAG = re.compile(r'\\tag\*?\{([^{}]*)\}')
 VARIANTS = {'\\' + command: variant for variant, command
             in VARIANT_TEX.items()}
 STYLES = {'\\%sstyle' % name: name for name in MATHSTYLES}
+# plain TeX's fonts (up to the end of the group): their variant
+FONTS = {'\\rm': 'normal', '\\bf': 'bold', '\\it': 'italic',
+         '\\cal': 'script', '\\sf': 'sans-serif', '\\tt': 'monospace'}
+TEXTS = ('\\text', '\\mbox', '\\hbox')  # (written as \text)
 DELIMITERS = {command: char for char, command in DELIMITER_TEX.items()}
 SIZES = ('big', 'Big', 'bigg', 'Bigg')
 SPECIAL = set('&#%~$')  # (alignment, macros ...: not ours)
@@ -120,7 +124,7 @@ def argument(tokens):
 
 
 def raw_argument(tokens):
-    """The text of {...} as it is (\\text)."""
+    """The text of {...} as it is (\\end{...})."""
     take(tokens, '{')
     text = ''
     while tokens and tokens[-1] != '}':
@@ -129,6 +133,28 @@ def raw_argument(tokens):
             raise Unknown(token)
         text += token
     take(tokens, '}')
+    return text
+
+
+def text_argument(tokens):
+    """The text of {...} after \\text: characters, dots, spaces, special
+    characters (\\%); None (nothing taken): other LaTeX."""
+    if peek(tokens) != '{':
+        return None
+    text, k = '', len(tokens) - 2
+    while k >= 0 and tokens[k] != '}':
+        token = tokens[k]
+        if token[1:] in DOTS_SPACES:
+            token = DOTS_SPACES[token[1:]]
+        elif token == '\\ ':
+            token = ' '
+        elif token.startswith('\\') or token == '{':
+            return None
+        text += token
+        k -= 1
+    if k < 0:
+        return None
+    del tokens[k:]
     return text
 
 
@@ -214,6 +240,9 @@ def parse_list(tokens, ends, spaces=False):
         elif token in STYLES:  # up to the end of the group
             rest = parse_list(tokens, ends)
             add(group(rest, mathstyle=STYLES[token]))
+        elif token in FONTS:  # (the same)
+            rest = parse_list(tokens, ends)
+            add(group(rest, variant=FONTS[token]))
         elif token == '\\frac':
             add(Fraction(content(argument(tokens)),
                          content(argument(tokens))))
@@ -249,8 +278,12 @@ def parse_list(tokens, ends, spaces=False):
                 items.extend(inner)
         elif token[1:] in ACCENTS:
             add(Accent(content(argument(tokens)), *ACCENTS[token[1:]]))
-        elif token == '\\text':
-            add(MathGroup(Text(raw_argument(tokens)), kind='text'))
+        elif token in TEXTS:
+            text = text_argument(tokens)
+            if text is None:  # (other LaTeX in it: kept)
+                add(RawIcon(token, 'tex'))
+            else:
+                add(MathGroup(Text(text), kind='text'))
         elif token == '\\operatorname':
             add(group(argument(tokens), kind='name'))
         elif token[1:] in NAMES:
