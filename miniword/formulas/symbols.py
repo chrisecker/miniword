@@ -5,7 +5,7 @@ functions (formula.NAMES, set with the kind name); \\frac and \\sqrt
 (commands.STRUCTURES).
 """
 
-from .formula import OPS
+from .formula import OPS, CHAR_TEX
 
 GREEK = {
     'alpha': 'α', 'beta': 'β', 'gamma': 'γ',
@@ -47,10 +47,14 @@ BINARY = {
 OTHERS = {
     'infty': '∞', 'partial': '∂', 'nabla': '∇',
     'forall': '∀', 'exists': '∃', 'neg': '¬',
-    'emptyset': '∅', 'hbar': 'ℏ', 'ell': 'ℓ',
-    'ldots': '…', 'cdots': '⋯', 'prime': '′',
+    'emptyset': '∅', 'hbar': 'ℏ', 'ell': 'ℓ', 'prime': '′',
     'angle': '∠', 'lnot': '¬', 'varnothing': '∅'}
 
-# name: character
+# dots and spaces (formula.CHAR_TEX), \dots and the spaces' names
+DOTS_SPACES = dict({name: chars for chars, name in CHAR_TEX.items()},
+                   dots='…', thinspace='\u2009', medspace='\u205f',
+                   thickspace='\u2004')
+
+# name: character(s)
 SYMBOLS = dict(GREEK, **RELATIONS, **ARROWS, **BINARY, **OTHERS,
-               **{name: char for char, name in OPS.items()})
+               **DOTS_SPACES, **{name: char for char, name in OPS.items()})

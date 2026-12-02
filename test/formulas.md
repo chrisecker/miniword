@@ -1,8 +1,8 @@
 # Formulas
 
-Formulas come back as the export writes them; LaTeX the import doesn't know (here `\dots`, `\,`, `aligned`) is kept as its source.
+Formulas come back as the export writes them; LaTeX the import doesn't know (here `aligned`) is kept as its source. Dots and spaces (`\ldots`, `\,`, `\quad` ...) are characters (…, thin space, em space ...); the export writes them as commands.
 
-Inline: $E=mc^{2}$, $a^{2}+b^{2}=c^{2}$, $x_{1},\dots,x_{n}$ and $α[x]*β$.
+Inline: $E=mc^{2}$, $a^{2}+b^{2}=c^{2}$, $x_{1},\ldots,x_{n}$ and $α[x]*β$.
 
 Display math inside a paragraph: $$\sum_{i=1}^{n}i=\frac{n(n+1)}{2}$$ and on.
 

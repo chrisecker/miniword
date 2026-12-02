@@ -1420,12 +1420,15 @@ def test_M_60():
 
 
 def test_M_61():
-    "M-61: the commands' characters: one each, with their atom class; "
+    "M-61: the commands' characters: one each (\\qquad two), with their "
+    "atom class; "
     "the Greek symbol variants (phi, epsilon ...) italic as the letters; "
     "LaTeX's short forms (le, ne ...)"
     from ..formulas.symbols import SYMBOLS
     from ..formulas.formula import char_class, math_char
-    assert all(len(char) == 1 for char in SYMBOLS.values())
+    assert all(len(char) == 1 for name, char in SYMBOLS.items()
+               if name != 'qquad')
+    assert SYMBOLS['qquad'] == 2 * SYMBOLS['quad']
     assert char_class(SYMBOLS['setminus']) == 'bin'
     assert char_class(SYMBOLS['mapsto']) == 'rel'
     assert char_class(SYMBOLS['sum']) == 'op'
@@ -2196,7 +2199,7 @@ def test_M_83():
     assert (inner.kind, inner.variant) == ('name', 'bold')
     assert formula('E = mc^2').tex == 'E=mc^{2}'
     assert display_formula('x\\tag{A}').number == 'A'
-    for source in ('x_{1},\\dots', 'a&b\\\\c', '\\foo{\\mathbf{a}}',
+    for source in ('x_{1},\\ldots', 'a&b\\\\c', '\\foo{\\mathbf{a}}',
                    '\\foo a', '\\begin{matrix}a&b\\end{matrix}^{2}'):
         assert formula(source).tex == source, source
     raws = [t.source for t in elements(formula('\\foo{a}\\begin{x} '
@@ -2207,3 +2210,23 @@ def test_M_83():
                    '50%', 'a#b'):
         assert formula(source) is None, source
 
+
+
+def test_M_84():
+    "M-84: dots and spaces are characters, the export writes them as "
+    "commands (\\dots: \\ldots, two \\quad: \\qquad); a space is as wide "
+    "as in TeX and no atom: the gap between its neighbours stays"
+    from ..formulas.latex import formula
+    from ..formulas.formula import formula_box
+    from ..textmodel.texeltree import get_text
+    assert get_text(formula('\\dots\\cdots\\vdots\\ddots').childs[1]) \
+        == '\u2026\u22ef\u22ee\u22f1'
+    assert formula('x\\dots\\,\\:\\;y').tex == 'x\\ldots\\,\\:\\;y'
+    assert formula('a\\quad\\quad b\\qquad c').tex \
+        == 'a\\qquad b\\qquad c'
+    style = Style(font_size=18)
+
+    def width(source):
+        return formula_box(formula(source), style).width
+    assert abs(width('a\\quad b') - width('ab') - 18) < 0.01
+    assert abs(width('a\\,+b') - width('a+b') - 3) < 0.01

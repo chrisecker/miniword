@@ -203,6 +203,14 @@ OPS = {'\u222b': 'int', '\u222c': 'iint', '\u222d': 'iiint',
        '\u22c1': 'bigvee', '\u22c0': 'bigwedge', '\u2a01': 'bigoplus',
        '\u2a02': 'bigotimes'}
 INTEGRALS = set('\u222b\u222c\u222d\u222e')  # (their indices beside)
+# characters the export writes as commands (as OPS): dots, spaces
+CHAR_TEX = {'\u2026': 'ldots', '\u22ef': 'cdots', '\u22ee': 'vdots',
+            '\u22f1': 'ddots', '\u2009': ',', '\u205f': ':', '\u2004': ';',
+            '\u2003': 'quad', '\u2003\u2003': 'qquad'}
+# spaces: their width in em (TeX: \, 3mu, \: 4mu, \; 5mu, \quad 1em);
+# no atoms: the space between their neighbours stays
+SPACES = {'\u2009': 3 / 18, '\u205f': 4 / 18, '\u2004': 5 / 18,
+          '\u2003': 1}
 SCRIPT_TEX = {'sup': '^', 'sub': '_', 'over': '^', 'under': '_',
               'presup': '^', 'presub': '_'}
 # brackets: their LaTeX (others as they are), none: '.'
@@ -237,11 +245,14 @@ def has_command(group):
     return group.kind in ('name', 'text') or group.variant in VARIANT_TEX
 
 
-def op_tex(char):
-    """char in LaTeX: a large operator as its command."""
-    if char not in OPS:
-        return char
-    return '\\' + OPS[char]
+def char_tex(chars):
+    """chars in LaTeX: a large operator, dots or a space as its
+    command."""
+    if chars in OPS:
+        return '\\' + OPS[chars]
+    if chars in CHAR_TEX:
+        return '\\' + CHAR_TEX[chars]
+    return chars
 
 
 def tex(texel):
@@ -295,14 +306,14 @@ def tex(texel):
             text = item.source
         elif isinstance(item, str):
             text = ''
-            for char in item:
-                text = tex_join(text, op_tex(char))
+            for chars in re.findall('\u2003\u2003|.', item, re.S):
+                text = tex_join(text, char_tex(chars))
         else:  # foreign
             continue
         base = text
         op = isinstance(item, str) and item[-1] in OPS
         if isinstance(item, str):  # (the base: its last character)
-            base = op_tex(item[-1])
+            base = char_tex(item[-1])
         result, scripts = tex_join(result, text), ''
         start = len(result) - len(base)
         pre, pre_end = '', start
@@ -337,6 +348,12 @@ def element_tex(elem):
     if isinstance(elem, DisplayFormula):
         return tex(elem.childs[1])
     return tex(elem)
+
+
+def is_space(item):
+    """Is an atom (see atoms) a space of SPACES?"""
+    return isinstance(item, tuple) and item[0]['kind'] == 'variable' \
+        and item[1] in SPACES
 
 
 def is_script(elem):
@@ -527,6 +544,14 @@ class SepBox(MathBox):
         if device is not None:
             self.device = device
         self.size = size
+
+
+class SpaceBox(SepBox):
+    """A space of a formula (SPACES): its width, one index."""
+
+    def __init__(self, width, size, device=None):
+        SepBox.__init__(self, size, device)
+        self.width = width
 
 
 class RawBox(MathBox):
@@ -736,8 +761,14 @@ def math_list(texel, style, device=None, level=0, foreign=None):
     stacked = False
     found = list(atoms(texel, style))
     atom_classes = iter(fixed([item_class(item, style) for item in found
-                               if not is_script(item)]))
+                               if not is_script(item)
+                               and not is_space(item)]))
     for elem in found:
+        if is_space(elem):  # (TeX: glue, the atoms' gap stays)
+            box = SpaceBox(SPACES[elem[1]] * size, size, device)
+            items.append((box, end, 0))
+            end += box.width
+            continue
         if not is_script(elem):
             cls = next(atom_classes)
             x = end
