@@ -2633,3 +2633,24 @@ def test_M_93():
     assert not any(isinstance(b, FormulaPart)
                    for row, *_ in records for b in row.childs)
 
+
+
+def test_M_94():
+    "M-94: \\dfrac, \\tfrac, \\dbinom, \\tbinom: a group of mathstyle "
+    "display (text) around the fraction, written back as they were; "
+    "\\not and a character: the character struck through (\\not\\equiv: "
+    "≢), a relation as the character; else \\not stays a RawIcon"
+    from ..formulas.latex import formula
+    from ..formulas.formula import Fraction, Fence, char_class
+    from ..mdelements.raw import RawIcon
+    group = formula('\\dfrac{a}{b}').childs[1]
+    assert group.mathstyle == 'display'
+    assert isinstance(group.childs[1], Fraction)
+    group = formula('\\tbinom{n}{k}').childs[1]
+    assert group.mathstyle == 'text' and isinstance(group.childs[1], Fence)
+    for source in ('\\dfrac{a}{b}', 'x+\\tfrac{1}{2}', '\\dbinom{n}{k}',
+                   '\\tbinom{n}{k}'):
+        assert formula(source).tex == source
+    assert formula('x\\not\\equiv y\\not=z').tex == 'x\u2262y\u2260z'
+    assert char_class('\u2262') == 'rel'
+    assert isinstance(formula('\\not x').childs[1].childs[0], RawIcon)

@@ -414,9 +414,11 @@ def tex(texel):
             scripts += script
             continue
         if isinstance(item, MathGroup):
-            text = group_tex(item)
-            if not has_command(item):
-                text = '{%s}' % text
+            text = style_fraction_tex(item)  # (\dfrac ...)
+            if text is None and has_command(item):
+                text = group_tex(item)
+            elif text is None:
+                text = '{%s}' % group_tex(item)
         elif isinstance(item, Fraction):
             text = fraction_tex(item)
         elif isinstance(item, Root) and item.degree is not None:
@@ -468,6 +470,40 @@ def fraction_tex(fraction):
     return '{%s}' % tex_join(numerator + '\\atop', denominator)
 
 
+def binomial(fence):
+    """The fraction without the rule alone in fence, ( ) of auto size
+    (\\binom), else None."""
+    found = list(runs(fence.childs[1]))
+    if (fence.left, fence.right, fence.size) == ('(', ')', 'auto') \
+            and len(found) == 1 and isinstance(found[0], Fraction) \
+            and not found[0].bar:
+        return found[0]
+    return None
+
+
+# a group's mathstyle around a fraction: the prefix of \dfrac, \tbinom ...
+STYLE_PREFIXES = {'display': 'd', 'text': 't'}
+
+
+def style_fraction_tex(group):
+    """\\dfrac{a}{b}, \\tbinom{a}{b} ... of a group of mathstyle display
+    or text around just a fraction (or a binomial coefficient), else
+    None."""
+    found = list(runs(group.childs[1]))
+    if group.mathstyle not in STYLE_PREFIXES or len(found) != 1 \
+            or group.pos or group.kind or group.variant:
+        return None
+    name, fraction = 'frac', found[0]
+    if isinstance(fraction, Fence):
+        name, fraction = 'binom', binomial(fraction)
+    if not isinstance(fraction, Fraction) \
+            or name == 'frac' and not fraction.bar:
+        return None
+    return '\\%s%s{%s}{%s}' % (STYLE_PREFIXES[group.mathstyle], name,
+                               tex(fraction.childs[1]),
+                               tex(fraction.childs[3]))
+
+
 def fence_tex(fence):
     """\\left( ... \\right), ( ... ) or \\bigl( ... \\bigr); a
     fraction without the rule alone in ( ): \\binom{a}{b}."""
@@ -478,10 +514,10 @@ def fence_tex(fence):
         text = matrix_tex(found[0], (left, right))
         if text:
             return text
-    if (left, right, fence.size) == ('(', ')', 'auto') and len(found) == 1 \
-            and isinstance(found[0], Fraction) and not found[0].bar:
-        return '\\binom{%s}{%s}' % (tex(found[0].childs[1]),
-                                    tex(found[0].childs[3]))
+    fraction = binomial(fence)
+    if fraction:
+        return '\\binom{%s}{%s}' % (tex(fraction.childs[1]),
+                                    tex(fraction.childs[3]))
     content = tex(fence.childs[1])
     if fence.size == 'normal':
         return char_tex(left) + content + char_tex(right)
@@ -567,6 +603,9 @@ def char_class(char):
                         ('close', CLOSE), ('punct', PUNCT)):
         if char in chars:
             return name
+    parts = unicodedata.normalize('NFD', char)
+    if len(parts) == 2 and parts[1] == '\u0338':  # (struck through: ≢)
+        return char_class(parts[0])
     return 'ord'
 
 

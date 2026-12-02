@@ -7,6 +7,7 @@ Anything else gives None: the source stays text.
 """
 
 import re
+import unicodedata
 from ..textmodel.texeltree import Text, grouped
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
     Delimiter, Matrix, DisplayFormula, NAMES, VARIANT_TEX, MATHSTYLES, \
@@ -31,6 +32,9 @@ INFIX = {'\\over': (True, ''), '\\atop': (False, ''),
          '\\brack': (False, '[]')}
 DELIMITERS = {command: char for char, command in DELIMITER_TEX.items()}
 XARROW_CHARS = {name: char for char, name in XARROWS.items()}
+# \dfrac ...: the mathstyle, a binomial coefficient?
+STYLED_FRACTIONS = {'dfrac': ('display', False), 'tfrac': ('text', False),
+                    'dbinom': ('display', True), 'tbinom': ('text', True)}
 PLAIN_MATRICES = {'\\matrix': 'matrix', '\\pmatrix': 'pmatrix'}
 SIZES = ('big', 'Big', 'bigg', 'Bigg')
 SPECIAL = set('&#%~$')  # (alignment, macros ...: not ours)
@@ -190,6 +194,20 @@ def environment(tokens):
     return source + '{%s}' % raw_argument(tokens)
 
 
+def negated(token):
+    """The character of token (a symbol's) struck through, as one
+    character (\\not\\equiv: ≢), else None."""
+    char = token
+    if token and token[1:] in SYMBOLS:
+        char = SYMBOLS[token[1:]]
+    if not char or len(char) != 1:
+        return None
+    struck = unicodedata.normalize('NFC', char + '\u0338')
+    if len(struck) == 1:
+        return struck
+    return None
+
+
 def matrix(token, tokens):
     """The Matrix (in its brackets a Fence) of \\begin{name} ...
     \\end{name} (token \\begin, taken) or plain TeX's \\matrix{...},
@@ -295,9 +313,18 @@ def parse_list(tokens, ends, spaces=False):
         elif token == '\\frac':
             add(Fraction(content(argument(tokens)),
                          content(argument(tokens))))
+        elif token[1:] in STYLED_FRACTIONS:  # \dfrac ...: a group's style
+            mathstyle, binom = STYLED_FRACTIONS[token[1:]]
+            fraction = Fraction(content(argument(tokens)),
+                                content(argument(tokens)), not binom)
+            if binom:
+                fraction = Fence(fraction)
+            add(MathGroup(fraction, mathstyle=mathstyle))
         elif token == '\\binom':
             add(Fence(Fraction(content(argument(tokens)),
                                content(argument(tokens)), False)))
+        elif token == '\\not' and negated(peek(tokens)):
+            add(negated(take(tokens)))
         elif token in INFIX:  # (all before it the numerator)
             for column in reversed(columns):
                 items.extend(column)
