@@ -153,9 +153,9 @@ def environment(tokens):
     return source + '{%s}' % raw_argument(tokens)
 
 
-def parse_list(tokens, ends):
+def parse_list(tokens, ends, spaces=False):
     """The items (texels, characters as str) up to one of ends (not
-    taken; None: the end of tokens)."""
+    taken; None: the end of tokens); spaces: kept (text in \\hbox{...})."""
     items = []
     columns = []  # prescripts waiting for their base, a list each
     limits = False  # after \limits: ^ and _ are over and under
@@ -179,15 +179,24 @@ def parse_list(tokens, ends):
             pos = {'sup': 'over', 'sub': 'under'}[pos]
         return group(argument(tokens), pos=pos)
 
-    while peek(tokens) not in ends:
+    while True:
+        if spaces and tokens and tokens[-1].isspace():
+            tokens.pop()
+            items.append(' ')
+            continue
+        if peek(tokens) in ends:
+            break
         token = take(tokens)
         if token in ('^', '_'):
             items.append(script(token))
             after_script = True
         elif token == '{':
-            inner = parse_list(tokens, ('}',))
+            inner = parse_list(tokens, ('}',), spaces or after_raw)
             take(tokens, '}')
-            if after_raw:  # (as it is: \foo{\mathbf{a}} stays)
+            alone = len(inner) == 1 and isinstance(inner[0], MathGroup)
+            if after_raw and alone and inner[0].mathstyle:
+                add(inner[0])  # (its export writes the braces)
+            elif after_raw:  # (as it is: \foo{\mathbf{a}} stays)
                 add(MathGroup(content(inner)))
             elif inner or peek(tokens) not in ('^', '_'):
                 add(group(inner))

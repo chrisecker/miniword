@@ -50,7 +50,8 @@ OTHERS = {
     'emptyset': '∅', 'hbar': 'ℏ', 'ell': 'ℓ', 'prime': '′',
     'angle': '∠', 'lnot': '¬', 'varnothing': '∅'}
 
-# dots and spaces (formula.CHAR_TEX), \dots and the spaces' names
+# dots, spaces, special characters (formula.CHAR_TEX), \dots and the
+# spaces' names
 DOTS_SPACES = dict({name: chars for chars, name in CHAR_TEX.items()},
                    dots='…', thinspace='\u2009', medspace='\u205f',
                    thickspace='\u2004')

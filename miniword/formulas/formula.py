@@ -236,10 +236,12 @@ OPS = {'\u222b': 'int', '\u222c': 'iint', '\u222d': 'iiint',
        '\u22c1': 'bigvee', '\u22c0': 'bigwedge', '\u2a01': 'bigoplus',
        '\u2a02': 'bigotimes'}
 INTEGRALS = set('\u222b\u222c\u222d\u222e')  # (their indices beside)
-# characters the export writes as commands (as OPS): dots, spaces
+# characters the export writes as commands (as OPS): dots, spaces,
+# LaTeX's special characters
 CHAR_TEX = {'\u2026': 'ldots', '\u22ef': 'cdots', '\u22ee': 'vdots',
             '\u22f1': 'ddots', '\u2009': ',', '\u205f': ':', '\u2004': ';',
-            '\u2003': 'quad', '\u2003\u2003': 'qquad'}
+            '\u2003': 'quad', '\u2003\u2003': 'qquad',
+            **{char: char for char in '{}%#&$_'}}
 # spaces: their width in em (TeX: \, 3mu, \: 4mu, \; 5mu, \quad 1em);
 # no atoms: the space between their neighbours stays
 SPACES = {'\u2009': 3 / 18, '\u205f': 4 / 18, '\u2004': 5 / 18,

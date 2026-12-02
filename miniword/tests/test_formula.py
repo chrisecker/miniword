@@ -2179,7 +2179,8 @@ def test_M_83():
     "comes back from its LaTeX; prescripts in columns, \\limits, "
     "\\overset; a variant around a name one group; unknown commands, "
     "environments, & and ~ as RawIcons (the braces after a command as "
-    "they are); # % $ and broken LaTeX: None"
+    "they are, spaces kept); \\{ \\% ...: characters; # % $ and broken "
+    "LaTeX: None"
     import os
     from ..io.txlio import load
     from ..formulas.formula import elements, element_tex, MATH, \
@@ -2211,8 +2212,11 @@ def test_M_83():
     assert formula('E = mc^2').tex == 'E=mc^{2}'
     assert display_formula('x\\tag{A}').number == 'A'
     for source in ('x_{1},\\ldots', 'a&b\\\\c', '\\foo{\\mathbf{a}}',
-                   '\\foo a', '\\begin{matrix}a&b\\end{matrix}^{2}'):
+                   '\\foo a', '\\begin{matrix}a&b\\end{matrix}^{2}',
+                   '\\hbox{if, and only if }x', '1\\over{\\displaystyle a}',
+                   '\\{a\\}\\%\\#\\&\\$\\_'):
         assert formula(source).tex == source, source
+    assert get_text(formula('\\{a\\}\\%').childs[1]) == '{a}%'
     raws = [t.source for t in elements(formula('\\foo{a}\\begin{x} '
                                                '\\end{x}').childs[1])
             if isinstance(t, RawIcon)]
