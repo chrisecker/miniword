@@ -1,9 +1,9 @@
 """
 Formulas (develnotes/math_plan.md): the texels MathGroup (a group, also
 an index or limit of the atom before it), Fraction, Root, Fence, Accent,
-Delimiter and DisplayFormula, their LaTeX and their layout - characters as
-math atoms, set by TeX's rules with the font's MATH constants. Metrics
-and glyphs come from HarfBuzz only.
+Delimiter, Matrix and DisplayFormula, their LaTeX and their layout -
+characters as math atoms, set by TeX's rules with the font's MATH
+constants. Metrics and glyphs come from HarfBuzz only.
 """
 
 import re
@@ -189,6 +189,45 @@ BRACES = set('\u23de\u23df')  # (their sup and sub over and under)
 STRETCHY = set(WIDE) | set('\u0305\u0332\u2192\u2190\u2194') | BRACES
 
 
+class Matrix(Container):
+    """Cells in rows and columns (\\begin{matrix}, aligned ...): [NL,
+    cell, NL, cell ... NL], row by row, ncols cells a row; align: l, c or
+    r per column (see column_align); kind: matrix (a gap between the
+    columns) or aligned (pairs of columns, display style). Brackets are a
+    Fence around it."""
+
+    def __init__(self, cells=(None,), ncols=1, align='', kind='matrix'):
+        self.childs = [NL]
+        for cell in cells:
+            self.childs += [cell or NULL_TEXEL, NL]
+        self.ncols, self.align, self.kind = ncols, align, kind
+        self.compute_weights()
+
+
+def column_align(matrix, k):
+    """The alignment of column k: as set, else c (aligned: r and l by
+    turns)."""
+    if k < len(matrix.align):
+        return matrix.align[k]
+    if matrix.kind == 'aligned':
+        return 'rl'[k % 2]
+    return 'c'
+
+
+# the LaTeX environments of a Matrix: kind, align ('': all c), the
+# brackets around it (a Fence; None: none)
+ENVIRONMENTS = {'matrix': ('matrix', '', None),
+                'pmatrix': ('matrix', '', ('(', ')')),
+                'bmatrix': ('matrix', '', ('[', ']')),
+                'Bmatrix': ('matrix', '', ('{', '}')),
+                'vmatrix': ('matrix', '', ('|', '|')),
+                'Vmatrix': ('matrix', '', ('\u2016', '\u2016')),
+                'cases': ('matrix', 'll', ('{', '')),
+                'rcases': ('matrix', 'll', ('', '}')),
+                'aligned': ('aligned', '', None),
+                'gathered': ('aligned', 'c', None)}
+
+
 class DisplayFormula(Container):
     """A displayed formula (develnotes/optionen_math.md): in a row of its
     own, centred, set in display style. Its number: None (none), ''
@@ -204,7 +243,8 @@ class DisplayFormula(Container):
 
 
 # the math elements; each can also stand alone in the text
-MATH = (MathGroup, Fraction, Root, Fence, Accent, Delimiter, DisplayFormula)
+MATH = (MathGroup, Fraction, Root, Fence, Accent, Delimiter, Matrix,
+        DisplayFormula)
 
 
 def elements(texel):
@@ -368,6 +408,8 @@ def tex(texel):
             text = fence_tex(item)
         elif isinstance(item, Accent):
             text = accent_tex(item)
+        elif isinstance(item, Matrix):
+            text = matrix_tex(item)
         elif isinstance(item, Delimiter):
             text = '\\%s%s%s' % (item.size, item.side,
                                  delimiter_tex(item.char))
@@ -409,6 +451,11 @@ def fence_tex(fence):
     fraction without the rule alone in ( ): \\binom{a}{b}."""
     left, right = fence.left, fence.right
     found = list(runs(fence.childs[1]))
+    if fence.size == 'auto' and len(found) == 1 \
+            and isinstance(found[0], Matrix):
+        text = matrix_tex(found[0], (left, right))
+        if text:
+            return text
     if (left, right, fence.size) == ('(', ')', 'auto') and len(found) == 1 \
             and isinstance(found[0], Fraction) and not found[0].bar:
         return '\\binom{%s}{%s}' % (tex(found[0].childs[1]),
@@ -421,6 +468,29 @@ def fence_tex(fence):
     if fence.size != 'auto':
         before, after = '\\%sl' % fence.size, '\\%sr' % fence.size
     return tex_join(tex_join(before + left, content), after + right)
+
+
+def matrix_tex(matrix, brackets=None):
+    """\\begin{name}a & b \\\\ c & d\\end{name}: the environment of
+    its kind, align and brackets ((left, right) around it: pmatrix,
+    cases ...; None if none fits), else array."""
+    n = matrix.ncols
+    align = matrix.align
+    if matrix.kind == 'matrix':  # (all c: '', as in ENVIRONMENTS)
+        align = ''.join(column_align(matrix, k) for k in range(n))
+        if set(align) == {'c'}:
+            align = ''
+    names = [name for name, entry in ENVIRONMENTS.items()
+             if entry == (matrix.kind, align, brackets)]
+    if not names and brackets is not None:
+        return None
+    name, spec = 'array', '{%s}' % align
+    if names:
+        name, spec = names[0], ''
+    cells = [tex(cell) for cell in matrix.childs[1::2]]
+    rows = [' & '.join(cells[k:k + n]) for k in range(0, len(cells), n)]
+    return '\\begin{%s}%s%s\\end{%s}' % (name, spec, ' \\\\ '.join(rows),
+                                          name)
 
 
 def delimiter_tex(char):
@@ -836,18 +906,20 @@ def scale(level):
     return font.get_math_constant(C.SCRIPT_SCRIPT_PERCENT_SCALE_DOWN) / 100
 
 
-def math_list(texel, style, device=None, level=0, foreign=None):
+def math_list(texel, style, device=None, level=0, foreign=None,
+              before=None):
     """The MathList of a formula's content texel at level (0: the
     formula, 1: an index ..., DISPLAY); style: the text style around the
     formula (its font_size); foreign(texel): the box of a texel that is
-    no math element (None: a placeholder). Above level 0 no medium and
-    thick spaces (TeX)."""
+    no math element (None: a placeholder); before: the class of an atom
+    before it (aligned: x &= y). Above level 0 no medium and thick spaces
+    (TeX)."""
     size = style['font_size'] * scale(level)
     atom_style = updated_style(style, {'font_size': size})
     mu = size / 18
     items = []
     end = 0  # the right edge so far
-    prev = None  # the class of the atom before
+    prev = before  # the class of the atom before
     base, base_x = Box(), 0  # the atom before
     base_k = 0  # its place in items
     base_limits = False  # are its sup and sub over and under it?
@@ -858,9 +930,10 @@ def math_list(texel, style, device=None, level=0, foreign=None):
     start = 0  # where its sup and sub begin
     stacked = False
     found = list(atoms(texel, style))
-    atom_classes = iter(fixed([item_class(item, style) for item in found
-                               if not is_script(item)
-                               and not is_space(item)]))
+    atom_classes = iter(fixed([before] + [item_class(item, style)
+                                          for item in found
+                                          if not is_script(item)
+                                          and not is_space(item)])[1:])
     for elem in found:
         if is_space(elem):  # (TeX: glue, the atoms' gap stays)
             box = SpaceBox(SPACES[elem[1]] * size, size, device)
@@ -884,6 +957,8 @@ def math_list(texel, style, device=None, level=0, foreign=None):
                 box = fence_box(elem, style, device, level, foreign)
             elif isinstance(elem, Accent):
                 box = accent_box(elem, style, device, level, foreign)
+            elif isinstance(elem, Matrix):
+                box = matrix_box(elem, style, device, level, foreign)
             elif isinstance(elem, MathGroup):  # a group
                 box = FormulaBox([SepBox(size, device),
                                   math_list(elem.childs[1],
@@ -1473,6 +1548,79 @@ def accent_box(accent, style, device, level, foreign=None):
     return AccentBox([(SepBox(size, device), x, 0), (content, x, 0),
                      (SepBox(size, device), x + content.width, 0),
                      (sign, x + center - sign.width / 2, shift)], device)
+
+
+class MatrixBox(MathList):
+    """A Matrix: its cells in rows and columns, each followed by a
+    separator (the first before them)."""
+
+    def can_leftappend(self):
+        return False
+
+    def get_index(self, x, y):
+        """In the nearest cell."""
+        found = [(sum(Rect(x1, y1, x1 + box.width,
+                           y1 + box.height + box.depth).adist(x, y)),
+                  j1, x1, y1, box)
+                 for j1, _, x1, y1, box in self.iter_boxes(0, 0, 0)
+                 if type(box) is MathList]
+        _, j1, x1, y1, box = min(found, key=lambda item: item[0])
+        return j1 + box.get_index(x - x1, y - y1)
+
+
+def matrix_box(matrix, style, device, level, foreign=None):
+    """The MatrixBox of matrix at level: the cells in text style
+    (aligned: display style); columns as wide as their widest cell, 1 em
+    between them (TeX: 2 \\arraycolsep; aligned: none within a pair, 2 em
+    between pairs); rows at least as tall as TeX's strut (aligned: 0.3 em
+    more between them, \\jot); centred on the math axis (\\vcenter)."""
+    font = math_font()
+    size = style['font_size'] * scale(level)
+    n = matrix.ncols
+    aligned = matrix.kind == 'aligned'
+    inner = max(level, 0)  # (TeX: an array's cells in text style)
+    if aligned and level <= 0:
+        inner = DISPLAY
+    boxes = []
+    for k, cell in enumerate(matrix.childs[1::2]):
+        before = None
+        if aligned and k % n % 2:  # (x &= y: = a relation)
+            before = 'ord'
+        boxes.append(math_list(cell, style, device, inner, foreign,
+                               before))
+    rows = [boxes[k:k + n] for k in range(0, len(boxes), n)]
+    widths = [max([row[c].width for row in rows if c < len(row)] + [0])
+              for c in range(n)]
+    xs, x = [], 0
+    for c in range(n):
+        xs.append(x)
+        x += widths[c]
+        if not aligned:
+            x += size
+        elif c % 2:
+            x += 2 * size
+    lines, y = [], 0  # the rows' baselines below the top
+    for row in rows:
+        if aligned and lines:
+            y += 0.3 * size
+        y += max([box.height for box in row] + [0.84 * size])
+        lines.append(y)
+        y += max([box.depth for box in row] + [0.36 * size])
+    axis = font.get_math_constant(C.AXIS_HEIGHT) * size / font.face.upem
+    top = axis + y / 2  # (above the baseline)
+    part_size = style['font_size'] * scale(inner)
+    items = [(SepBox(part_size, device), 0, top - lines[0])]
+    for k, box in enumerate(boxes):
+        r, c = divmod(k, n)
+        free = widths[c] - box.width
+        x = xs[c] + {'l': 0, 'c': free / 2, 'r': free}[
+            column_align(matrix, c)]
+        shift = top - lines[r]
+        items += [(box, x, shift),
+                  (SepBox(part_size, device), x + box.width, shift)]
+    box = MatrixBox(items, device)
+    box.height, box.depth = top, y - top  # (the rows, not only the cells)
+    return box
 
 
 def place_at(box, i, x, y):

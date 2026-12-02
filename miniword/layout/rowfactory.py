@@ -60,7 +60,8 @@ from ..mdelements.checkbox import CheckboxBox
 from ..mdelements.code import CodeBox, shown
 from ..mdelements.raw import Raw, RawIconBox, LABELS
 from ..formulas.formula import formula_box, index_alone_box, \
-    fraction_box, root_box, fence_box, accent_box, display_box, math_list
+    fraction_box, root_box, fence_box, accent_box, display_box, math_list, \
+    matrix_box
 from .page import ForceBreakBox, Page, FootnoteBox
 from .testdevice import TESTDEVICE
 from .counters import set_counter, inc_counter, format_number, copy_counters
@@ -249,6 +250,11 @@ class Factory:
     def Accent_handler(self, texel, parstyle):
         style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
         return accent_box(texel, style, self.device, 0,
+                          self.foreign(parstyle))
+
+    def Matrix_handler(self, texel, parstyle):
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
+        return matrix_box(texel, style, self.device, 0,
                           self.foreign(parstyle))
 
     def Delimiter_handler(self, texel, parstyle):

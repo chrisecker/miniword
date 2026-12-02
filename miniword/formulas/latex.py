@@ -9,8 +9,8 @@ Anything else gives None: the source stays text.
 import re
 from ..textmodel.texeltree import Text, grouped
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
-    Delimiter, DisplayFormula, NAMES, VARIANT_TEX, MATHSTYLES, \
-    DELIMITER_TEX, ACCENTS
+    Delimiter, Matrix, DisplayFormula, NAMES, VARIANT_TEX, MATHSTYLES, \
+    DELIMITER_TEX, ACCENTS, ENVIRONMENTS
 from .symbols import SYMBOLS, DOTS_SPACES
 from ..mdelements.raw import RawIcon
 
@@ -30,6 +30,7 @@ INFIX = {'\\over': (True, ''), '\\atop': (False, ''),
          '\\choose': (False, '()'), '\\brace': (False, '{}'),
          '\\brack': (False, '[]')}
 DELIMITERS = {command: char for char, command in DELIMITER_TEX.items()}
+PLAIN_MATRICES = {'\\matrix': 'matrix', '\\pmatrix': 'pmatrix'}
 SIZES = ('big', 'Big', 'bigg', 'Bigg')
 SPECIAL = set('&#%~$')  # (alignment, macros ...: not ours)
 RAW = set('&~')  # (in the list: kept as RawIcons)
@@ -188,6 +189,45 @@ def environment(tokens):
     return source + '{%s}' % raw_argument(tokens)
 
 
+def matrix(token, tokens):
+    """The Matrix (in its brackets a Fence) of \\begin{name} ...
+    \\end{name} (token \\begin, taken) or plain TeX's \\matrix{...},
+    \\pmatrix{...}."""
+    if token in PLAIN_MATRICES:
+        name, end = PLAIN_MATRICES[token], '}'
+        take(tokens, '{')
+    else:
+        name, end = raw_argument(tokens), '\\end'
+    if name == 'array':  # (no lines: \begin{array}{|c|} stays a RawIcon)
+        kind, align, brackets = 'matrix', raw_argument(tokens), None
+        if not align or set(align) - set('lcr'):
+            raise Unknown(align)
+    elif name in ENVIRONMENTS:
+        kind, align, brackets = ENVIRONMENTS[name]
+    else:
+        raise Unknown(name)
+    rows, row = [], []
+    while True:  # cells up to &, rows up to \\ (plain TeX: \cr)
+        row.append(content(parse_list(tokens, ('&', '\\\\', '\\cr', end))))
+        token = take(tokens)
+        if token != '&':
+            rows.append(row)
+            row = []
+        if token == end:
+            break
+    if len(rows) > 1 and rows[-1] == [None]:  # (after a last \\)
+        rows.pop()
+    if end == '\\end' and raw_argument(tokens) != name:
+        raise Unknown(name)
+    n = max(len(row) for row in rows)
+    texel = Matrix([cell for row in rows
+                    for cell in row + [None] * (n - len(row))],
+                   n, align, kind)
+    if brackets:
+        texel = Fence(texel, *brackets)
+    return texel
+
+
 def parse_list(tokens, ends, spaces=False):
     """The items (texels, characters as str) up to one of ends (not
     taken; None: the end of tokens); spaces: kept (text in \\hbox{...})."""
@@ -322,8 +362,15 @@ def parse_list(tokens, ends, spaces=False):
             add(SYMBOLS[token[1:]])
         elif token in DELIMITERS and token != '.':  # \{, \langle ...
             add(DELIMITERS[token])
-        elif token == '\\begin':
-            add(RawIcon(environment(tokens), 'tex'))
+        elif token == '\\begin' or token in PLAIN_MATRICES:
+            saved = tokens[:]
+            try:
+                add(matrix(token, tokens))
+            except Unknown:  # (as it is)
+                tokens[:] = saved
+                if token == '\\begin':
+                    token = environment(tokens)
+                add(RawIcon(token, 'tex'))
         elif token.startswith('\\') or token in RAW:
             add(RawIcon(token, 'tex'))
         elif token in SPECIAL or token == '}':

@@ -1,6 +1,6 @@
 # Formulas
 
-Formulas come back as the export writes them; LaTeX the import doesn't know (here `aligned`) is kept as its source. Dots and spaces (`\ldots`, `\,`, `\quad` ...) are characters (…, thin space, em space ...); the export writes them as commands.
+Formulas come back as the export writes them; LaTeX the import doesn't know (here an `array` with lines) is kept as its source. Dots and spaces (`\ldots`, `\,`, `\quad` ...) are characters (…, thin space, em space ...); the export writes them as commands.
 
 Inline: $E=mc^{2}$, $a^{2}+b^{2}=c^{2}$, $x_{1},\ldots,x_{n}$ and $α[x]*β$.
 
@@ -24,12 +24,14 @@ A block on one line:
 
 $$\int_{0}^{1}x^{2}\,dx=\frac{1}{3}$$
 
+A matrix and aligned equations: $$\begin{pmatrix}1 & 0 \\ 0 & 1\end{pmatrix}$$ and $$\begin{aligned}a & =b+c \\ d & =e_{1}^{2}\end{aligned}$$
+
 A block on several lines:
 
-$$\begin{aligned}
-a &= b + c \\
-d &= e_1^2
-\end{aligned}$$
+$$\begin{array}{|c|c|}
+a & b \\
+c & d
+\end{array}$$
 
 - In a list: $\sqrt{2}$
 - And $a_{i}^{2}$

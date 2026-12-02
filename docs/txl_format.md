@@ -357,7 +357,7 @@ Container (e.g. table). The property block and slots are all optional.
 - The type is lower case: `"table"`, `"code"`, `"raw"`. Files written before 2026-11 use
   `"Table"` and `"Code"`; they are still read. Formula containers keep their
   names: `"MathGroup"`, `"Frac"`, `"Root"`, `"Fence"`, `"Accent"`,
-  `"DisplayFormula"`.
+  `"Matrix"`, `"DisplayFormula"`.
 - The `{…}` block carries both style properties and structural parameters.
 - Each slot is enclosed in `[…]` and contains a sequence of elements.
 - The number of rows in a table is implicit from the slot count and `ncols`.
@@ -490,6 +490,17 @@ braces and the wide accents (`\widehat`) grow with the content.
 | --------- | -------- | ----------- |
 | `char`    | —        | The accent, a character: a combining one for the accents of letters, written as an escape (`"\u0302"` for `\hat`), `"→"`, `"⏞"` ... |
 | `side`    | `"over"` | `"over"` or `"under"` |
+
+**`C("Matrix", {ncols=…, …}, [cell], [cell], …)`**: cells in rows and
+columns, row by row, `ncols` cells a row (LaTeX `\begin{matrix}`,
+`array`, `aligned` …). Brackets around it are a `Fence` (`pmatrix`,
+`cases` …).
+
+| Parameter | Default    | Description |
+| --------- | ---------- | ----------- |
+| `ncols`   | `1`        | Cells in a row |
+| `align`   | `""`       | One letter per column: `l`, `c`, `r`; columns not given are centred (`aligned`: right and left by turns) |
+| `kind`    | `"matrix"` | `"matrix"`: a gap between the columns; `"aligned"`: pairs of columns without a gap inside the pair (`x &= y`), in display style |
 
 **`C("DisplayFormula", {…}, [content])`**: a displayed formula, in a row
 of its own, centred, in display style. It stands in the paragraph's text,

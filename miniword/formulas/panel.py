@@ -13,10 +13,10 @@ from ..ui.buttonbar import ButtonBar, EVT_BUTTONBAR
 from ..ui.colours import colours
 from ..textmodel.utils import get_path
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
-    Delimiter, DisplayFormula, MATH
+    Delimiter, Matrix, DisplayFormula, MATH
 from .commands import container_at, delimiter_at, sorted_selection, \
     set_pos, insert_formula, insert_integral, insert_fraction, \
-    insert_root, insert_fence, \
+    insert_root, insert_fence, insert_matrix, \
     insert_display, set_degree, set_attributes, make_group, ungroup, \
     group_value, set_group, content_selected, selected_texel
 
@@ -46,7 +46,9 @@ INSERTS = {'formula': ("Formula", "Insert a formula", insert_formula),
            'root': ("Root", "Insert a root (the selection becomes its "
                     "radicand)", insert_root),
            'brackets': ("Brackets", "Insert brackets (the selection "
-                        "becomes their content)", insert_fence)}
+                        "becomes their content)", insert_fence),
+           'matrix': ("Matrix", "Insert a 2x2 matrix (the selection "
+                      "becomes its first cell)", insert_matrix)}
 
 # the settings of brackets: attribute: label, its values (as in the
 # file), shown as they are but these; each bracket on both sides (LaTeX:
@@ -74,7 +76,8 @@ POSITION_NAMES = {'sup': "Superscript", 'sub': "Subscript",
                   'presup': "Presuperscript", 'presub': "Presubscript"}
 
 NAMES = {Fraction: "Fraction", Root: "Root", Fence: "Brackets",
-         Accent: "Accent", Delimiter: "Bracket", DisplayFormula: "Display"}
+         Accent: "Accent", Delimiter: "Bracket", Matrix: "Matrix",
+         DisplayFormula: "Display"}
 
 # the rows shown for the innermost element
 ROWS = {MathGroup: ('position', 'kind', 'variant', 'mathstyle', 'ungroup'),

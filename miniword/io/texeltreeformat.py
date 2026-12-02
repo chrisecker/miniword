@@ -61,7 +61,7 @@ from ..mdelements.checkbox import Checkbox
 from ..mdelements.raw import Raw, RawIcon
 from ..mdelements.code import Code
 from ..formulas.formula import MathGroup, Fraction, Root, Fence, \
-    Accent, Delimiter, DisplayFormula
+    Accent, Delimiter, Matrix, DisplayFormula
 from ..textmodel.submodel import Footnote
 
 
@@ -325,6 +325,19 @@ def serialize_container(texel, indent=0):
         if not texel.bar:
             head += ' %s,' % serialize_style({'bar': False})
         return '\n'.join([head, slots[0] + ',', slots[1], pad + ')'])
+
+    # C("Matrix", {ncols=..., align=..., kind=...}, [cell], ...), align
+    # and kind only if set
+    if isinstance(texel, Matrix):
+        props = {'ncols': texel.ncols}
+        if texel.align:
+            props['align'] = texel.align
+        if texel.kind != 'matrix':
+            props['kind'] = texel.kind
+        slots = [_serialize_slot(child, None, indent + 1)
+                 for child in texel.childs[1::2]]
+        return '\n'.join(['%sC("Matrix", %s,' % (pad, serialize_style(props)),
+                          ',\n'.join(slots), pad + ')'])
 
     if isinstance(texel, Root):  # C("Root", [degree], [radicand])
         slots = [_serialize_slot(child, None, indent + 1)
@@ -747,6 +760,10 @@ class _Parser:
         if ctype == 'Frac':
             return Fraction(*[content for _, content in slots[:2]],
                             dict(sep0_style or {}).get('bar', True))
+        if ctype == 'Matrix':
+            d = dict(sep0_style or {})
+            return Matrix([content for _, content in slots], ncols,
+                          d.get('align', ''), d.get('kind', 'matrix'))
         if ctype == 'Root' and len(slots) == 2:
             return Root(slots[1][1], slots[0][1])
         if ctype == 'Root':

@@ -2217,7 +2217,7 @@ def test_M_83():
     assert display_formula('x\\leqno (16)').number == '16'
     assert formula('\\root n+1 \\of a').tex == '\\sqrt[n+1]{a}'
     for source in ('x_{1},\\ldots', 'a&b\\\\c', '\\foo{\\mathbf{a}}',
-                   '\\foo a', '\\begin{matrix}a&b\\end{matrix}^{2}',
+                   '\\foo a', '\\begin{foo}a&b\\end{foo}^{2}',
                    '\\foo{if, and only if }x', '1\\foo{\\displaystyle a}',
                    '\\{a\\}\\%\\#\\&\\$\\_'):
         assert formula(source).tex == source, source
@@ -2448,3 +2448,76 @@ def test_M_89():
         assert formulas_in(model) == ['\\frac{}{}x']
     finally:
         close(frame)
+
+
+def test_M_90():
+    "M-90: Matrix: LaTeX's environments (matrix, pmatrix ... in their "
+    "brackets, array, cases, aligned, gathered) and plain TeX's \\matrix, "
+    "\\pmatrix come back as environments (LaTeX, TXL); array with lines, "
+    "unknown ones stay RawIcons; columns aligned, the whole centred on "
+    "the math axis; aligned: = keeps its gap; the palette's Matrix "
+    "inserts 2x2; alone in the text laid out"
+    from ..formulas.latex import formula
+    from ..formulas.formula import Matrix, Fence, formula_box, math_font, \
+        C
+    from ..io.txlio import dumps, loads
+    from ..textmodel.textmodel import TextModel
+    from ..mdelements.raw import RawIcon
+    from .test_code import frame_with
+    from .guitest import close, click_button
+    for source, back in (
+            ('\\begin{pmatrix}1&0\\\\0&1\\end{pmatrix}',
+             '\\begin{pmatrix}1 & 0 \\\\ 0 & 1\\end{pmatrix}'),
+            ('\\begin{matrix}a&b\\\\c\\end{matrix}',
+             '\\begin{matrix}a & b \\\\ c & \\end{matrix}'),
+            ('\\begin{cases}x&x>0\\\\-x&x<0\\end{cases}',
+             '\\begin{cases}x & x>0 \\\\ -x & x<0\\end{cases}'),
+            ('\\begin{array}{rcl}a&=&b\\end{array}',
+             '\\begin{array}{rcl}a & = & b\\end{array}'),
+            ('\\begin{aligned}x&=1\\\\y&=2\\\\\\end{aligned}',
+             '\\begin{aligned}x & =1 \\\\ y & =2\\end{aligned}'),
+            ('\\begin{gathered}a\\\\b\\end{gathered}',
+             '\\begin{gathered}a \\\\ b\\end{gathered}'),
+            ('\\pmatrix{a&b\\cr c&d\\cr}',
+             '\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}'),
+            ('\\begin{array}{|c|}a\\end{array}',
+             '\\begin{array}{|c|}a\\end{array}')):
+        texel = formula(source)
+        assert texel.tex == back, source
+        model = TextModel()
+        model.texel = Group([texel, NL])
+        assert loads(dumps(model))[0].texel.childs[0].tex == back
+    fence = formula('\\begin{bmatrix}a\\end{bmatrix}').childs[1]
+    assert isinstance(fence, Fence) and fence.left == '['
+    assert isinstance(fence.childs[1], Matrix)
+    assert isinstance(formula('\\begin{foo}a\\end{foo}').childs[1], RawIcon)
+    style = Style(font_size=18)
+    box = formula_box(formula('\\begin{array}{rl}a&b\\\\aaa&bbb'
+                              '\\end{array}'), style).childs[1].items[0][0]
+    cells = [(b, x) for b, x, _ in box.items if b.width]
+    (a, xa), (b, xb), (aaa, x3), (bbb, x4) = cells
+    assert abs(xa + a.width - x3 - aaa.width) < 0.01  # (right)
+    assert xb == x4  # (left)
+    font = math_font()
+    axis = font.get_math_constant(C.AXIS_HEIGHT) * 18 / font.face.upem
+    assert abs((box.height - box.depth) / 2 - axis) < 0.01
+    aligned = formula_box(formula('\\begin{aligned}x&=y\\end{aligned}'),
+                          style)
+    plain = formula_box(formula('x=y'), style)
+    assert abs(aligned.width - plain.width) < 0.01
+    frame = frame_with(Group([Text('a '), MathGroup(Text('z')), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        j = model.get_text().index('z')
+        editor.set_index(j)
+        editor.set_index(j + 1, extend=True)
+        click_button(panel.buttons['matrix'])
+        editor.insert_text('1')
+        assert formulas_in(model) == [
+            '\\begin{matrix}z1 &  \\\\  & \\end{matrix}']
+        panel.update()
+        assert path_names(panel) == ['Formula', 'Matrix']
+    finally:
+        close(frame)
+    generate(Group([Matrix([Text('a')]), NL]))  # (alone in the text)

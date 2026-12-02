@@ -11,7 +11,7 @@ from functools import partial
 from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
-    Delimiter, DisplayFormula, MATH, MATHSTYLES, is_script, NAMES, \
+    Delimiter, Matrix, DisplayFormula, MATH, MATHSTYLES, is_script, NAMES, \
     GROUP_DEFAULTS, VARIANT_TEX, ACCENTS, changed
 from .symbols import SYMBOLS
 from ..mdelements import texel_at
@@ -307,6 +307,17 @@ def insert_fence(editor):
         return  # (across container borders)
     n = length(content)
     insert_math(editor, Fence(content if n else None), 1 + n)
+
+
+def insert_matrix(editor):
+    """Insert a 2x2 matrix (outside math in a new formula): the selection
+    becomes its first cell, the cursor goes after it."""
+    content = selected_texel(editor)
+    if content is None:
+        return  # (across container borders)
+    n = length(content)
+    insert_math(editor, Matrix([content if n else None, None, None, None],
+                               2), 1 + n)
 
 
 def insert_accent(editor, name):
