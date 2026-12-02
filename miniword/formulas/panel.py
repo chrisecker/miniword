@@ -48,10 +48,12 @@ INSERTS = {'formula': ("Formula", "Insert a formula", insert_formula),
                         "becomes their content)", insert_fence)}
 
 # the settings of brackets: attribute: label, its values (as in the
-# file), shown as they are but these
+# file), shown as they are but these; each bracket on both sides (LaTeX:
+# \left] ... \right[), others (from LaTeX) without a choice
+OPENING, CLOSING = '([{\u27e8\u230a\u2308', ')]}\u27e9\u230b\u2309'
 FENCE_CHOICES = {
-    'left': ("Left", list('([{\u27e8|\u2016\u230a\u2308') + ['']),
-    'right': ("Right", list(')]}\u27e9|\u2016\u230b\u2309') + ['']),
+    'left': ("Left", list(OPENING + '|\u2016' + CLOSING) + ['']),
+    'right': ("Right", list(CLOSING + '|\u2016' + OPENING) + ['']),
     'size': ("Height", ['auto', 'normal', 'big', 'Big', 'bigg', 'Bigg'])}
 LABELS = {'': "None", 'auto': "Auto", 'normal': "Normal"}
 
@@ -212,7 +214,9 @@ class MathPanel(SidePanel):
         elif isinstance(elem, Fence):
             for key, choice in self.fence_choices.items():
                 values = FENCE_CHOICES[key][1]
-                choice.SetSelection(values.index(getattr(elem, key)))
+                value = getattr(elem, key)
+                k = values.index(value) if value in values else wx.NOT_FOUND
+                choice.SetSelection(k)
         elif isinstance(elem, DisplayFormula):
             self.numbered.SetValue(elem.number is not None)
             self.number_label.ChangeValue(elem.number or '')

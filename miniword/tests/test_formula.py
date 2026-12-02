@@ -1599,7 +1599,10 @@ def test_M_66():
     "M-66: the palette's Brackets: the selection becomes the content, "
     "the cursor after it; outside math alone in the text. The panel: "
     "Element: Brackets with Left, Right, Height (only there), changing "
-    "the brackets in one undo step, the cursor kept"
+    "the brackets in one undo step, the cursor kept; any bracket on "
+    "either side, another character: no choice"
+    from ..formulas.panel import FENCE_CHOICES
+    from ..formulas.commands import set_attributes
     from .test_code import frame_with
     from .guitest import close, click_button
     from ..formulas.formula import Fence, elements
@@ -1617,9 +1620,9 @@ def test_M_66():
         panel.update()
         assert path_names(panel) == ['Formula', 'Brackets']
         assert rows_shown(panel) == ['left', 'right', 'size']
-        for key, k in (('left', 1), ('right', 8), ('size', 3)):
+        for key, value in (('left', '['), ('right', ''), ('size', 'Big')):
             choice = panel.fence_choices[key]
-            choice.SetSelection(k)
+            choice.SetSelection(FENCE_CHOICES[key][1].index(value))
             panel.on_fence(key)
         assert formulas_in(model) == ['2\\Bigl[x+1y\\Bigr.']
         editor.insert_text('z')  # (the cursor kept in the content)
@@ -1627,6 +1630,14 @@ def test_M_66():
         editor.undo()  # z
         editor.undo()  # the height
         assert formulas_in(model) == ['2\\left[x+1y\\right.']
+        editor.set_index(model.get_text().index('x+1y'))
+        choice = panel.fence_choices['right']
+        choice.SetSelection(FENCE_CHOICES['right'][1].index('['))
+        panel.on_fence('right')  # (an opening one on the right)
+        assert formulas_in(model) == ['2\\left[x+1y\\right[']
+        set_attributes(editor, Fence, right='/')
+        panel.update()
+        assert choice.GetSelection() == wx.NOT_FOUND
         editor.set_index(model.get_text().index('a '))
         panel.update()
         assert rows_shown(panel) == []
