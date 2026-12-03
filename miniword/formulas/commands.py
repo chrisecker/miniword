@@ -13,7 +13,7 @@ from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
     Enclose, ENCLOSURES, Delimiter, Matrix, DisplayFormula, MATH, \
     MATHSTYLES, is_script, NAMES, GROUP_DEFAULTS, VARIANT_TEX, ACCENTS, \
-    changed, column_align
+    changed, column_align, rules
 from .symbols import SYMBOLS
 from ..mdelements import texel_at
 
@@ -345,14 +345,17 @@ def aligns(matrix):
     return [column_align(matrix, c) for c in range(matrix.ncols)]
 
 
-def replace_matrix(editor, i, matrix, cells, ncols, columns, k):
+def replace_matrix(editor, i, matrix, cells, ncols, columns, k,
+                   vlines=None, hlines=None):
     """Replace matrix at i by one of cells, ncols a row, columns the
-    alignment of each column, in one undo step; the cursor goes into cell
-    k."""
+    alignment of each column, its lines (lists, see rules; None: as they
+    are), in one undo step; the cursor goes into cell k."""
     align = ''.join(columns)
     if columns == aligns(Matrix([], ncols, '', matrix.kind)):
         align = ''  # (the default of its kind)
-    new = Matrix(cells, ncols, align, matrix.kind)
+    vlines = matrix.vlines if vlines is None else ''.join(vlines).rstrip()
+    hlines = matrix.hlines if hlines is None else ''.join(hlines).rstrip()
+    new = Matrix(cells, ncols, align, matrix.kind, vlines, hlines)
     editor.replace_texel(editor.abs_idx(i), matrix, new)
     editor.set_index(i + 1 + sum(length(cell) + 1
                                  for cell in new.childs[1:2 * k:2]))
@@ -366,8 +369,10 @@ def insert_row(editor):
     i, matrix, k = found
     n, cells = matrix.ncols, matrix.childs[1::2]
     at = (k // n + 1) * n
+    hlines = rules(matrix.hlines, len(cells) // n)
+    hlines.insert(k // n + 2, ' ')  # (under the new row: none)
     replace_matrix(editor, i, matrix, cells[:at] + [None] * n + cells[at:],
-                   n, aligns(matrix), at + k % n)
+                   n, aligns(matrix), at + k % n, hlines=hlines)
 
 
 def delete_row(editor):
@@ -381,8 +386,11 @@ def delete_row(editor):
         return  # (the last row)
     r = k // n
     rows = len(cells) // n
+    hlines = rules(matrix.hlines, rows)
+    del hlines[r + 1 if r + 1 < rows else r]  # (under it; the last: over)
     replace_matrix(editor, i, matrix, cells[:r * n] + cells[r * n + n:],
-                   n, aligns(matrix), min(r, rows - 2) * n + k % n)
+                   n, aligns(matrix), min(r, rows - 2) * n + k % n,
+                   hlines=hlines)
 
 
 def insert_column(editor):
@@ -399,8 +407,10 @@ def insert_column(editor):
     columns = aligns(matrix)
     # the new column aligned as is the default of its kind there
     columns.insert(c + 1, column_align(Matrix(kind=matrix.kind), c + 1))
+    vlines = rules(matrix.vlines, n)
+    vlines.insert(c + 2, ' ')  # (right of the new column: none)
     replace_matrix(editor, i, matrix, new, n + 1, columns,
-                   r * (n + 1) + c + 1)
+                   r * (n + 1) + c + 1, vlines=vlines)
 
 
 def delete_column(editor):
@@ -414,8 +424,10 @@ def delete_column(editor):
     new = [cell for x, cell in enumerate(cells) if x % n != c]
     columns = aligns(matrix)
     del columns[c]
+    vlines = rules(matrix.vlines, n)
+    del vlines[c + 1 if c + 1 < n else c]  # (right of it; the last: left)
     replace_matrix(editor, i, matrix, new, n - 1, columns,
-                   r * (n - 1) + min(c, n - 2))
+                   r * (n - 1) + min(c, n - 2), vlines=vlines)
 
 
 def set_column_align(editor, align):

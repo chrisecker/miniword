@@ -210,14 +210,17 @@ class Matrix(Container):
     """Cells in rows and columns (\\begin{matrix}, aligned ...): [NL,
     cell, NL, cell ... NL], row by row, ncols cells a row; align: l, c or
     r per column (see column_align); kind: matrix (a gap between the
-    columns) or aligned (pairs of columns, display style). Brackets are a
-    Fence around it."""
+    columns) or aligned (pairs of columns, display style); vlines,
+    hlines: the lines at the boundaries of the columns, rows (see rules).
+    Brackets are a Fence around it."""
 
-    def __init__(self, cells=(None,), ncols=1, align='', kind='matrix'):
+    def __init__(self, cells=(None,), ncols=1, align='', kind='matrix',
+                 vlines='', hlines=''):
         self.childs = [NL]
         for cell in cells:
             self.childs += [cell or NULL_TEXEL, NL]
         self.ncols, self.align, self.kind = ncols, align, kind
+        self.vlines, self.hlines = vlines, hlines
         self.compute_weights()
 
     def set_kind(self, kind):  # (for editor.set_texel_attributes)
@@ -232,6 +235,13 @@ def column_align(matrix, k):
     if matrix.kind == 'aligned':
         return 'rl'[k % 2]
     return 'c'
+
+
+def rules(spec, n):
+    """The lines of spec (a Matrix's vlines, hlines) at the n + 1
+    boundaries (the first: left, top): ' ' none, '|' or '-' solid, ':'
+    dashed."""
+    return list(spec.ljust(n + 1)[:n + 1])
 
 
 # the LaTeX environments of a Matrix: kind, align ('': all c), the
@@ -576,22 +586,35 @@ def matrix_tex(matrix, brackets=None):
     its kind, align and brackets ((left, right) around it: pmatrix,
     cases ...; None if none fits), else array."""
     n = matrix.ncols
+    columns = ''.join(column_align(matrix, k) for k in range(n))
     align = matrix.align
     if matrix.kind == 'matrix':  # (all c: '', as in ENVIRONMENTS)
-        align = ''.join(column_align(matrix, k) for k in range(n))
+        align = columns
         if set(align) == {'c'}:
             align = ''
     names = [name for name, entry in ENVIRONMENTS.items()
-             if entry == (matrix.kind, align, brackets)]
+             if entry == (matrix.kind, align, brackets)
+             and not matrix.vlines]  # (lines between columns: array)
     if not names and brackets is not None:
         return None
-    name, spec = 'array', '{%s}' % align
+    vlines = rules(matrix.vlines, n)
+    name, spec = 'array', '{%s}' % ''.join(
+        [vlines[k].strip() + c for k, c in enumerate(columns)]
+        + [vlines[n].strip()])
     if names:
         name, spec = names[0], ''
     cells = [tex(cell) for cell in matrix.childs[1::2]]
     rows = [' & '.join(cells[k:k + n]) for k in range(0, len(cells), n)]
+    hlines = rules(matrix.hlines, len(rows))
+    rows = [HLINES.get(line, '') + row for line, row in zip(hlines, rows)]
+    if hlines[-1] in HLINES:  # (under the last row: after a \\)
+        rows.append(HLINES[hlines[-1]].strip())
     return '\\begin{%s}%s%s\\end{%s}' % (name, spec, ' \\\\ '.join(rows),
                                           name)
+
+
+# a Matrix's lines between rows: their LaTeX
+HLINES = {'-': '\\hline ', ':': '\\hdashline '}
 
 
 def delimiter_tex(char):
@@ -1798,10 +1821,28 @@ def enclose_box(enclose, style, device, level, foreign=None):
 
 class MatrixBox(MathList):
     """A Matrix: its cells in rows and columns, each followed by a
-    separator (the first before them)."""
+    separator (the first before them); rules: its lines (x1, y1, x2, y2,
+    dash - 0: solid) from its top left."""
+    rules, thickness, color = (), 0, 'black'
 
     def can_leftappend(self):
         return False
+
+    def draw(self, x, y, gc):
+        MathList.draw(self, x, y, gc)
+        t = self.thickness
+        for x1, y1, x2, y2, dash in self.rules:
+            length = max(x2 - x1, y2 - y1)
+            on, start = dash or length, 0  # (dashed: on, off, on ...)
+            while start < length:
+                piece = min(on, length - start)
+                if x1 == x2:
+                    self.device.fill_rect(x + x1 - t / 2, y + y1 + start,
+                                          t, piece, self.color, gc)
+                else:
+                    self.device.fill_rect(x + x1 + start, y + y1 - t / 2,
+                                          piece, t, self.color, gc)
+                start += 2 * on
 
     def get_index(self, x, y):
         """In the nearest cell."""
@@ -1819,7 +1860,9 @@ def matrix_box(matrix, style, device, level, foreign=None):
     (aligned: display style); columns as wide as their widest cell, 1 em
     between them (TeX: 2 \\arraycolsep; aligned: none within a pair, 2 em
     between pairs); rows at least as tall as TeX's strut (aligned: 0.3 em
-    more between them, \\jot); centred on the math axis (\\vcenter)."""
+    more between them, \\jot); centred on the math axis (\\vcenter).
+    Lines between columns in the middle of the gap, outside 0.5 em off;
+    as thick as a fraction's rule."""
     font = math_font()
     size = style['font_size'] * scale(level)
     n = matrix.ncols
@@ -1837,7 +1880,10 @@ def matrix_box(matrix, style, device, level, foreign=None):
     rows = [boxes[k:k + n] for k in range(0, len(boxes), n)]
     widths = [max([row[c].width for row in rows if c < len(row)] + [0])
               for c in range(n)]
+    vlines, hlines = rules(matrix.vlines, n), rules(matrix.hlines, len(rows))
     xs, x = [], 0
+    if vlines[0] != ' ':
+        x = 0.5 * size
     for c in range(n):
         xs.append(x)
         x += widths[c]
@@ -1845,13 +1891,17 @@ def matrix_box(matrix, style, device, level, foreign=None):
             x += size
         elif c % 2:
             x += 2 * size
-    lines, y = [], 0  # the rows' baselines below the top
+    right = xs[-1] + widths[-1]
+    if vlines[-1] != ' ':
+        right += 0.5 * size
+    lines, bottoms, y = [], [], 0  # the rows' baselines, bottoms
     for row in rows:
         if aligned and lines:
             y += 0.3 * size
         y += max([box.height for box in row] + [0.84 * size])
         lines.append(y)
         y += max([box.depth for box in row] + [0.36 * size])
+        bottoms.append(y)
     axis = font.get_math_constant(C.AXIS_HEIGHT) * size / font.face.upem
     top = axis + y / 2  # (above the baseline)
     part_size = style['font_size'] * scale(inner)
@@ -1866,6 +1916,18 @@ def matrix_box(matrix, style, device, level, foreign=None):
                   (SepBox(part_size, device), x + box.width, shift)]
     box = MatrixBox(items, device)
     box.height, box.depth = top, y - top  # (the rows, not only the cells)
+    box.width = right
+    dashes = {':': 0.25 * size}
+    edges = [0] + [(xs[c - 1] + widths[c - 1] + xs[c]) / 2
+                   for c in range(1, n)] + [right]
+    box.rules = [(x, 0, x, y, dashes.get(line, 0))
+                 for x, line in zip(edges, vlines) if line != ' ']
+    edges = [0] + bottoms[:-1] + [y]
+    box.rules += [(0, edge, right, edge, dashes.get(line, 0))
+                  for edge, line in zip(edges, hlines) if line != ' ']
+    box.thickness = font.get_math_constant(C.FRACTION_RULE_THICKNESS) \
+        * size / font.face.upem
+    box.color = style.get('color', 'black')
     return box
 
 

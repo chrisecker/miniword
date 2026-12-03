@@ -508,6 +508,8 @@ columns, row by row, `ncols` cells a row (LaTeX `\begin{matrix}`,
 | `ncols`   | `1`        | Cells in a row |
 | `align`   | `""`       | One letter per column: `l`, `c`, `r`; columns not given are centred (`aligned`: right and left by turns) |
 | `kind`    | `"matrix"` | `"matrix"`: a gap between the columns; `"aligned"`: pairs of columns without a gap inside the pair (`x &= y`), in display style |
+| `vlines`  | `""`       | The lines left of, between and right of the columns, one character each: space none, `\|` solid, `:` dashed (LaTeX `\begin{array}{\|c:c\|}`) |
+| `hlines`  | `""`       | The lines over, between and under the rows, likewise: space none, `-` solid (`\hline`), `:` dashed (`\hdashline`) |
 
 **`C("DisplayFormula", {…}, [content])`**: a displayed formula, in a row
 of its own, centred, in display style. It stands in the paragraph's text,

@@ -36,6 +36,7 @@ XARROW_CHARS = {name: char for char, name in XARROWS.items()}
 # \dfrac ...: the mathstyle, a binomial coefficient?
 STYLED_FRACTIONS = {'dfrac': ('display', False), 'tfrac': ('text', False),
                     'dbinom': ('display', True), 'tbinom': ('text', True)}
+RULES = {'\\hline': '-', '\\hdashline': ':'}  # (in a matrix)
 PLAIN_MATRICES = {'\\matrix': 'matrix', '\\pmatrix': 'pmatrix'}
 SIZES = ('big', 'Big', 'bigg', 'Bigg')
 SPECIAL = set('&#%~$')  # (alignment, macros ...: not ours)
@@ -227,16 +228,29 @@ def matrix(token, tokens):
         take(tokens, '{')
     else:
         name, end = raw_argument(tokens), '\\end'
-    if name == 'array':  # (no lines: \begin{array}{|c|} stays a RawIcon)
-        kind, align, brackets = 'matrix', raw_argument(tokens), None
-        if not align or set(align) - set('lcr'):
-            raise Unknown(align)
+    vlines = ' '
+    if name == 'array':  # {l|c:r}: alignments, lines between them
+        kind, align, brackets = 'matrix', '', None
+        for char in raw_argument(tokens):
+            if char in 'lcr':
+                align, vlines = align + char, vlines + ' '
+            elif char in '|:':
+                vlines = vlines[:-1] + char
+            else:
+                raise Unknown(char)
+        if not align:
+            raise Unknown(name)
     elif name in ENVIRONMENTS:
         kind, align, brackets = ENVIRONMENTS[name]
     else:
         raise Unknown(name)
-    rows, row = [], []
+    rows, row, hlines = [], [], ''
     while True:  # cells up to &, rows up to \\ (plain TeX: \cr)
+        if not row:  # (a line over the row: \hline, \hdashline)
+            line = ' '
+            while peek(tokens) in RULES:
+                line = RULES[take(tokens)]
+            hlines += line
         row.append(content(parse_list(tokens, ('&', '\\\\', '\\cr', end))))
         token = take(tokens)
         if token != '&':
@@ -249,9 +263,10 @@ def matrix(token, tokens):
     if end == '\\end' and raw_argument(tokens) != name:
         raise Unknown(name)
     n = max(len(row) for row in rows)
+    vlines, hlines = vlines.strip() and vlines, hlines.strip() and hlines
     texel = Matrix([cell for row in rows
                     for cell in row + [None] * (n - len(row))],
-                   n, align, kind)
+                   n, align, kind, vlines, hlines)
     if brackets:
         texel = Fence(texel, *brackets)
     return texel

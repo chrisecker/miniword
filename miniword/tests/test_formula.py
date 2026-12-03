@@ -2727,3 +2727,45 @@ def test_M_96():
     finally:
         close(frame)
     generate(Group([Enclose(Text('a')), NL]))  # (alone in the text)
+
+
+def test_M_97():
+    "M-97: lines in a matrix: array's | and : between and around the "
+    "columns, \\hline and \\hdashline over, between and under the rows come "
+    "back (LaTeX, TXL); laid out in the middle of the gaps, at the edges "
+    "0.5 em off the cells; inserting and deleting rows and columns keeps "
+    "the other lines (a column's right one stays with it)"
+    from ..formulas.latex import formula
+    from ..formulas.formula import formula_box
+    from ..formulas.commands import insert_column, delete_row
+    from ..io.txlio import dumps, loads
+    from ..textmodel.textmodel import TextModel
+    from .test_code import frame_with
+    from .guitest import close
+    source = ('\\begin{array}{|c:c|}\\hline a & b \\\\ \\hdashline c & d '
+              '\\\\ \\hline\\end{array}')
+    texel = formula(source)
+    assert texel.tex == source
+    assert (texel.childs[1].vlines, texel.childs[1].hlines) == ('|:|', '-:-')
+    model = TextModel()
+    model.texel = Group([texel, NL])
+    assert loads(dumps(model))[0].texel.childs[0].tex == source
+    style = Style(font_size=18)
+    box = formula_box(texel, style).childs[1].items[0][0]
+    vertical = [r for r in box.rules if r[0] == r[2]]
+    horizontal = [r for r in box.rules if r[1] == r[3]]
+    assert len(vertical) == 3 and len(horizontal) == 3
+    assert vertical[0][0] == 0 and vertical[2][0] == box.width
+    assert [r[4] > 0 for r in vertical] == [False, True, False]  # (:)
+    cells = [x for b, x, _ in box.items if b.width]
+    assert abs(cells[0] - 0.5 * 18) < 0.01
+    frame = frame_with(Group([Text('t '), texel, NL]))
+    try:
+        editor, model = frame.editor, frame.document.textmodel
+        editor.set_index(model.get_text().index('a', 2) + 1)
+        insert_column(editor)
+        delete_row(editor)
+        assert formulas_in(model) == [
+            '\\begin{array}{|c:cc|}\\hline c &  & d \\\\ \\hline\\end{array}']
+    finally:
+        close(frame)

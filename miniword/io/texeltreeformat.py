@@ -334,12 +334,13 @@ def serialize_container(texel, indent=0):
             head += ' %s,' % serialize_style({'bar': False})
         return '\n'.join([head, slots[0] + ',', slots[1], pad + ')'])
 
-    # C("Matrix", {ncols=..., align=..., kind=...}, [cell], ...), align
-    # and kind only if set
+    # C("Matrix", {ncols=..., align=..., kind=..., vlines=..., hlines=...},
+    # [cell], ...), all but ncols only if set
     if isinstance(texel, Matrix):
         props = {'ncols': texel.ncols}
-        if texel.align:
-            props['align'] = texel.align
+        for key in ('align', 'vlines', 'hlines'):
+            if getattr(texel, key):
+                props[key] = getattr(texel, key)
         if texel.kind != 'matrix':
             props['kind'] = texel.kind
         slots = [_serialize_slot(child, None, indent + 1)
@@ -774,7 +775,8 @@ class _Parser:
         if ctype == 'Matrix':
             d = dict(sep0_style or {})
             return Matrix([content for _, content in slots], ncols,
-                          d.get('align', ''), d.get('kind', 'matrix'))
+                          d.get('align', ''), d.get('kind', 'matrix'),
+                          d.get('vlines', ''), d.get('hlines', ''))
         if ctype == 'Root' and len(slots) == 2:
             return Root(slots[1][1], slots[0][1])
         if ctype == 'Root':
