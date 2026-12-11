@@ -40,6 +40,8 @@ C @>>k> D
 
 A matrix with lines: $$\begin{array}{|c:c|}\hline a & b \\ c & d \\ \hline\end{array}$$
 
+Limits beside and under, a phantom: $$\sum\nolimits_{k}a_{k}=\operatorname*{argmax}_{x}f\phantom{x}$$
+
 - In a list: $\sqrt{2}$
 - And $a_{i}^{2}$
 

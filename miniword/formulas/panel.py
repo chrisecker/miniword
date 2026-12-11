@@ -80,8 +80,12 @@ MATRIX_BUTTONS = {
                           (delete_column, "Delete the cursor's column")))}
 ALIGNS = [('l', "Left"), ('c', "Center"), ('r', "Right")]
 NOTATIONS = [('boxed', "Box"), ('cancel', "Strike /"),
-             ('bcancel', "Strike \\"), ('xcancel', "Strike X")]
+             ('bcancel', "Strike \\"), ('xcancel', "Strike X"),
+             ('phantom', "Phantom"), ('hphantom', "Phantom width"),
+             ('vphantom', "Phantom height")]
 KINDS = [('matrix', "Matrix"), ('aligned', "Aligned")]
+# where a group's indices go in display style (MathGroup.limits)
+LIMITS = [(None, "Auto"), (True, "Over, under"), (False, "Beside")]
 
 # a group's positions (icons/math_<pos>.svg): pos, its name; none
 # pressed: on the baseline
@@ -95,7 +99,8 @@ NAMES = {Fraction: "Fraction", Root: "Root", Fence: "Brackets",
          DisplayFormula: "Display"}
 
 # the rows shown for the innermost element
-ROWS = {MathGroup: ('position', 'kind', 'variant', 'mathstyle', 'ungroup'),
+ROWS = {MathGroup: ('position', 'kind', 'variant', 'mathstyle', 'limits',
+                    'ungroup'),
         Fraction: ('bar',), Root: ('degree',), Fence: tuple(FENCE_CHOICES),
         Delimiter: tuple('delimiter_' + key for key in DELIMITER_CHOICES),
         Matrix: ('matrix_row', 'matrix_column', 'matrix_align',
@@ -197,6 +202,13 @@ class MathPanel(SidePanel):
                         lambda event, key=key: self.on_choice(key))
             self.add_setting(sizer, key, caption, choice)
             self.choices[key] = choice
+        self.limits = wx.Choice(self, size=(width, -1), choices=[
+            name for _, name in LIMITS])
+        self.limits.SetToolTip("Where the indices after the group go in "
+                               "a displayed formula")
+        self.limits.Bind(wx.EVT_CHOICE, lambda event: self.on_command(
+            set_group, 'limits', LIMITS[self.limits.GetSelection()][0]))
+        self.add_setting(sizer, 'limits', "Limits", self.limits)
         self.ungroup = flat_button(self, "Ungroup", (width, dip(24)))
         self.ungroup.SetToolTip("The selected group's content stays")
         self.ungroup.Bind(wx.EVT_BUTTON, lambda event: ungroup(self.editor))
@@ -301,6 +313,11 @@ class MathPanel(SidePanel):
             for key, choice in self.choices.items():
                 keys = [value for value, _ in CHOICES[key]]
                 choice.SetSelection(keys.index(group_value(editor, key)))
+            select_value(self.limits, [value for value, _ in LIMITS],
+                         elem.limits)
+            # (the formula itself, an index: no indices after it)
+            for control in self.rows['limits']:
+                control.Show(elem.pos is None and len(path) > 1)
         elif isinstance(elem, Fraction):
             self.bar.SetValue(elem.bar)
         elif isinstance(elem, Root):

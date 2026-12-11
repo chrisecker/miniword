@@ -51,16 +51,18 @@ class MathGroup(Container):
     content in math, each character an atom. Its pos: None, or one of
     POSITIONS - an index of the atom before it; its kind, variant
     (develnotes/math_box_concept.md) and mathstyle (MATHSTYLES), None:
-    those around it."""
+    those around it; limits: its indices over and under it in display
+    style (True: \\operatorname*), beside it (False: \\nolimits), None:
+    as limits_of says."""
 
     def __init__(self, content=None, pos=None, kind=None, variant=None,
-                 mathstyle=None):
+                 mathstyle=None, limits=None):
         self.childs = [NL, content or NULL_TEXEL, NL]
         self.pos = None  # (other values, e.g. from a file: none)
         if pos in POSITIONS:
             self.pos = pos
         self.kind, self.variant = kind, variant
-        self.mathstyle = mathstyle
+        self.mathstyle, self.limits = mathstyle, limits
         self.compute_weights()
 
     @classmethod
@@ -133,9 +135,10 @@ class Fence(Container):
 
 
 class Enclose(Container):
-    """The content framed or struck through (MathML's menclose): its
-    notation is the LaTeX command - boxed, cancel (/), bcancel (\\),
-    xcancel (both)."""
+    """The content framed, struck through or hidden (MathML's menclose):
+    its notation is the LaTeX command - boxed, cancel (/), bcancel (\\),
+    xcancel (both), phantom (its place empty), hphantom (only its
+    width), vphantom (only its height)."""
 
     def __init__(self, content=None, notation='boxed'):
         self.childs = [NL, content or NULL_TEXEL, NL]
@@ -146,7 +149,8 @@ class Enclose(Container):
         return changed(self, 'notation', notation)
 
 
-ENCLOSURES = ('boxed', 'cancel', 'bcancel', 'xcancel')
+ENCLOSURES = ('boxed', 'cancel', 'bcancel', 'xcancel', 'phantom',
+              'hphantom', 'vphantom')
 
 
 class Delimiter(Single):
@@ -390,8 +394,12 @@ def group_tex(group):
         text = '\\text{%s}' % text
     if group.kind == 'name' and text in NAMES:
         text = '\\' + text
+    elif group.kind == 'name' and group.limits:
+        text = '\\operatorname*{%s}' % text
     elif group.kind == 'name':
         text = '\\operatorname{%s}' % text
+    if group.limits is False:
+        text += '\\nolimits'
     if group.variant in VARIANT_TEX:
         text = '\\%s{%s}' % (VARIANT_TEX[group.variant], text)
     if group.mathstyle in MATHSTYLES:
@@ -403,6 +411,8 @@ def has_command(group):
     """Is a group a command in LaTeX (else: in braces)?"""
     if group.mathstyle in MATHSTYLES:
         return False  # (\displaystyle: up to the closing brace)
+    if group.limits is False:
+        return True  # (\sum\nolimits: no braces, else no operator)
     return group.kind in ('name', 'text') or group.variant in VARIANT_TEX
 
 
@@ -1259,11 +1269,13 @@ def arrow_box(char, width, size, device=None, color='black'):
 def limits_of(atom, level):
     """Are an atom's sup and sub over and under it (TeX: in display style
     a large operator, not an integral, or a name such as lim; always a
-    brace: \\underbrace{x}_{a})?"""
+    brace: \\underbrace{x}_{a}); a group's limits first?"""
     if isinstance(atom, Accent):
         return atom.char in BRACES
     if level != DISPLAY:
         return False
+    if isinstance(atom, MathGroup) and atom.limits is not None:
+        return atom.limits
     if isinstance(atom, MathGroup) and atom.kind == 'name':
         return get_text(atom.childs[1]) in LIMIT_NAMES
     if not isinstance(atom, tuple):
@@ -1783,7 +1795,8 @@ class EncloseBox(FenceBox):
     notation, thickness, color = 'boxed', 0, 'black'
 
     def draw(self, x, y, gc):
-        MathList.draw(self, x, y, gc)
+        if not self.notation.endswith('phantom'):
+            MathList.draw(self, x, y, gc)
         w, h, t = self.width, self.height + self.depth, self.thickness
         device, color = self.device, self.color
         if self.notation == 'boxed':
@@ -1800,7 +1813,8 @@ def enclose_box(enclose, style, device, level, foreign=None):
     """The EncloseBox of enclose at level: boxed - a frame as thick as a
     fraction's rule, 0.3 em around the content (TeX: \\fboxsep 3pt);
     struck through - the strokes from corner to corner of the content;
-    in the colour of the text around."""
+    in the colour of the text around; a phantom: not drawn, hphantom
+    without height and depth, vphantom without width."""
     font = math_font()
     size = style['font_size'] * scale(level)
     content = math_list(enclose.childs[1], style, device, level, foreign)
@@ -1814,6 +1828,10 @@ def enclose_box(enclose, style, device, level, foreign=None):
                       (SepBox(size, device), end, 0)], device)
     box.width = end + pad
     box.height, box.depth = content.height + pad, content.depth + pad
+    if enclose.notation == 'hphantom':
+        box.height = box.depth = 0
+    elif enclose.notation == 'vphantom':
+        box.width = 0
     box.notation, box.thickness = enclose.notation, thickness
     box.color = style.get('color', 'black')
     return box

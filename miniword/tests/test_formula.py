@@ -2769,3 +2769,71 @@ def test_M_97():
             '\\begin{array}{|c:cc|}\\hline c &  & d \\\\ \\hline\\end{array}']
     finally:
         close(frame)
+
+
+def test_M_98():
+    "M-98: phantoms (Enclose): \\phantom as wide and high as its content, "
+    "\\hphantom without height and depth, \\vphantom without width; the "
+    "content not drawn"
+    from ..formulas.latex import formula
+    from ..formulas.formula import formula_box
+    style = Style(font_size=18)
+
+    def parts(source):
+        box = formula_box(formula(source), style).childs[1].items[0][0]
+        return box, box.items[1][0]
+    box, content = parts('\\phantom{\\frac{a}{b}}')
+    assert (box.width, box.height, box.depth) \
+        == (content.width, content.height, content.depth) and box.width
+    box, content = parts('\\hphantom{\\frac{a}{b}}')
+    assert (box.width, box.height, box.depth) == (content.width, 0, 0)
+    box, content = parts('\\vphantom{\\frac{a}{b}}')
+    assert (box.width, box.height) == (0, content.height)
+    drawn = []
+    content.draw = lambda *args: drawn.append(args)
+    box.draw(0, 0, None)
+    assert drawn == []
+
+
+def test_M_99():
+    "M-99: a group's limits: \\operatorname*{...} has its indices over and "
+    "under it in display style, \\nolimits after a name or an operator "
+    "beside it (a character: in a group of its own); come back (LaTeX, "
+    "TXL); in the text beside; the panel's Limits sets them"
+    from ..formulas.latex import formula
+    from ..formulas.formula import DisplayFormula
+    from ..io.txlio import dumps, loads
+    from ..textmodel.textmodel import TextModel
+    from .test_code import frame_with
+    from .guitest import close
+    for source, under in (('\\operatorname*{argmax}_{x}', True),
+                          ('\\operatorname{argmax}_{x}', False),
+                          ('\\lim\\nolimits_{x}', False),
+                          ('\\sum\\nolimits_{x}', False),
+                          ('\\sum_{x}', True)):
+        texel = formula(source)
+        assert texel.tex == source
+        model = TextModel()
+        model.texel = Group([texel, NL])
+        assert loads(dumps(model))[0].texel.childs[0].tex == source
+        box, _ = display_box_of(DisplayFormula(texel.childs[1]))
+        *_, m, x = all_atoms(box)
+        pos = positions(box)
+        assert (pos[x][0] < pos[m][0] + m.width) == under, source
+        box, _ = formula_box_of(texel)
+        *_, m, x = all_atoms(box)
+        pos = positions(box)
+        assert pos[x][0] >= pos[m][0] + m.width, source
+    frame = frame_with(Group([Text('t '), formula('\\lim_{x}'), NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        editor.set_index(model.get_text().index('m'))
+        panel.update()
+        assert panel.limits.IsShown()
+        panel.limits.SetSelection(2)  # (Beside)
+        panel.limits.ProcessEvent(wx.CommandEvent(
+            wx.wxEVT_CHOICE, panel.limits.GetId()))
+        assert formulas_in(model) == ['\\lim\\nolimits_{x}']
+    finally:
+        close(frame)

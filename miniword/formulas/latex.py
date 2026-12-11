@@ -12,7 +12,8 @@ from ..textmodel.texeltree import Text, grouped, length
 from ..textmodel.styles import set_properties
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
     Enclose, ENCLOSURES, Delimiter, Matrix, DisplayFormula, NAMES, \
-    VARIANT_TEX, MATHSTYLES, DELIMITER_TEX, ACCENTS, ENVIRONMENTS, XARROWS
+    VARIANT_TEX, MATHSTYLES, DELIMITER_TEX, ACCENTS, ENVIRONMENTS, XARROWS, \
+    is_script
 from .symbols import SYMBOLS, DOTS_SPACES
 from ..mdelements.raw import RawIcon
 
@@ -41,7 +42,7 @@ PLAIN_MATRICES = {'\\matrix': 'matrix', '\\pmatrix': 'pmatrix'}
 SIZES = ('big', 'Big', 'bigg', 'Bigg')
 SPECIAL = set('&#%~$')  # (alignment, macros ...: not ours)
 RAW = set('&~')  # (in the list: kept as RawIcons)
-ATTRIBUTES = ('pos', 'kind', 'variant', 'mathstyle')
+ATTRIBUTES = ('pos', 'kind', 'variant', 'mathstyle', 'limits')
 
 
 class Unknown(Exception):
@@ -329,6 +330,11 @@ def parse_list(tokens, ends, spaces=False):
             # (else x_{a}{}_{b}: another index of x)
         elif token == '\\limits':
             limits = True
+        elif token == '\\nolimits' and items and not is_script(items[-1]):
+            base = items[-1]  # (a character: in a group of its own)
+            if not isinstance(base, MathGroup):
+                base = items[-1] = MathGroup(content([base]))
+            base.limits = False
         elif token in STYLES:  # up to the end of the group (or \over)
             rest = parse_list(tokens, ends + tuple(INFIX), spaces)
             add(group(rest, mathstyle=STYLES[token]))
@@ -427,7 +433,10 @@ def parse_list(tokens, ends, spaces=False):
             else:
                 add(MathGroup(Text(text), kind='text'))
         elif token == '\\operatorname':
-            add(group(argument(tokens), kind='name'))
+            star = peek(tokens) == '*'  # (limits like \\lim)
+            if star:
+                take(tokens)
+            add(group(argument(tokens), kind='name', limits=star or None))
         elif token[1:] in NAMES:
             add(MathGroup(Text(token[1:]), kind='name'))
         elif token in VARIANTS:

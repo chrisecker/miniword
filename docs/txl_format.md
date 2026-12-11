@@ -454,6 +454,7 @@ it a group, or with `pos` an index of the atom before it.
 | `kind`      | —       | `"variable"` (each character an atom), `"name"` (one operator, upright, e.g. `sin`), `"text"` (text in the text font, as LaTeX `\text`) |
 | `variant`   | —       | Letter style: `"normal"`, `"italic"`, `"bold"`, `"bold-italic"`, `"double-struck"`, `"script"`, `"fraktur"`, `"sans-serif"`, `"monospace"` |
 | `mathstyle` | —       | Size level of the content, as LaTeX `\displaystyle` etc.: `"display"`, `"text"`, `"script"`, `"scriptscript"` |
+| `limits`    | —       | Where the indices after the group go in a displayed formula: `limits` (true) over and under it (LaTeX `\operatorname*`), `limits=False` beside it (`\nolimits`); not set: over and under names such as `lim`, else beside |
 
 `kind`, `variant`, `mathstyle` not set (or `"auto"`): those of the group
 around it.
@@ -491,12 +492,12 @@ braces and the wide accents (`\widehat`) grow with the content.
 | `char`    | —        | The accent, a character: a combining one for the accents of letters, written as an escape (`"\u0302"` for `\hat`), `"→"`, `"⏞"` ... |
 | `side`    | `"over"` | `"over"` or `"under"` |
 
-**`C("Enclose", {…}, [content])`**: the content framed or struck
-through.
+**`C("Enclose", {…}, [content])`**: the content framed, struck
+through or hidden.
 
 | Parameter  | Default   | Description |
 | ---------- | --------- | ----------- |
-| `notation` | `"boxed"` | The LaTeX command: `"boxed"` (a frame), `"cancel"` (struck through from bottom left to top right), `"bcancel"` (from top left to bottom right), `"xcancel"` (both) |
+| `notation` | `"boxed"` | The LaTeX command: `"boxed"` (a frame), `"cancel"` (struck through from bottom left to top right), `"bcancel"` (from top left to bottom right), `"xcancel"` (both), `"phantom"` (not drawn, its place empty), `"hphantom"` (only its width), `"vphantom"` (only its height and depth) |
 
 **`C("Matrix", {ncols=…, …}, [cell], [cell], …)`**: cells in rows and
 columns, row by row, `ncols` cells a row (LaTeX `\begin{matrix}`,

@@ -278,6 +278,8 @@ def serialize_container(texel, indent=0):
         props = {key: getattr(texel, key)
                  for key in ('pos', 'kind', 'variant', 'mathstyle')
                  if getattr(texel, key)}
+        if texel.limits is not None:  # (False: beside, \\nolimits)
+            props['limits'] = texel.limits
         head = '%sC("MathGroup",' % pad
         if props:
             head += ' %s,' % serialize_style(props)
@@ -753,7 +755,8 @@ class _Parser:
             d = dict(sep0_style or {})
             return MathGroup(slots[0][1] if slots else Group([]),
                              d.get('pos'), d.get('kind'),
-                             d.get('variant'), d.get('mathstyle'))
+                             d.get('variant'), d.get('mathstyle'),
+                             d.get('limits'))
         if ctype == 'Fence':
             d = dict(sep0_style or {})
             return Fence(slots[0][1] if slots else None,
