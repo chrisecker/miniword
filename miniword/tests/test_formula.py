@@ -2810,8 +2810,9 @@ def test_M_98():
 def test_M_99():
     "M-99: a group's limits: \\operatorname*{...} has its indices over and "
     "under it in display style, \\nolimits after a name or an operator "
-    "beside it (a character: in a group of its own); come back (LaTeX, "
-    "TXL); in the text beside; the panel's Limits sets them"
+    "beside it (a character: in a group of its own), also after "
+    "\\mathbf{...}; come back (LaTeX, TXL); in the text beside; the "
+    "panel's Limits sets them, shown for names only"
     from ..formulas.latex import formula
     from ..formulas.formula import DisplayFormula
     from ..io.txlio import dumps, loads
@@ -2822,7 +2823,8 @@ def test_M_99():
                           ('\\operatorname{argmax}_{x}', False),
                           ('\\lim\\nolimits_{x}', False),
                           ('\\sum\\nolimits_{x}', False),
-                          ('\\sum_{x}', True)):
+                          ('\\sum_{x}', True),
+                          ('\\mathbf{\\sum}\\nolimits_{x}', False)):
         texel = formula(source)
         assert texel.tex == source
         model = TextModel()
@@ -2836,7 +2838,8 @@ def test_M_99():
         *_, m, x = all_atoms(box)
         pos = positions(box)
         assert pos[x][0] >= pos[m][0] + m.width, source
-    frame = frame_with(Group([Text('t '), formula('\\lim_{x}'), NL]))
+    frame = frame_with(Group([Text('t '), formula('\\lim_{x}'), Text(' '),
+                              formula('{ab}_{x}'), NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
         model = frame.document.textmodel
@@ -2846,7 +2849,10 @@ def test_M_99():
         panel.limits.SetSelection(2)  # (Beside)
         panel.limits.ProcessEvent(wx.CommandEvent(
             wx.wxEVT_CHOICE, panel.limits.GetId()))
-        assert formulas_in(model) == ['\\lim\\nolimits_{x}']
+        assert formulas_in(model) == ['\\lim\\nolimits_{x}', '{ab}_{x}']
+        editor.set_index(model.get_text().index('b'))
+        panel.update()
+        assert not panel.limits.IsShown()  # (not a name)
     finally:
         close(frame)
 

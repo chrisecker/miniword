@@ -404,10 +404,10 @@ def group_tex(group):
         text = '\\operatorname*{%s}' % text
     elif group.kind == 'name':
         text = '\\operatorname{%s}' % text
-    if group.limits is False:
-        text += '\\nolimits'
     if group.variant in VARIANT_TEX:
         text = '\\%s{%s}' % (VARIANT_TEX[group.variant], text)
+    if group.limits is False:  # (after \mathbf{...}: else lost)
+        text += '\\nolimits'
     if group.mathstyle in MATHSTYLES:
         text = tex_join('\\%sstyle' % group.mathstyle, text)
     return text

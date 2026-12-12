@@ -315,9 +315,11 @@ class MathPanel(SidePanel):
                 choice.SetSelection(keys.index(group_value(editor, key)))
             select_value(self.limits, [value for value, _ in LIMITS],
                          elem.limits)
-            # (the formula itself, an index: no indices after it)
+            # (the formula itself, an index: no indices after it; only
+            # a name's limits can be written in LaTeX: \operatorname*)
             for control in self.rows['limits']:
-                control.Show(elem.pos is None and len(path) > 1)
+                control.Show(elem.pos is None and len(path) > 1
+                             and elem.kind == 'name')
         elif isinstance(elem, Fraction):
             self.bar.SetValue(elem.bar)
         elif isinstance(elem, Root):
