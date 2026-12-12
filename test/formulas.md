@@ -44,6 +44,8 @@ Limits beside and under, a phantom: $$\sum\nolimits_{k}a_{k}=\operatorname*{argm
 
 Smashed and overlapping: $\sqrt{\smash[b]{y}}+\mathrlap{\,/}{=}\;\mathclap{\sum_{i}}$
 
+Raised text: $x\raisebox{0.5ex}{up}y\raisebox{-2pt}{down}$
+
 - In a list: $\sqrt{2}$
 - And $a_{i}^{2}$
 

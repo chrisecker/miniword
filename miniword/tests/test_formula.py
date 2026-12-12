@@ -2907,3 +2907,51 @@ def test_M_101():
     assert formula('\\rlap{\\,/}').tex == '\\mathrlap{\\text{\\,/}}'
     assert 'smash' in command_names()
     assert 'smash[t]' not in command_names()
+
+
+def test_M_102():
+    "M-102: \\raisebox{lift}{text}: its text raised (em, ex, pt ...), comes "
+    "back (LaTeX, TXL); with math in it, other lengths or [h][d] kept as "
+    "LaTeX; the panel's Raise sets the lift (a length only)"
+    from ..formulas.latex import formula
+    from ..formulas.formula import formula_box, points
+    from ..io.txlio import dumps, loads
+    from ..textmodel.textmodel import TextModel
+    from .test_code import frame_with
+    from .guitest import close
+    for source in ('\\raisebox{0.5em}{up}', '\\raisebox{-2pt}{a\\%b}'):
+        texel = formula(source)
+        assert texel.tex == source
+        model = TextModel()
+        model.texel = Group([texel, NL])
+        assert loads(dumps(model))[0].texel.childs[0].tex == source
+    for source in ('\\raisebox{1em}[2pt]{a}', '\\raisebox{\\height}{a}'):
+        assert formula(source).tex == source  # (a RawIcon)
+    assert formula('\\raisebox{1em}{$x$}') is None  # (stays text)
+    assert formula('\\text{$x$}') is None
+    assert (points('0.5em', 10), points('72bp', 10), points('2px', 10)) \
+        == (5, 72, None)
+    style = Style(font_size=18)
+    box = formula_box(formula('\\raisebox{0.5em}{up}'), style).childs[1]
+    box = box.items[0][0]
+    content, _, shift = box.items[1]
+    assert shift == 9 and box.height == content.height + 9
+    frame = frame_with(Group([Text('t '), formula('\\raisebox{1ex}{up}'),
+                              NL]))
+    try:
+        panel, editor = frame.math_panel, frame.editor
+        model = frame.document.textmodel
+        editor.set_index(model.get_text().index('p'))
+        panel.update()
+        assert path_names(panel) == ['Formula', 'Enclosure', 'Group']
+        panel.on_crumb(1)  # (the text in it: its path)
+        panel.update()
+        assert panel.lift.IsShown() and panel.lift.GetValue() == '1ex'
+        for value, back in (('2pt', '2pt'), ('2 apples', '2pt')):
+            panel.lift.ChangeValue(value)
+            panel.lift.ProcessEvent(wx.CommandEvent(
+                wx.wxEVT_TEXT_ENTER, panel.lift.GetId()))
+            assert formulas_in(model) == ['\\raisebox{%s}{up}' % back]
+            assert panel.lift.GetValue() == back
+    finally:
+        close(frame)

@@ -318,11 +318,17 @@ def serialize_container(texel, indent=0):
         slot = _serialize_slot(texel.childs[1], None, indent + 1)
         return '\n'.join([head, slot, pad + ')'])
 
-    # C("Enclose", {notation=...}, [...]), notation only if not boxed
+    # C("Enclose", {notation=..., lift=...}, [...]), notation only if not
+    # boxed, lift only for raisebox
     if isinstance(texel, Enclose):
         head = '%sC("Enclose",' % pad
+        props = {}
         if texel.notation != 'boxed':
-            head += ' %s,' % serialize_style({'notation': texel.notation})
+            props['notation'] = texel.notation
+        if texel.notation == 'raisebox':
+            props['lift'] = texel.lift
+        if props:
+            head += ' %s,' % serialize_style(props)
         slot = _serialize_slot(texel.childs[1], None, indent + 1)
         return '\n'.join([head, slot, pad + ')'])
 
@@ -773,8 +779,9 @@ class _Parser:
             return Fraction(*[content for _, content in slots[:2]],
                             dict(sep0_style or {}).get('bar', True))
         if ctype == 'Enclose':
+            d = dict(sep0_style or {})
             return Enclose(slots[0][1] if slots else None,
-                           dict(sep0_style or {}).get('notation', 'boxed'))
+                           d.get('notation', 'boxed'), d.get('lift'))
         if ctype == 'Matrix':
             d = dict(sep0_style or {})
             return Matrix([content for _, content in slots], ncols,

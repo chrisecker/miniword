@@ -13,7 +13,7 @@ from ..ui.buttonbar import ButtonBar, EVT_BUTTONBAR
 from ..ui.colours import colours
 from ..textmodel.utils import get_path
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
-    Enclose, Delimiter, Matrix, DisplayFormula, MATH
+    Enclose, Delimiter, Matrix, DisplayFormula, MATH, points
 from .commands import container_at, delimiter_at, sorted_selection, \
     set_pos, insert_formula, insert_integral, insert_fraction, \
     insert_root, insert_fence, insert_matrix, matrix_cell, insert_row, \
@@ -108,7 +108,7 @@ ROWS = {MathGroup: ('position', 'kind', 'variant', 'mathstyle', 'limits',
         Delimiter: tuple('delimiter_' + key for key in DELIMITER_CHOICES),
         Matrix: ('matrix_row', 'matrix_column', 'matrix_align',
                  'matrix_kind'),
-        Enclose: ('notation',),
+        Enclose: ('notation', 'lift'),
         DisplayFormula: ('number', 'label')}
 
 
@@ -279,6 +279,12 @@ class MathPanel(SidePanel):
             set_attributes, Enclose,
             notation=NOTATIONS[self.notation.GetSelection()][0]))
         self.add_setting(sizer, 'notation', "Kind", self.notation)
+        self.lift = wx.TextCtrl(self, size=(width, -1),
+                                style=wx.TE_PROCESS_ENTER)
+        self.lift.SetToolTip("How far the text is raised, a LaTeX length: "
+                             "0.5em, 2pt, -1ex (Enter)")
+        self.lift.Bind(wx.EVT_TEXT_ENTER, lambda event: self.on_lift())
+        self.add_setting(sizer, 'lift', "Raise", self.lift)
         self.numbered = wx.CheckBox(self)
         self.numbered.Bind(wx.EVT_CHECKBOX, lambda event: self.on_number())
         self.add_setting(sizer, 'number', "Number", self.numbered)
@@ -347,6 +353,9 @@ class MathPanel(SidePanel):
         elif isinstance(elem, Enclose):
             select_value(self.notation, [value for value, _ in NOTATIONS],
                          elem.notation)
+            self.lift.ChangeValue(elem.lift or '')
+            for control in self.rows['lift']:  # (\raisebox only)
+                control.Show(elem.notation == 'raisebox')
         elif isinstance(elem, DisplayFormula):
             self.numbered.SetValue(elem.number is not None)
             self.number_label.ChangeValue(elem.number or '')
@@ -419,6 +428,13 @@ class MathPanel(SidePanel):
 
     def on_command(self, command, *args, **kw):
         command(self.editor, *args, **kw)
+        self.update()
+
+    def on_lift(self):
+        """Set the lift if it is a length (else the old one is shown)."""
+        lift = self.lift.GetValue().strip()
+        if points(lift, 1) is not None:
+            set_attributes(self.editor, Enclose, lift=lift)
         self.update()
 
     def on_number(self):

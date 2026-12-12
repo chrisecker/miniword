@@ -13,7 +13,7 @@ from ..textmodel.styles import set_properties
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
     Enclose, ENCLOSURES, Delimiter, Matrix, DisplayFormula, NAMES, \
     VARIANT_TEX, MATHSTYLES, DELIMITER_TEX, ACCENTS, ENVIRONMENTS, XARROWS, \
-    is_script
+    is_script, points
 from .symbols import SYMBOLS, DOTS_SPACES
 from ..mdelements.raw import RawIcon
 
@@ -166,8 +166,8 @@ def text_argument(tokens):
             token = DOTS_SPACES[token[1:]]
         elif token == '\\ ':
             token = ' '
-        elif token.startswith('\\') or token == '{':
-            return None
+        elif token.startswith('\\') or token in SPECIAL or token == '{':
+            return None  # (\text{$x$}: math in it)
         text += token
         k -= 1
     if k < 0:
@@ -431,6 +431,18 @@ def parse_list(tokens, ends, spaces=False):
             add(Enclose(content(argument(tokens)), name))
         elif token[1:] in ENCLOSURES:  # \boxed, \cancel ...
             add(Enclose(content(argument(tokens)), token[1:]))
+        elif token == '\\raisebox':  # (text in it; else as it is)
+            saved = tokens[:]
+            try:
+                lift, text = raw_argument(tokens), text_argument(tokens)
+            except Unknown:  # (\height ...)
+                lift = text = None
+            if text is None or points(lift, 1) is None:
+                tokens[:] = saved
+                add(RawIcon(token, 'tex'))
+            else:
+                add(Enclose(content([MathGroup(Text(text), kind='text')]),
+                            'raisebox', lift.strip()))
         elif token in LAPS:  # (text in it, as \text)
             text = text_argument(tokens)
             if text is None:  # (math in it)

@@ -143,15 +143,19 @@ class Fence(Container):
 class Enclose(Container):
     """The content framed, struck through or with other extents
     (MathML's menclose, mpadded); its notation: the LaTeX command
-    (ENCLOSURES; the extents: EXTENTS)."""
+    (ENCLOSURES; the extents: EXTENTS), or raisebox - its text raised by
+    lift, a LaTeX length ("0.5em")."""
 
-    def __init__(self, content=None, notation='boxed'):
+    def __init__(self, content=None, notation='boxed', lift=None):
         self.childs = [NL, content or NULL_TEXEL, NL]
-        self.notation = notation
+        self.notation, self.lift = notation, lift
         self.compute_weights()
 
     def set_notation(self, notation):  # (for editor.set_texel_attributes)
         return changed(self, 'notation', notation)
+
+    def set_lift(self, lift):
+        return changed(self, 'lift', lift)
 
 
 ENCLOSURES = ('boxed', 'cancel', 'bcancel', 'xcancel', 'phantom',
@@ -496,6 +500,8 @@ def tex(texel):
             text = accent_tex(item)
         elif isinstance(item, Matrix):
             text = matrix_tex(item)
+        elif isinstance(item, Enclose) and item.notation == 'raisebox':
+            text = '\\raisebox{%s}{%s}' % (item.lift, raisebox_text(item))
         elif isinstance(item, Enclose):
             text = '\\%s{%s}' % (item.notation, tex(item.childs[1]))
         elif isinstance(item, Delimiter):
@@ -522,6 +528,16 @@ def tex(texel):
         start = len(result) - len(base)
         pre, pre_end = '', start
     return result
+
+
+def raisebox_text(enclose):
+    """The content of \\raisebox{...}{...}: the text of the text group in
+    it (else as it is)."""
+    found = list(runs(enclose.childs[1]))
+    if len(found) == 1 and isinstance(found[0], MathGroup) \
+            and found[0].kind == 'text':
+        return tex(found[0].childs[1])
+    return tex(enclose.childs[1])
 
 
 def tex_join(a, b):
@@ -1700,13 +1716,41 @@ EXTENTS = {'phantom': (False, 1, 1, 1, 0), 'hphantom': (False, 1, 0, 0, 0),
            'mathclap': (True, 0, 1, 1, -0.5)}
 
 
+# LaTeX's units in points (the font size's unit: 1/72 inch, LaTeX's bp)
+UNITS = {'pt': 72 / 72.27, 'bp': 1, 'mm': 72 / 25.4, 'cm': 72 / 2.54,
+         'in': 72}
+EMS = {'em': 1, 'mu': 1 / 18}  # (relative to the size)
+
+
+def points(length, size):
+    """A LaTeX length ("0.5em", "-2pt") at size in points, None: no
+    length."""
+    found = re.fullmatch(r'\s*([-+]?(?:\d+\.?\d*|\.\d+))\s*([a-z]{2})\s*',
+                         length or '')
+    if found is None:
+        return None
+    number, unit = float(found.group(1)), found.group(2)
+    if unit == 'ex':  # (the font's x-height)
+        font = math_font()
+        return number * font.get_metric_position(hb.OTMetricsTag.X_HEIGHT) \
+            * size / font.face.upem
+    if unit in EMS:
+        return number * EMS[unit] * size
+    if unit in UNITS:
+        return number * UNITS[unit]
+    return None
+
+
 def enclose_box(enclose, style, device, level, foreign=None):
     """boxed - a frame as thick as a fraction's rule, 0.3 em around the
     content (TeX: \\fboxsep 3pt); struck through - from corner to corner;
-    the others as EXTENTS says."""
+    raisebox - raised by its lift; the others as EXTENTS says."""
     size = style['font_size'] * scale(level)
     color, notation = style.get('color', 'black'), enclose.notation
     content = math_list(enclose.childs[1], style, device, level, foreign)
+    if notation == 'raisebox':
+        lift = points(enclose.lift, size) or 0
+        return ElementBox([(content, 0, lift, size)], (), device)
     t = const('FRACTION_RULE_THICKNESS', size)
     pad = 0.3 * size + t if notation == 'boxed' else 0
     w, h, d = content.width + 2 * pad, content.height + pad, \
