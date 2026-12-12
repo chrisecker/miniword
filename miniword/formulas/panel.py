@@ -82,7 +82,10 @@ ALIGNS = [('l', "Left"), ('c', "Center"), ('r', "Right")]
 NOTATIONS = [('boxed', "Box"), ('cancel', "Strike /"),
              ('bcancel', "Strike \\"), ('xcancel', "Strike X"),
              ('phantom', "Phantom"), ('hphantom', "Phantom width"),
-             ('vphantom', "Phantom height")]
+             ('vphantom', "Phantom height"), ('smash', "Smash"),
+             ('smash[t]', "Smash top"), ('smash[b]', "Smash bottom"),
+             ('mathllap', "Overlap left"), ('mathrlap', "Overlap right"),
+             ('mathclap', "Overlap both")]
 KINDS = [('matrix', "Matrix"), ('aligned', "Aligned")]
 # where a group's indices go in display style (MathGroup.limits)
 LIMITS = [(None, "Auto"), (True, "Over, under"), (False, "Beside")]

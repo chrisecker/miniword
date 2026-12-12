@@ -493,11 +493,11 @@ braces and the wide accents (`\widehat`) grow with the content.
 | `side`    | `"over"` | `"over"` or `"under"` |
 
 **`C("Enclose", {…}, [content])`**: the content framed, struck
-through or hidden.
+through, hidden or with other extents.
 
 | Parameter  | Default   | Description |
 | ---------- | --------- | ----------- |
-| `notation` | `"boxed"` | The LaTeX command: `"boxed"` (a frame), `"cancel"` (struck through from bottom left to top right), `"bcancel"` (from top left to bottom right), `"xcancel"` (both), `"phantom"` (not drawn, its place empty), `"hphantom"` (only its width), `"vphantom"` (only its height and depth) |
+| `notation` | `"boxed"` | The LaTeX command: `"boxed"` (a frame), `"cancel"` (struck through from bottom left to top right), `"bcancel"` (from top left to bottom right), `"xcancel"` (both), `"phantom"` (not drawn, its place empty), `"hphantom"` (only its width), `"vphantom"` (only its height and depth), `"smash"` (no height and depth), `"smash[t]"` (no height), `"smash[b]"` (no depth), `"mathllap"`, `"mathrlap"`, `"mathclap"` (no width, the content out to the left, right, both sides) |
 
 **`C("Matrix", {ncols=…, …}, [cell], [cell], …)`**: cells in rows and
 columns, row by row, `ncols` cells a row (LaTeX `\begin{matrix}`,

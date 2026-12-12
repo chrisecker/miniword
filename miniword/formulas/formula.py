@@ -141,10 +141,9 @@ class Fence(Container):
 
 
 class Enclose(Container):
-    """The content framed, struck through or hidden (MathML's menclose):
-    its notation is the LaTeX command - boxed, cancel (/), bcancel (\\),
-    xcancel (both), phantom (its place empty), hphantom (only its
-    width), vphantom (only its height)."""
+    """The content framed, struck through or with other extents
+    (MathML's menclose, mpadded); its notation: the LaTeX command
+    (ENCLOSURES; the extents: EXTENTS)."""
 
     def __init__(self, content=None, notation='boxed'):
         self.childs = [NL, content or NULL_TEXEL, NL]
@@ -156,7 +155,8 @@ class Enclose(Container):
 
 
 ENCLOSURES = ('boxed', 'cancel', 'bcancel', 'xcancel', 'phantom',
-              'hphantom', 'vphantom')
+              'hphantom', 'vphantom', 'smash', 'smash[t]', 'smash[b]',
+              'mathllap', 'mathrlap', 'mathclap')
 
 
 class Delimiter(Single):
@@ -1691,15 +1691,19 @@ def accent_box(accent, style, device, level, foreign=None):
                       [(sign, x + center - sign.width / 2, shift)], device)
 
 
-# not drawn: how much of their width, height, depth counts
-PHANTOMS = {'phantom': (1, 1, 1), 'hphantom': (1, 0, 0),
-            'vphantom': (0, 1, 1)}
+# drawn?, how much of the width, height, depth counts, where the content
+# starts (in widths)
+EXTENTS = {'phantom': (False, 1, 1, 1, 0), 'hphantom': (False, 1, 0, 0, 0),
+           'vphantom': (False, 0, 1, 1, 0), 'smash': (True, 1, 0, 0, 0),
+           'smash[t]': (True, 1, 0, 1, 0), 'smash[b]': (True, 1, 1, 0, 0),
+           'mathllap': (True, 0, 1, 1, -1), 'mathrlap': (True, 0, 1, 1, 0),
+           'mathclap': (True, 0, 1, 1, -0.5)}
 
 
 def enclose_box(enclose, style, device, level, foreign=None):
     """boxed - a frame as thick as a fraction's rule, 0.3 em around the
     content (TeX: \\fboxsep 3pt); struck through - from corner to corner;
-    a phantom: not drawn (PHANTOMS)."""
+    the others as EXTENTS says."""
     size = style['font_size'] * scale(level)
     color, notation = style.get('color', 'black'), enclose.notation
     content = math_list(enclose.childs[1], style, device, level, foreign)
@@ -1718,10 +1722,10 @@ def enclose_box(enclose, style, device, level, foreign=None):
             stroke = StrokeBox(w, h, d, color, device)
             stroke.up = up
             marks.append((stroke, 0, 0))
-    kw, kh, kd = PHANTOMS.get(notation, (1, 1, 1))
-    return ElementBox([(content, pad, 0, size)], marks, device, width=kw * w,
-                      height=kh * h, depth=kd * d,
-                      hidden=notation in PHANTOMS)
+    drawn, kw, kh, kd, start = EXTENTS.get(notation, (True, 1, 1, 1, 0))
+    return ElementBox([(content, pad + start * w, 0, size)], marks, device,
+                      width=kw * w, height=kh * h, depth=kd * d,
+                      hidden=not drawn)
 
 
 def matrix_box(matrix, style, device, level, foreign=None):

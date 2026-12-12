@@ -27,6 +27,7 @@ STYLES = {'\\%sstyle' % name: name for name in MATHSTYLES}
 FONTS = {'\\rm': 'normal', '\\bf': 'bold', '\\it': 'italic',
          '\\cal': 'script', '\\sf': 'sans-serif', '\\tt': 'monospace'}
 TEXTS = ('\\text', '\\mbox', '\\hbox')  # (written as \text)
+LAPS = ('\\llap', '\\rlap', '\\clap')  # (written as \mathllap ...)
 # plain TeX's fractions, numerator \over denominator: the rule, the
 # brackets around
 INFIX = {'\\over': (True, ''), '\\atop': (False, ''),
@@ -423,8 +424,20 @@ def parse_list(tokens, ends, spaces=False):
             for label, pos in ((over, 'over'), (under, 'under')):
                 if label:
                     items.append(group(label, pos=pos))
+        elif token == '\\smash' and peek(tokens) == '[':  # \smash[t]
+            name = 'smash' + take(tokens) + take(tokens) + take(tokens, ']')
+            if name not in ENCLOSURES:
+                raise Unknown(name)
+            add(Enclose(content(argument(tokens)), name))
         elif token[1:] in ENCLOSURES:  # \boxed, \cancel ...
             add(Enclose(content(argument(tokens)), token[1:]))
+        elif token in LAPS:  # (text in it, as \text)
+            text = text_argument(tokens)
+            if text is None:  # (math in it)
+                inner = argument(tokens)
+            else:
+                inner = [MathGroup(Text(text), kind='text')]
+            add(Enclose(content(inner), 'math' + token[1:]))
         elif token[1:] in ACCENTS:
             add(Accent(content(argument(tokens)), *ACCENTS[token[1:]]))
         elif token in TEXTS:

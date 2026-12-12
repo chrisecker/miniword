@@ -481,7 +481,7 @@ STRUCTURES = {'frac': insert_fraction, 'sqrt': insert_root}
 STRUCTURES.update((name, partial(insert_around, make=partial(
     Accent, char=char, side=side))) for name, (char, side) in ACCENTS.items())
 STRUCTURES.update((name, partial(insert_around, make=partial(
-    Enclose, notation=name))) for name in ENCLOSURES)
+    Enclose, notation=name))) for name in ENCLOSURES if name.isalpha())
 
 # commands inserting an empty group with an attribute: key, value
 GROUPS = {command: ('variant', variant)

@@ -42,6 +42,8 @@ A matrix with lines: $$\begin{array}{|c:c|}\hline a & b \\ c & d \\ \hline\end{a
 
 Limits beside and under, a phantom: $$\sum\nolimits_{k}a_{k}=\operatorname*{argmax}_{x}f\phantom{x}$$
 
+Smashed and overlapping: $\sqrt{\smash[b]{y}}+\mathrlap{\,/}{=}\;\mathclap{\sum_{i}}$
+
 - In a list: $\sqrt{2}$
 - And $a_{i}^{2}$
 

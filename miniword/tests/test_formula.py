@@ -2873,3 +2873,37 @@ def test_M_100():
     box = formula_box(MathGroup(Root(Text('x'))), style, Device())
     box.draw(0, 0, None)
     assert colors == ['#0000ff'] * 3  # (sign, radicand, rule)
+
+
+def test_M_101():
+    "M-101: \\smash (also [t], [b]) without height or depth, \\mathllap, "
+    "\\mathrlap, \\mathclap without width, the content out to the left, "
+    "right, both sides; drawn; \\llap ... with text in it come as "
+    "\\mathllap{\\text{...}}; Shift-Tab offers no \\smash[t]"
+    from ..formulas.latex import formula
+    from ..formulas.formula import formula_box
+    from ..formulas.commands import command_names
+    style = Style(font_size=18)
+
+    def parts(source):
+        box = formula_box(formula(source), style).childs[1].items[0][0]
+        content, x, _ = box.items[1]
+        return box, content, x
+    for source, extents in (('\\smash{\\frac{a}{b}}', (1, 0, 0)),
+                            ('\\smash[t]{\\frac{a}{b}}', (1, 0, 1)),
+                            ('\\smash[b]{\\frac{a}{b}}', (1, 1, 0))):
+        box, content, x = parts(source)
+        assert (box.width, box.height, box.depth) == tuple(
+            k * v for k, v in zip(extents, (content.width, content.height,
+                                            content.depth))), source
+    for name, start in (('mathllap', -1), ('mathrlap', 0), ('mathclap', -0.5)):
+        box, content, x = parts('\\%s{xy}' % name)
+        assert box.width == 0 and box.height == content.height
+        assert x == start * content.width, name
+        drawn = []
+        content.draw = lambda *args: drawn.append(args)
+        box.draw(0, 0, None)
+        assert drawn
+    assert formula('\\rlap{\\,/}').tex == '\\mathrlap{\\text{\\,/}}'
+    assert 'smash' in command_names()
+    assert 'smash[t]' not in command_names()
