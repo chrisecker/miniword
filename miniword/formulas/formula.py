@@ -830,7 +830,7 @@ class AtomBox(MathBox):
         self.height = max(e.y_bearing, 0) * s
         self.depth = max(-(e.y_bearing + e.height), 0) * s
         if char in OPS:  # centered on the math axis (TeX)
-            axis = font.get_math_constant(C.AXIS_HEIGHT) * s
+            axis = const('AXIS_HEIGHT', size)
             self.lift = axis - (self.height - self.depth) / 2
             self.height += self.lift
             self.depth -= self.lift
@@ -1295,13 +1295,11 @@ def stack_lack(other, box, shift, up, size):
     """How far box (shift) is moved up (up) or down so that the gap to
     the index other (box, x, shift) stacked with it is wide enough, size:
     the base's size (SUB_SUPERSCRIPT_GAP_MIN)."""
-    font = math_font()
     other, _, other_shift = other
     space = shift - box.depth - other_shift - other.height
     if not up:
         space = other_shift - other.depth - shift - box.height
-    lack = font.get_math_constant(C.SUB_SUPERSCRIPT_GAP_MIN) \
-        * size / font.face.upem - space
+    lack = const('SUB_SUPERSCRIPT_GAP_MIN', size) - space
     if lack <= 0:
         return 0
     if up:
@@ -1328,15 +1326,11 @@ def limit_place(base, base_x, box, up, size, edge):
 def script_shift(base, up, size):
     """How far an index of base is raised (up) or lowered (negative),
     size: the base's size (TeX, the font's MATH constants)."""
-    font = math_font()
-    s = size / font.face.upem
     if up:
-        return max(font.get_math_constant(C.SUPERSCRIPT_SHIFT_UP) * s,
-                   base.height - font.get_math_constant(
-                       C.SUPERSCRIPT_BASELINE_DROP_MAX) * s)
-    return -max(font.get_math_constant(C.SUBSCRIPT_SHIFT_DOWN) * s,
-                base.depth + font.get_math_constant(
-                    C.SUBSCRIPT_BASELINE_DROP_MIN) * s)
+        return max(const('SUPERSCRIPT_SHIFT_UP', size), base.height
+                   - const('SUPERSCRIPT_BASELINE_DROP_MAX', size))
+    return -max(const('SUBSCRIPT_SHIFT_DOWN', size), base.depth
+                + const('SUBSCRIPT_BASELINE_DROP_MIN', size))
 
 
 def index_box(index, style, device, level, foreign=None):
@@ -1370,7 +1364,6 @@ def index_alone_box(index, style, device=None, foreign=None):
 
 class MarkBox(Box):
     """A box without an index."""
-    color = 'black'
 
     def __init__(self, width, height, depth=0, color='black', device=None):
         if device is not None:
@@ -1442,7 +1435,6 @@ class SignBox(MarkBox):
         self.lift += lift
         self.height += lift
         self.depth -= lift
-        return self
 
     def draw(self, x, y, gc):
         base = y + self.height - self.lift
@@ -1469,6 +1461,26 @@ def stretch(char, need, direction):
     if extent < need and parts:
         return assemble(parts, need, direction)
     return [(gid, 0)]
+
+
+def assemble(parts, height, direction='TTB'):
+    """The glyphs (gid, y) of an assembly height (font units) tall, bottom
+    up (LTR: (gid, x), width, from the left; MathML Core: the extenders
+    as often as needed, the parts overlapping evenly)."""
+    overlap = math_font().get_math_min_connector_overlap(direction)
+    n = 0  # the extenders repeated
+    while True:
+        seq = [part for part in parts for _ in range(n if part.flags else 1)]
+        full = sum(part.full_advance for part in seq)
+        if full - overlap * (len(seq) - 1) >= height:
+            break
+        n += 1
+    overlap = (full - height) / (len(seq) - 1)
+    glyphs, y = [], 0
+    for part in seq:
+        glyphs.append((part.glyph, y))
+        y += part.full_advance - overlap
+    return glyphs
 
 
 class ElementBox(MathList):
@@ -1561,32 +1573,11 @@ def fraction_box(fraction, style, device, level, foreign=None):
                       device, width=inner + 2 * pad)
 
 
-def assemble(parts, height, direction='TTB'):
-    """The glyphs (gid, y) of an assembly height (font units) tall, bottom
-    up (LTR: (gid, x), width, from the left; MathML Core: the extenders
-    as often as needed, the parts overlapping evenly)."""
-    overlap = math_font().get_math_min_connector_overlap(direction)
-    n = 0  # the extenders repeated
-    while True:
-        seq = [part for part in parts for _ in range(n if part.flags else 1)]
-        full = sum(part.full_advance for part in seq)
-        if full - overlap * (len(seq) - 1) >= height:
-            break
-        n += 1
-    overlap = (full - height) / (len(seq) - 1)
-    glyphs, y = [], 0
-    for part in seq:
-        glyphs.append((part.glyph, y))
-        y += part.full_advance - overlap
-    return glyphs
-
-
 def root_box(root, style, device, level, foreign=None):
     """The radical sign, the rule over the radicand (TeX, the font's
-    RADICAL_* constants); the degree before it one level smaller (TeX:
-    scriptscript, too small), its baseline at 0.6 of the sign's height
-    (plain TeX; the font's RADICAL_DEGREE_BOTTOM_RAISE_PERCENT puts it on
-    the hook of STIX Two Math's sign)."""
+    RADICAL_* constants); the degree one level smaller (TeX's
+    scriptscript is too small), its baseline at 0.6 of the sign's height
+    (plain TeX; the font's constant puts it on the sign's hook)."""
     size = style['font_size'] * scale(level)
     color = style.get('color', 'black')
     radicand = math_list(root.radicand, style, device, level, foreign)
@@ -1785,17 +1776,15 @@ def matrix_box(matrix, style, device, level, foreign=None):
     color = style.get('color', 'black')
     edges = [0] + [(xs[c - 1] + widths[c - 1] + xs[c]) / 2
                    for c in range(1, n)] + [right]
-    found = [(line, BarBox(t, y, 0, color, device), x - t / 2, top - y)
-             for x, line in zip(edges, vlines)]
-    found += [(line, BarBox(right, t, 0, color, device), 0,
-               top - edge - t / 2)
-              for edge, line in zip([0] + bottoms, hlines)]
-    marks = []
-    for line, rule, x, shift in found:
-        if line == ':':
-            rule.dash = 0.25 * size
-        if line != ' ':
-            marks.append((rule, x, shift))
+
+    def bar(width, height, line):
+        box = BarBox(width, height, 0, color, device)
+        box.dash = 0.25 * size * (line == ':')
+        return box
+    marks = [(bar(t, y, line), x - t / 2, top - y)
+             for x, line in zip(edges, vlines) if line != ' ']
+    marks += [(bar(right, t, line), 0, top - edge - t / 2)
+              for edge, line in zip([0] + bottoms, hlines) if line != ' ']
     box = ElementBox(slots, marks, device, width=right, height=top,
                      depth=y - top)
     # the first separator at the left edge

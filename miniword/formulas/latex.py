@@ -114,14 +114,13 @@ def content(items):
 
 def group(items, **attributes):
     """A MathGroup of items; a group alone in them takes the attributes
-    itself, its own first (\\mathbf{\\sin} is one group; limits False
-    counts, too)."""
+    itself, its own first (\\mathbf{\\sin} is one group)."""
     if len(items) == 1 and isinstance(items[0], MathGroup) \
             and items[0].pos is None:
         inner = items[0]
         own = {key: getattr(inner, key) for key in ATTRIBUTES}
-        attributes = {key: attributes.get(key) if own[key] in (None, '')
-                      else own[key] for key in ATTRIBUTES}
+        attributes = {key: attributes.get(key) if own[key] is None
+                      else own[key] for key in ATTRIBUTES}  # (False counts)
         return MathGroup(inner.childs[1], **attributes)
     return MathGroup(content(items), **attributes)
 

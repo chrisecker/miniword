@@ -315,8 +315,8 @@ class MathPanel(SidePanel):
                 choice.SetSelection(keys.index(group_value(editor, key)))
             select_value(self.limits, [value for value, _ in LIMITS],
                          elem.limits)
-            # (the formula itself, an index: no indices after it; only
-            # a name's limits can be written in LaTeX: \operatorname*)
+            # (not the formula itself, nor an index; LaTeX has limits
+            # for names only: \operatorname*)
             for control in self.rows['limits']:
                 control.Show(elem.pos is None and len(path) > 1
                              and elem.kind == 'name')
