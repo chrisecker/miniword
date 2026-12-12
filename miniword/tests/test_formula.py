@@ -679,12 +679,12 @@ def test_M_29():
 def test_M_30():
     "M-30: numerator above the rule, denominator below, both centered "
     "and one level smaller (text style); the rule on the math axis"
-    from ..formulas.formula import C, FractionBox
+    from ..formulas.formula import C, ElementBox
     font = math_font()
     box, _ = formula_box_of(fraction_formula('x', ('1', '22')))
     x, one, two, two2 = all_atoms(box)
     pos = positions(box)
-    fraction = [b for b in pos if isinstance(b, FractionBox)][0]
+    fraction = [b for b in pos if isinstance(b, ElementBox)][0]
     assert abs(one.size - 0.7 * x.size) < 1e-6
     base_line = pos[x][1] + x.height
     s = x.size / font.face.upem
@@ -695,19 +695,21 @@ def test_M_30():
     center = (pos[one][0] + one.width / 2)
     right = pos[two2][0] + two2.width
     assert abs(center - (pos[two][0] + right) / 2) < 1e-6
-    assert fraction.rule == (axis - rule / 2 - pos[fraction][1], rule)
+    bar = fraction.marks[0][0]
+    assert abs(pos[bar][1] - (axis - rule / 2)) < 1e-6
+    assert abs(bar.height - rule) < 1e-6
 
 
 def test_M_31():
     "M-31: the cursor in a fraction: positions in the numerator above "
     "the rule, in the denominator below; a click above the rule goes "
     "into the numerator, below into the denominator"
-    from ..formulas.formula import FractionBox
+    from ..formulas.formula import ElementBox
     box, _ = formula_box_of(fraction_formula(('a', 'b')))
     pos = positions(box)
-    fraction = [b for b in pos if isinstance(b, FractionBox)][0]
+    fraction = [b for b in pos if isinstance(b, ElementBox)][0]
     x0, y0 = pos[fraction]
-    top, _ = fraction.rule
+    top = pos[fraction.marks[0][0]][1] - y0
     upper = fraction.get_rect(1, 0, 0)  # numerator start
     lower = fraction.get_rect(3, 0, 0)  # denominator start
     assert upper.y2 <= top < lower.y1
@@ -719,11 +721,11 @@ def test_M_31():
 def test_M_32():
     "M-32: spacing: a fraction is an inner atom (thin space to an ord, "
     "medium to a bin)"
-    from ..formulas.formula import FractionBox
+    from ..formulas.formula import ElementBox
     box, _ = formula_box_of(fraction_formula('x', ('1', '2'), '+y'))
     x, one, two, plus, y = all_atoms(box)
     pos = positions(box)
-    fraction = [b for b in pos if isinstance(b, FractionBox)][0]
+    fraction = [b for b in pos if isinstance(b, ElementBox)][0]
     mu = x.size / 18
     assert abs(pos[fraction][0] - pos[x][0] - x.width - 3 * mu) < 1e-6
     assert abs(pos[plus][0] - pos[fraction][0] - fraction.width
@@ -797,10 +799,10 @@ def root_formula(radicand, degree=None, before=''):
 
 
 def root_box_of(formula):
-    from ..formulas.formula import RootBox
+    from ..formulas.formula import ElementBox
     box, _ = formula_box_of(formula)
     pos = positions(box)
-    root = [b for b in pos if isinstance(b, RootBox)][0]
+    root = [b for b in pos if isinstance(b, ElementBox)][0]
     return box, root, pos
 
 
@@ -828,13 +830,13 @@ def test_M_36():
     x, = all_atoms(box)
     s = x.size / font.face.upem
     gap = font.get_math_constant(C.RADICAL_VERTICAL_GAP) * s
-    top, thickness = root.rule
-    assert pos[x][1] - (pos[root][1] + top + thickness) >= gap - 1e-6
-    assert pos[x][0] > pos[root][0] + root.sign.width / 2  # after it
+    sign, rule = [box for box, _, _ in root.marks]
+    assert pos[x][1] - (pos[rule][1] + rule.height) >= gap - 1e-6
+    assert pos[x][0] > pos[root][0] + sign.width / 2  # after it
     _, tall, _ = root_box_of(root_formula(Fraction(Text('1'), Text('2'))))
-    assert tall.sign.glyphs != root.sign.glyphs
-    assert tall.sign.height + tall.sign.depth \
-        > root.sign.height + root.sign.depth
+    tall = tall.marks[0][0]
+    assert tall.glyphs != sign.glyphs
+    assert tall.height + tall.depth > sign.height + sign.depth
 
 
 def test_M_37():
@@ -956,12 +958,13 @@ def test_M_43():
     "M-43: a radical sign taller than the font's variants: assembled "
     "from its parts (hook, vertical bar repeated, top), exactly as tall "
     "as needed"
-    from ..formulas.formula import radical_sign, Fraction
-    glyphs, top, bottom, width = radical_sign(1000)
-    assert len(glyphs) == 1 and top - bottom >= 1000
-    glyphs, top, bottom, width = radical_sign(6000)
-    assert len(glyphs) > 3  # hook, bars, top
-    assert abs(top - bottom - 6000) < 10
+    from ..formulas.formula import SignBox, Fraction
+    upem = math_font().face.upem  # (the size: 1 font unit a point)
+    sign = SignBox('\u221a', 1000, upem, 'black', None)
+    assert len(sign.glyphs) == 1 and sign.height + sign.depth >= 1000
+    sign = SignBox('\u221a', 6000, upem, 'black', None)
+    assert len(sign.glyphs) > 3  # hook, bars, top
+    assert abs(sign.height + sign.depth - 6000) < 10
     tall = Text('x')
     for _ in range(6):
         tall = Fraction(tall, Text('y'))
@@ -969,8 +972,9 @@ def test_M_43():
     content = all_atoms(box)
     need = max(pos[a][1] + a.height + a.depth for a in content) \
         - min(pos[a][1] for a in content)
-    assert len(root.sign.glyphs) > 1
-    assert root.sign.height + root.sign.depth > need
+    sign = [b for b, _, _ in root.marks if isinstance(b, SignBox)][0]
+    assert len(sign.glyphs) > 1
+    assert sign.height + sign.depth > need
 
 
 # ---------------------------------------------------------------------
@@ -1063,16 +1067,14 @@ def test_M_49():
     "M-49: a root, a fraction, an index alone in the text: set (their "
     "places in math); the index like super-/subscript text (its size and "
     "shift), its content in math; an integral sign is a plain character"
-    from ..formulas.formula import Root, Fraction, RootBox, \
-        FractionBox, ScriptBox
+    from ..formulas.formula import Root, Fraction, ElementBox, ScriptBox
     from ..core.styles import VPOS_SCALE, VPOS_RAISE, VPOS_LOWER
     font = math_font()
     boxes = elements_box('a ', Root(Text('x')), ' b ',
                          Fraction(Text('1'), Text('2')), ' c',
                          MathGroup(Text('n'), 'sup'), ' \u222b',
                          MathGroup(Text('0'), 'sub'))
-    found = [b for b in boxes if isinstance(b, (RootBox, FractionBox,
-                                                ScriptBox))]
+    found = [b for b in boxes if isinstance(b, (ElementBox, ScriptBox))]
     root, fraction, up, down = found
     x, = all_atoms(root)
     assert x.gid == font.get_nominal_glyph(0x1D465)  # math italic
@@ -1512,8 +1514,8 @@ def test_M_63():
 
 def fence_box_of(content, **attributes):
     """The formula box of x and a fence of content (a texel or text),
-    its FenceBox, the positions."""
-    from ..formulas.formula import Fence, FenceBox
+    its ElementBox, the positions."""
+    from ..formulas.formula import Fence, ElementBox
     if isinstance(content, str):
         content = Text(content)
     fence = Fence(content)
@@ -1521,7 +1523,7 @@ def fence_box_of(content, **attributes):
         fence = getattr(fence, 'set_' + key)(value)
     box, _ = formula_box_of(MathGroup(Group([Text('x'), fence])))
     pos = positions(box)
-    found = [b for b in pos if isinstance(b, FenceBox)][0]
+    found = [b for b in pos if isinstance(b, ElementBox)][0]
     return box, found, pos
 
 
@@ -1530,7 +1532,7 @@ def test_M_64():
     "as tall as the content (TeX's tolerance), a taller variant for a "
     "fraction; fixed sizes big < Big < bigg < Bigg, at least 0.85, 1.15, "
     "1.45, 1.75 em; normal: the plain glyph; none: a small gap"
-    from ..formulas.formula import C, Fraction
+    from ..formulas.formula import C, Fraction, ElementBox
     font = math_font()
     box, fence, pos = fence_box_of('a')
     x, a = all_atoms(box)
@@ -1538,42 +1540,45 @@ def test_M_64():
     s = size / font.face.upem
     axis = font.get_math_constant(C.AXIS_HEIGHT) * s
     line = pos[a][1] + a.height  # the baseline
-    for sign in (fence.left, fence.right):
+    left, right = [box for box, _, _ in fence.marks]
+    for sign in (left, right):
         top = line - pos[sign][1]  # its top above the baseline
         middle = top - (sign.height + sign.depth) / 2
         assert abs(middle - axis) < 0.5, (middle, axis)
-    assert pos[fence.left][0] + fence.left.width <= pos[a][0]
-    assert pos[fence.right][0] >= pos[a][0] + a.width
+    assert pos[left][0] + left.width <= pos[a][0]
+    assert pos[right][0] >= pos[a][0] + a.width
     _, tall, _ = fence_box_of(Fraction(Text('1'), Text('2')))
-    content = [b for b in positions(tall)
-               if type(b).__name__ == 'FractionBox'][0]
+    content = [b for b in positions(tall)  # (the fraction)
+               if isinstance(b, ElementBox) and b is not tall][0]
     delta = max(content.height - axis, content.depth + axis)
     need = max(2 * delta * 0.901, 2 * delta - 0.5 * size)
-    total = tall.left.height + tall.left.depth
+    sign = tall.marks[0][0]
+    total = sign.height + sign.depth
     assert total >= need - 1e-6
-    assert total > fence.left.height + fence.left.depth
+    assert total > left.height + left.depth
     totals = []
     for name, em in (('big', 0.85), ('Big', 1.15), ('bigg', 1.45),
                      ('Bigg', 1.75)):
         _, fixed, _ = fence_box_of('a', size=name)
-        totals.append(fixed.left.height + fixed.left.depth)
+        sign = fixed.marks[0][0]
+        totals.append(sign.height + sign.depth)
         assert totals[-1] >= em * size - 1e-6
     assert totals == sorted(set(totals))  # (each taller)
     _, normal, _ = fence_box_of('a', size='normal')
     paren = font.get_nominal_glyph(ord('('))
-    assert normal.left.glyphs == [(paren, 0)]
+    assert normal.marks[0][0].glyphs == [(paren, 0, 0)]
     _, none, _ = fence_box_of('a', left='')
-    assert none.left.glyphs == [] and abs(none.left.width - 0.12 * size) \
-        < 1e-6
+    gap = none.marks[0][0]
+    assert gap.glyphs == [] and abs(gap.width - 0.12 * size) < 1e-6
 
 
 def test_M_65():
     "M-65: brackets alone in the text: set; to the left like an opening "
     "bracket, to the right like a closing one (as Word and MathML, not "
     "TeX's inner): f(x) without a space, a bin after them a bin"
-    from ..formulas.formula import Fence, FenceBox, item_class
+    from ..formulas.formula import Fence, ElementBox, item_class
     boxes = elements_box('a ', Fence(Text('x')), ' b')
-    assert [b for b in boxes if isinstance(b, FenceBox)]
+    assert [b for b in boxes if isinstance(b, ElementBox)]
     assert item_class(Fence(Text('x'))) == 'fence'
     box, fence, pos = fence_box_of('a')
     x = all_atoms(box)[0]
@@ -1581,7 +1586,7 @@ def test_M_65():
     box, _ = formula_box_of(MathGroup(Group([Fence(Text('a')),
                                              Text('+b')])))
     pos = positions(box)
-    fence = [b for b in pos if isinstance(b, FenceBox)][0]
+    fence = [b for b in pos if isinstance(b, ElementBox)][0]
     plus = all_atoms(box)[1]
     gap = pos[plus][0] - (pos[fence][0] + fence.width)
     assert abs(gap - 4 * plus.size / 18) < 1e-6  # medium: a bin
@@ -2407,7 +2412,7 @@ def test_M_88():
         assert loads(dumps(model))[0].texel.childs[0].tex == back
     style = Style(font_size=18)
     box = fraction_box(Fraction(Text('a'), Text('b'), False), style, None, 0)
-    assert box.rule[1] == 0
+    assert box.marks == []
     (upper, _, up), (lower, _, down) = box.items[1], box.items[3]
     assert up - upper.depth - (down + lower.height) > 0  # (a gap)
     frame = frame_with(Group([Text('a '), formula('\\frac{x}{y}'), NL]))
@@ -2615,7 +2620,7 @@ def test_M_93():
     "brackets; its parts have its length; one not broken is one box as "
     "before; the cursor's frame in the part holding it"
     from ..formulas.latex import formula
-    from ..formulas.formula import FormulaPart, FenceBox, place_at
+    from ..formulas.formula import FormulaPart, ElementBox, place_at
     texel = formula('a+b=c\\cdot\\left(x+y\\right)-d')
     records = flat(generate(doc(par('a ', texel, ' b')), width=40)[0])
     rows = [[b for b in row.childs if isinstance(b, FormulaPart)]
@@ -2626,7 +2631,7 @@ def test_M_93():
     assert sum(len(b) for b in parts) == length(texel)
     assert all(isinstance(b.items[-1][0], AtomBox)
                and b.items[-1][0].char in '+=\u22c5-' for b in parts[:-1])
-    assert sum(isinstance(box, FenceBox)  # (brackets whole, in one)
+    assert sum(isinstance(box, ElementBox)  # (brackets whole, in one)
                for b in parts for box, _, _ in b.items) == 1
     assert place_at(parts[1], 1, 0, 0)[2] is parts[1]  # (the frame's)
     records = flat(generate(doc(par('a ', texel, ' b')), width=400)[0])
@@ -2663,7 +2668,7 @@ def test_M_95():
     "characters, the export writes \\textcolor; a character after a "
     "coloured one keeps its own"
     from ..formulas.latex import formula
-    from ..formulas.formula import formula_box, AtomBox, FractionBox
+    from ..formulas.formula import formula_box, AtomBox, ElementBox
     red = Style(color='#ff0000')
     texel = MathGroup(Group([Text('a'), Text('b', red)]))
     assert texel.tex == 'a\\textcolor{#ff0000}{b}'
@@ -2672,7 +2677,8 @@ def test_M_95():
     assert [b.color for b, _, _ in items if isinstance(b, AtomBox)] \
         == ['#0000ff', '#ff0000']
     box = formula_box(formula('\\frac{x}{y}'), style).childs[1].items[0][0]
-    assert isinstance(box, FractionBox) and box.color == '#0000ff'
+    assert isinstance(box, ElementBox)
+    assert box.marks[0][0].color == '#0000ff'
     for source, back in (('a\\textcolor{red}{b}c', 'a\\textcolor{red}{b}c'),
                          ('{\\color{red}x}+y', '{\\textcolor{red}{x}}+y'),
                          ('\\textcolor{red}{\\frac{a}{b}}',
@@ -2686,7 +2692,7 @@ def test_M_96():
     "thickness around the content, struck through: as wide as it; the "
     "panel's Kind switches it; alone in the text laid out"
     from ..formulas.latex import formula
-    from ..formulas.formula import Enclose, EncloseBox, ENCLOSURES, \
+    from ..formulas.formula import Enclose, ElementBox, ENCLOSURES, \
         formula_box, math_font, C
     from ..io.txlio import dumps, loads
     from ..textmodel.textmodel import TextModel
@@ -2709,7 +2715,7 @@ def test_M_96():
     rule = font.get_math_constant(C.FRACTION_RULE_THICKNESS) \
         * 18 / font.face.upem
     box, content = parts('\\boxed{a}')
-    assert isinstance(box, EncloseBox)
+    assert isinstance(box, ElementBox)
     assert abs(box.width - content.width - 2 * (0.3 * 18 + rule)) < 0.01
     box, content = parts('\\cancel{a}')
     assert box.width == content.width
@@ -2736,7 +2742,7 @@ def test_M_97():
     "0.5 em off the cells; inserting and deleting rows and columns keeps "
     "the other lines (a column's right one stays with it)"
     from ..formulas.latex import formula
-    from ..formulas.formula import formula_box
+    from ..formulas.formula import formula_box, MathList
     from ..formulas.commands import insert_column, delete_row
     from ..io.txlio import dumps, loads
     from ..textmodel.textmodel import TextModel
@@ -2752,12 +2758,13 @@ def test_M_97():
     assert loads(dumps(model))[0].texel.childs[0].tex == source
     style = Style(font_size=18)
     box = formula_box(texel, style).childs[1].items[0][0]
-    vertical = [r for r in box.rules if r[0] == r[2]]
-    horizontal = [r for r in box.rules if r[1] == r[3]]
+    vertical = [(x, b) for b, x, _ in box.marks if b.width < b.height]
+    horizontal = [b for b, _, _ in box.marks if b.width > b.height]
     assert len(vertical) == 3 and len(horizontal) == 3
-    assert vertical[0][0] == 0 and vertical[2][0] == box.width
-    assert [r[4] > 0 for r in vertical] == [False, True, False]  # (:)
-    cells = [x for b, x, _ in box.items if b.width]
+    for (x, rule), edge in zip(vertical[::2], (0, box.width)):
+        assert abs(x + rule.width / 2 - edge) < 1e-6
+    assert [rule.dash > 0 for _, rule in vertical] == [False, True, False]
+    cells = [x for b, x, _ in box.items if type(b) is MathList]
     assert abs(cells[0] - 0.5 * 18) < 0.01
     frame = frame_with(Group([Text('t '), texel, NL]))
     try:

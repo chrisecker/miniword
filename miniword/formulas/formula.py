@@ -32,6 +32,12 @@ def math_font():
     return _font
 
 
+def const(name, size):
+    """A MATH constant of the font at size."""
+    font = math_font()
+    return font.get_math_constant(getattr(C, name)) * size / font.face.upem
+
+
 def changed(texel, key, value):
     """A copy of texel with the attribute key changed."""
     clone = shallow_copy(texel)
@@ -1173,9 +1179,10 @@ def math_list(texel, style, device=None, level=0, foreign=None,
                         box = stretched
             elif isinstance(elem, Delimiter):
                 height = FENCE_SIZES[elem.size] * size
-                sign = delimiter_sign(elem.char, height, size, device)
-                sign.color = elem.style.get('color') \
+                color = elem.style.get('color') \
                     or style.get('color', 'black')
+                sign = delimiter_sign(elem.char, height, size, device,
+                                      color=color)
                 box = SignAtomBox(sign, size, device)
             elif isinstance(elem, RawIcon):
                 box = RawBox(elem, atom_style, device)
@@ -1259,11 +1266,9 @@ def labels_after(found, at):
 
 
 def arrow_box(char, width, size, device=None, color='black'):
-    """The SignAtomBox of an arrow stretched to width (\\xrightarrow)."""
-    s = size / math_font().face.upem
-    row = GlyphRow(h_stretched(char, width / s), size, device)
-    row.color = color
-    return SignAtomBox(row, size, device)
+    """An arrow stretched to width (\\xrightarrow)."""
+    sign = SignBox(char, width, size, color, device, 'LTR')
+    return SignAtomBox(sign, size, device)
 
 
 def limits_of(atom, level):
@@ -1305,25 +1310,19 @@ def stack_lack(other, box, shift, up, size):
 
 
 def limit_place(base, base_x, box, up, size, edge):
-    """(x, shift) of a limit box over (up) or under the base,
-    centered, size: the base's size, edge: how far base and the limits
-    before reach up or down (TeX, the font's MATH constants)."""
-    font = math_font()
-    s = size / font.face.upem
+    """(x, shift) of a limit over (up) or under the base, centered; edge:
+    how far base and the limits before reach up or down."""
     ic = 0  # (a slanted operator's limits apart; not in \overset)
     if isinstance(base, AtomBox) and base.char in OPS:
         ic = base.italic_correction() / 2
     x = base_x + (base.width - box.width) / 2
     if up:
-        rise = max(font.get_math_constant(C.UPPER_LIMIT_GAP_MIN) * s
-                   + box.depth,
-                   font.get_math_constant(C.UPPER_LIMIT_BASELINE_RISE_MIN)
-                   * s)
-        return x + ic, edge + rise
-    drop = max(font.get_math_constant(C.LOWER_LIMIT_GAP_MIN) * s
-               + box.height,
-               font.get_math_constant(C.LOWER_LIMIT_BASELINE_DROP_MIN) * s)
-    return x - ic, -edge - drop
+        least = edge + const('UPPER_LIMIT_BASELINE_RISE_MIN', size)
+        gap = const('UPPER_LIMIT_GAP_MIN', size)
+        return x + ic, place_over(box, edge, gap, least)
+    least = edge + const('LOWER_LIMIT_BASELINE_DROP_MIN', size)
+    gap = const('LOWER_LIMIT_GAP_MIN', size)
+    return x - ic, place_under(box, edge, gap, least)
 
 
 def script_shift(base, up, size):
@@ -1369,168 +1368,197 @@ def index_alone_box(index, style, device=None, foreign=None):
     return ScriptBox([(box, 0, shift)], device)
 
 
-class FractionBox(MathList):
-    """A fraction: numerator and denominator centered over and under the
-    rule (on the math axis); its separators at their ends."""
-    rule = (0, 0)  # the rule: its top, thickness
-    pad = 0  # the space left and right of the rule
-    color = 'black'  # the rule's
-
-    def can_leftappend(self):
-        return False
-
-    def draw(self, x, y, gc):
-        MathList.draw(self, x, y, gc)
-        top, thickness = self.rule
-        if thickness:  # (none: \atop)
-            self.device.fill_rect(x + self.pad, y + top,
-                                  self.width - 2 * self.pad, thickness,
-                                  self.color, gc)
-
-    def get_index(self, x, y):
-        """Above the rule: in the numerator, below: in the
-        denominator."""
-        top, thickness = self.rule
-        numerator, denominator = list(self.iter_boxes(0, 0, 0))[1:4:2]
-        j1, _, x1, y1, part = numerator
-        if y > top + thickness / 2:
-            j1, _, x1, y1, part = denominator
-        return j1 + part.get_index(x - x1, y - y1)
-
-
-def fraction_box(fraction, style, device, level, foreign=None):
-    """The FractionBox of fraction at level; its parts one level higher
-    (TeX: text style)."""
-    font = math_font()
-    size = style['font_size'] * scale(level)
-    s = size / font.face.upem
-    numerator = math_list(fraction.childs[1], style, device, level + 1,
-                          foreign)
-    denominator = math_list(fraction.childs[3], style, device, level + 1,
-                            foreign)
-    axis = font.get_math_constant(C.AXIS_HEIGHT) * s
-    thickness = 0  # (no rule: \atop)
-    if fraction.bar:
-        thickness = font.get_math_constant(C.FRACTION_RULE_THICKNESS) * s
-        constants = (C.FRACTION_NUMERATOR_SHIFT_UP,
-                     C.FRACTION_NUMERATOR_GAP_MIN,
-                     C.FRACTION_DENOMINATOR_SHIFT_DOWN,
-                     C.FRACTION_DENOMINATOR_GAP_MIN)
-        if level == DISPLAY:
-            constants = (C.FRACTION_NUMERATOR_DISPLAY_STYLE_SHIFT_UP,
-                         C.FRACTION_NUM_DISPLAY_STYLE_GAP_MIN,
-                         C.FRACTION_DENOMINATOR_DISPLAY_STYLE_SHIFT_DOWN,
-                         C.FRACTION_DENOM_DISPLAY_STYLE_GAP_MIN)
-        up_min, up_gap, down_min, down_gap = [
-            font.get_math_constant(c) * s for c in constants]
-        up = max(up_min, axis + thickness / 2 + numerator.depth + up_gap)
-        down = max(down_min,
-                   denominator.height - axis + thickness / 2 + down_gap)
-    else:  # (TeX: the gap at least the minimum, both moved apart)
-        constants = (C.STACK_TOP_SHIFT_UP, C.STACK_BOTTOM_SHIFT_DOWN,
-                     C.STACK_GAP_MIN)
-        if level == DISPLAY:
-            constants = (C.STACK_TOP_DISPLAY_STYLE_SHIFT_UP,
-                         C.STACK_BOTTOM_DISPLAY_STYLE_SHIFT_DOWN,
-                         C.STACK_DISPLAY_STYLE_GAP_MIN)
-        up, down, gap_min = [font.get_math_constant(c) * s
-                             for c in constants]
-        lack = gap_min - (up - numerator.depth) \
-            + (denominator.height - down)
-        if lack > 0:
-            up, down = up + lack / 2, down + lack / 2
-    pad = 0.12 * size  # (TeX: \nulldelimiterspace)
-    width = max(numerator.width, denominator.width) + 2 * pad
-    xn = (width - numerator.width) / 2
-    xd = (width - denominator.width) / 2
-    part_size = style['font_size'] * scale(level + 1)
-    box = FractionBox([(SepBox(part_size, device), xn, up),
-                       (numerator, xn, up),
-                       (SepBox(part_size, device), xn + numerator.width, up),
-                       (denominator, xd, -down),
-                       (SepBox(part_size, device), xd + denominator.width,
-                        -down)], device)
-    box.width, box.pad = width, pad
-    box.rule = (box.height - axis - thickness / 2, thickness)
-    box.color = style.get('color', 'black')  # (the text's around)
-    return box
-
-
-class SignBox(Box):
-    """A sign without an index (the radical sign): its glyphs (gid, y)
-    - each raised by y font units -, the whole raised by lift."""
+class MarkBox(Box):
+    """A box without an index."""
     color = 'black'
 
-    def __init__(self, sign, size, lift, device=None):
+    def __init__(self, width, height, depth=0, color='black', device=None):
         if device is not None:
             self.device = device
-        glyphs, top, bottom, width = sign
-        s = size / math_font().face.upem
-        self.glyphs, self.size, self.lift = glyphs, size, lift
-        self.width = width * s
-        self.height = top * s + lift
-        self.depth = -bottom * s - lift
+        self.width, self.height, self.depth = width, height, depth
+        self.color = color
 
     def __len__(self):
         return 0
 
+
+class BarBox(MarkBox):
+    """A filled rectangle; dash: the length of its dashes (0: solid)."""
+    dash = 0
+
     def draw(self, x, y, gc):
+        w, h = self.width, self.height
+        on, start = self.dash or max(w, h), 0
+        while start < max(w, h):  # (dashed: on, off, on ...)
+            if w >= h:
+                rect = x + start, y, min(on, w - start), h
+            else:
+                rect = x, y + start, w, min(on, h - start)
+            self.device.fill_rect(*rect, self.color, gc)
+            start += 2 * on
+
+
+class StrokeBox(MarkBox):
+    """A diagonal, up: from bottom left to top right."""
+    up = True
+
+    def draw(self, x, y, gc):
+        y1, y2 = y, y + self.height + self.depth
+        if self.up:
+            y1, y2 = y2, y1
+        self.device.draw_line(x, y1, x + self.width, y2, 1, gc, self.color)
+
+
+class SignBox(MarkBox):
+    """char stretched to at least need upwards (TTB) or sideways (LTR:
+    as wide as its ink), the whole raised by lift; none (''): a small gap
+    (\\nulldelimiterspace)."""
+    lift = 0
+
+    def __init__(self, char, need, size, color, device, direction='TTB'):
+        MarkBox.__init__(self, 0.12 * size, 0, 0, color, device)
+        self.size, self.glyphs = size, []
+        if not char:
+            return
         font = math_font()
-        s = self.size / font.face.upem
+        s = size / font.face.upem
+        for gid, at in stretch(char, need / s, direction):
+            x, y = (0, at) if direction == 'TTB' else (at, 0)
+            self.glyphs.append((gid, x * s, y * s))
+        inks = [(x, y, font.get_glyph_extents(gid))
+                for gid, x, y in self.glyphs]
+        self.height = max(y + e.y_bearing * s for _, y, e in inks)
+        self.depth = -min(y + (e.y_bearing + e.height) * s
+                          for _, y, e in inks)
+        self.width = max(font.get_glyph_h_advance(gid) * s
+                         for gid, _, _ in self.glyphs)
+        if direction == 'LTR':
+            left = min(x + e.x_bearing * s for x, _, e in inks)
+            self.width = max(x + (e.x_bearing + e.width) * s
+                             for x, _, e in inks) - left
+            self.glyphs = [(gid, x - left, y) for gid, x, y in self.glyphs]
+
+    def raised(self, lift):
+        self.lift += lift
+        self.height += lift
+        self.depth -= lift
+        return self
+
+    def draw(self, x, y, gc):
         base = y + self.height - self.lift
-        for gid, raised in self.glyphs:
-            self.device.draw_glyph(font, gid, x, base - raised * s,
+        for gid, dx, dy in self.glyphs:
+            self.device.draw_glyph(math_font(), gid, x + dx, base - dy,
                                    self.size, gc, self.color)
 
 
-class RootBox(MathList):
-    """A root: the radical sign, the rule over the radicand, the degree
-    before; its separators at the ends of degree and radicand."""
-    rule = (0, 0)  # the rule: its top, thickness
-    rule_x = 0  # where it starts
-    sign = None  # the SignBox
-    color = 'black'  # the rule's
+def stretch(char, need, direction):
+    """The glyphs (gid, position) of char at least need (font units)
+    tall or wide: the first variant that is, else the assembly of its
+    parts (sideways before the variants: exactly as wide)."""
+    font = math_font()
+    gid = font.get_nominal_glyph(ord(char)) or 0
+    parts, _ = font.get_math_glyph_assembly(gid, direction)
+    gids = [gid]
+    if direction == 'TTB' or not parts:
+        gids += [v.glyph for v in font.get_math_glyph_variants(gid, direction)]
+    for gid in gids:
+        e = font.get_glyph_extents(gid)
+        extent = -e.height if direction == 'TTB' else e.width
+        if extent >= need:
+            break
+    if extent < need and parts:
+        return assemble(parts, need, direction)
+    return [(gid, 0)]
+
+
+class ElementBox(MathList):
+    """An element: its contents (slots), each followed by a separator,
+    one before the first; marks: its signs and rules. Its width, height
+    and depth may differ from the boxes'."""
+    hidden = False
+
+    def __init__(self, slots, marks=(), device=None, **extents):
+        box, x, shift, size = slots[0]
+        items = [(SepBox(size, device), x, shift)]
+        for box, x, shift, size in slots:
+            items += [(box, x, shift),
+                      (SepBox(size, device), x + box.width, shift)]
+        self.marks = list(marks)
+        MathList.__init__(self, items + self.marks, device)
+        for key, value in extents.items():
+            setattr(self, key, value)
 
     def can_leftappend(self):
         return False
 
     def draw(self, x, y, gc):
-        MathList.draw(self, x, y, gc)
-        top, thickness = self.rule
-        self.device.fill_rect(x + self.rule_x, y + top,
-                              self.width - self.rule_x, thickness,
-                              self.color, gc)
+        if not self.hidden:
+            MathList.draw(self, x, y, gc)
 
     def get_index(self, x, y):
-        """Left of the radicand: in the degree, else in the radicand."""
-        parts = [(j1, x1, y1, box) for j1, _, x1, y1, box
-                 in self.iter_boxes(0, 0, 0) if isinstance(box, MathList)]
-        j1, x1, y1, part = parts[-1]
-        if len(parts) == 2 and x < x1:
-            j1, x1, y1, part = parts[0]
-        return j1 + part.get_index(x - x1, y - y1)
+        """In the nearest content."""
+        found = [(sum(Rect(x1, y1, x1 + box.width,
+                           y1 + box.height + box.depth).adist(x, y)),
+                  j1, x1, y1, box)
+                 for j1, _, x1, y1, box in self.iter_boxes(0, 0, 0)
+                 if type(box) is MathList]
+        _, j1, x1, y1, box = min(found, key=lambda item: item[0])
+        return j1 + box.get_index(x - x1, y - y1)
 
 
-def radical_sign(height):
-    """The radical sign at least height (font units) tall."""
-    return stretched('\u221a', height)
+def place_over(box, edge, gap, least=0):
+    """The shift of box at least gap over edge."""
+    return max(least, edge + gap + box.depth)
 
 
-def stretched(char, height):
-    """The sign of char at least height (font units) tall: (glyphs, top,
-    bottom, width) - glyphs: (gid, y). A variant of the font, or, taller,
-    the assembly of its parts."""
-    font = math_font()
-    base = gid = font.get_nominal_glyph(ord(char))
-    for variant in font.get_math_glyph_variants(base, 'TTB'):
-        gid = variant.glyph
-        if -font.get_glyph_extents(gid).height >= height:
-            break
-    glyphs = [(gid, 0)]
-    parts, _ = font.get_math_glyph_assembly(base, 'TTB')
-    if -font.get_glyph_extents(gid).height < height and parts:
-        glyphs = assemble(parts, height)
-    return sign_extents(glyphs)
+def place_under(box, edge, gap, least=0):
+    """The shift of box at least gap under edge (both downwards)."""
+    return -max(least, edge + gap + box.height)
+
+
+# the constants: numerator's shift and gap, denominator's
+FRACTION = {True: ('FRACTION_NUMERATOR_DISPLAY_STYLE_SHIFT_UP',
+                   'FRACTION_NUM_DISPLAY_STYLE_GAP_MIN',
+                   'FRACTION_DENOMINATOR_DISPLAY_STYLE_SHIFT_DOWN',
+                   'FRACTION_DENOM_DISPLAY_STYLE_GAP_MIN'),
+            False: ('FRACTION_NUMERATOR_SHIFT_UP',
+                    'FRACTION_NUMERATOR_GAP_MIN',
+                    'FRACTION_DENOMINATOR_SHIFT_DOWN',
+                    'FRACTION_DENOMINATOR_GAP_MIN')}
+# without the rule: the shifts, the gap
+STACK = {True: ('STACK_TOP_DISPLAY_STYLE_SHIFT_UP',
+                'STACK_BOTTOM_DISPLAY_STYLE_SHIFT_DOWN',
+                'STACK_DISPLAY_STYLE_GAP_MIN'),
+         False: ('STACK_TOP_SHIFT_UP', 'STACK_BOTTOM_SHIFT_DOWN',
+                 'STACK_GAP_MIN')}
+
+
+def fraction_box(fraction, style, device, level, foreign=None):
+    """Numerator and denominator over and under the rule, one level
+    higher (TeX: text style)."""
+    size = style['font_size'] * scale(level)
+    a, b = [math_list(part, style, device, level + 1, foreign)
+            for part in fraction.childs[1::2]]
+    pad = 0.12 * size  # (TeX: \nulldelimiterspace)
+    inner = max(a.width, b.width)
+    marks = []
+    if fraction.bar:
+        axis = const('AXIS_HEIGHT', size)
+        t = const('FRACTION_RULE_THICKNESS', size)
+        up, up_gap, down, down_gap = [const(name, size)
+                                      for name in FRACTION[level == DISPLAY]]
+        up = place_over(a, axis + t / 2, up_gap, up)
+        down = place_under(b, t / 2 - axis, down_gap, down)
+        marks = [(BarBox(inner, t, 0, style.get('color', 'black'), device),
+                  pad, axis - t / 2)]
+    else:  # (TeX: the gap at least the minimum, both moved apart)
+        up, down, gap = [const(name, size) for name in STACK[level == DISPLAY]]
+        lack = max(gap - (up - a.depth) + b.height - down, 0) / 2
+        up, down = up + lack, -down - lack
+    size = style['font_size'] * scale(level + 1)
+    return ElementBox([(a, pad + (inner - a.width) / 2, up, size),
+                       (b, pad + (inner - b.width) / 2, down, size)], marks,
+                      device, width=inner + 2 * pad)
 
 
 def assemble(parts, height, direction='TTB'):
@@ -1553,81 +1581,38 @@ def assemble(parts, height, direction='TTB'):
     return glyphs
 
 
-def sign_extents(glyphs):
-    """(glyphs, top, bottom, width) of the glyphs (gid, y)."""
-    font = math_font()
-    tops, bottoms = [], []
-    for gid, y in glyphs:
-        e = font.get_glyph_extents(gid)
-        tops.append(y + e.y_bearing)
-        bottoms.append(y + e.y_bearing + e.height)
-    width = max(font.get_glyph_h_advance(gid) for gid, _ in glyphs)
-    return glyphs, max(tops), min(bottoms), width
-
-
 def root_box(root, style, device, level, foreign=None):
-    """The RootBox of root at level: the radicand at the same level, the
-    degree in scriptscript (TeX, the font's RADICAL_* constants)."""
-    font = math_font()
+    """The radical sign, the rule over the radicand, the degree before
+    in scriptscript (TeX, the font's RADICAL_* constants)."""
     size = style['font_size'] * scale(level)
-    s = size / font.face.upem
+    color = style.get('color', 'black')
     radicand = math_list(root.radicand, style, device, level, foreign)
-    gap = font.get_math_constant(C.RADICAL_VERTICAL_GAP) * s
+    gap = const('RADICAL_VERTICAL_GAP', size)
     if level == DISPLAY:
-        gap = font.get_math_constant(C.RADICAL_DISPLAY_STYLE_VERTICAL_GAP) * s
-    thickness = font.get_math_constant(C.RADICAL_RULE_THICKNESS) * s
-    need = radicand.height + radicand.depth + gap + thickness
-    sign = radical_sign(need / s)
-    _, top, bottom, _ = sign
-    total = (top - bottom) * s
-    if total > need:  # the extra space: half of it into the gap
-        gap += (total - need) / 2
-    rule_top = radicand.height + gap + thickness
-    sign = SignBox(sign, size, rule_top - top * s, device)
-    sign.color = style.get('color', 'black')  # (the text's around)
-    items = []
-    sign_x = 0
+        gap = const('RADICAL_DISPLAY_STYLE_VERTICAL_GAP', size)
+    t = const('RADICAL_RULE_THICKNESS', size)
+    need = radicand.height + radicand.depth + gap + t
+    sign = SignBox('\u221a', need, size, color, device)
+    total = sign.height + sign.depth
+    top = radicand.height + gap + t + max(total - need, 0) / 2
+    sign.raised(top - sign.height)  # (extra space: half of it in the gap)
+    slots, x = [], 0
     if root.degree is not None:
         degree = math_list(root.degree, style, device, 2, foreign)
-        degree_size = style['font_size'] * scale(2)
-        before = font.get_math_constant(C.RADICAL_KERN_BEFORE_DEGREE) * s
-        after = font.get_math_constant(C.RADICAL_KERN_AFTER_DEGREE) * s
-        raised = font.get_math_constant(
-            C.RADICAL_DEGREE_BOTTOM_RAISE_PERCENT) / 100 * total
-        shift = raised - sign.depth
-        items = [(SepBox(degree_size, device), before, shift),
-                 (degree, before, shift),
-                 (SepBox(degree_size, device), before + degree.width,
-                  shift)]
-        sign_x = max(before + degree.width + after, 0)
-    x = sign_x + sign.width
-    if root.degree is None:
-        items.append((SepBox(size, device), x, 0))
-    items += [(sign, sign_x, 0), (radicand, x, 0),
-              (SepBox(size, device), x + radicand.width, 0)]
-    box = RootBox(items, device)
-    extra = font.get_math_constant(C.RADICAL_EXTRA_ASCENDER) * s
-    box.height = max(box.height, rule_top + extra)
-    box.width = x + radicand.width
-    box.rule = (box.height - rule_top, thickness)
-    box.rule_x, box.sign = x, sign
-    box.color = style.get('color', 'black')  # (the text's around)
+        before = const('RADICAL_KERN_BEFORE_DEGREE', size)
+        percent = math_font().get_math_constant(
+            C.RADICAL_DEGREE_BOTTOM_RAISE_PERCENT)
+        slots = [(degree, before, percent / 100 * total - sign.depth,
+                  style['font_size'] * scale(2))]
+        x = max(before + degree.width
+                + const('RADICAL_KERN_AFTER_DEGREE', size), 0)
+    x2 = x + sign.width
+    rule = BarBox(radicand.width, t, 0, color, device)
+    box = ElementBox(slots + [(radicand, x2, 0, size)],
+                     [(sign, x, 0), (rule, x2, top - t)], device,
+                     width=x2 + radicand.width)
+    box.height = max(box.height, top + const('RADICAL_EXTRA_ASCENDER', size))
     return box
-
-
-class FenceBox(MathList):
-    """Brackets: the signs left and right (SignBoxes), the content
-    between; its separators at its ends."""
-    left = right = None
-
-    def can_leftappend(self):
-        return False
-
-    def get_index(self, x, y):
-        """In the content."""
-        for j1, _, x1, y1, box in self.iter_boxes(0, 0, 0):
-            if type(box) is MathList:
-                return j1 + box.get_index(x - x1, y - y1)
 
 
 # TeX's fixed sizes of brackets (\big ...): their height in em
@@ -1635,16 +1620,12 @@ FENCE_SIZES = {'big': 0.85, 'Big': 1.15, 'bigg': 1.45, 'Bigg': 1.75}
 
 
 def fence_box(fence, style, device, level, foreign=None):
-    """The FenceBox of fence at level: auto - the brackets centred on
-    the math axis, as tall as the content above and below it (TeX:
-    \\delimiterfactor 901, \\delimitershortfall 5pt); fixed sizes the
-    same; normal: the plain glyph, as typed; none: a small gap
-    (\\nulldelimiterspace)."""
-    font = math_font()
+    """Brackets around the content: auto - as tall as it above and
+    below the math axis (TeX: \\delimiterfactor 901, \\delimitershortfall
+    5pt); fixed sizes; normal: the plain glyph, as typed."""
     size = style['font_size'] * scale(level)
-    s = size / font.face.upem
     content = math_list(fence.childs[1], style, device, level, foreign)
-    axis = font.get_math_constant(C.AXIS_HEIGHT) * s
+    axis = const('AXIS_HEIGHT', size)
     delta = max(content.height - axis, content.depth + axis)
     height = max(2 * delta * 0.901, 2 * delta - 0.5 * size)
     if fence.size in FENCE_SIZES:
@@ -1652,33 +1633,23 @@ def fence_box(fence, style, device, level, foreign=None):
     if fence.size == 'normal':
         height = 0
     left, right = [delimiter_sign(char, height, size, device,
-                                  fence.size != 'normal')
+                                  fence.size != 'normal',
+                                  style.get('color', 'black'))
                    for char in (fence.left, fence.right)]
-    left.color = right.color = style.get('color', 'black')
-    x = left.width
-    end = x + content.width
-    box = FenceBox([(SepBox(size, device), x, 0), (left, 0, 0),
-                    (content, x, 0), (SepBox(size, device), end, 0),
-                    (right, end, 0)], device)
-    box.left, box.right = left, right
-    return box
+    return ElementBox([(content, left.width, 0, size)],
+                      [(left, 0, 0), (right, left.width + content.width, 0)],
+                      device)
 
 
-def delimiter_sign(char, height, size, device=None, centred=True):
-    """The SignBox of a bracket: char at least height tall, centred on the
-    math axis (else as typed); none (''): a small gap
-    (\\nulldelimiterspace)."""
-    font = math_font()
-    s = size / font.face.upem
-    if not char:
-        return SignBox(([], 0, 0, 0.12 * font.face.upem), size, 0, device)
-    sign = stretched(char, height / s)
-    lift = 0
-    if centred:
-        _, top, bottom, _ = sign
-        axis = font.get_math_constant(C.AXIS_HEIGHT) * s
-        lift = axis - (top + bottom) / 2 * s
-    return SignBox(sign, size, lift, device)
+def delimiter_sign(char, height, size, device=None, centred=True,
+                   color='black'):
+    """A bracket at least height tall, centred on the math axis (else
+    as typed)."""
+    sign = SignBox(char, height, size, color, device)
+    if centred and char:
+        sign.raised(const('AXIS_HEIGHT', size)
+                    - (sign.height - sign.depth) / 2)
+    return sign
 
 
 class SignAtomBox(MathBox):
@@ -1695,194 +1666,79 @@ class SignAtomBox(MathBox):
         self.sign.draw(x, y, gc)
 
 
-class AccentBox(MathList):
-    """An accent: the content, the accent over or under it; its
-    separators at the content's ends."""
-
-    def can_leftappend(self):
-        return False
-
-
-class GlyphRow(Box):
-    """Glyphs (gid, x - font units) side by side, from their ink's left
-    edge (a stretched accent); no index."""
-    color = 'black'
-
-    def __init__(self, glyphs, size, device=None):
-        if device is not None:
-            self.device = device
-        font = math_font()
-        s = size / font.face.upem
-        found = [(x, font.get_glyph_extents(gid)) for gid, x in glyphs]
-        self.left = min(x + e.x_bearing for x, e in found)
-        right = max(x + e.x_bearing + e.width for x, e in found)
-        self.glyphs, self.size = glyphs, size
-        self.width = (right - self.left) * s
-        self.height = max(e.y_bearing for _, e in found) * s
-        self.depth = -min(e.y_bearing + e.height for _, e in found) * s
-
-    def __len__(self):
-        return 0
-
-    def draw(self, x, y, gc):
-        font = math_font()
-        s = self.size / font.face.upem
-        for gid, gx in self.glyphs:
-            self.device.draw_glyph(font, gid, x + (gx - self.left) * s,
-                                   y + self.height, self.size, gc,
-                                   self.color)
-
-
-def h_stretched(char, width):
-    """The glyphs (gid, x) of char at least width (font units) wide: the
-    glyph, wider the assembly of its parts (exactly width), without
-    parts the first variant wide enough (else the widest)."""
-    font = math_font()
-    gid = font.get_nominal_glyph(ord(char))
-    if font.get_glyph_extents(gid).width >= width:
-        return [(gid, 0)]
-    parts, _ = font.get_math_glyph_assembly(gid, 'LTR')
-    if parts:
-        return assemble(parts, width, 'LTR')
-    for variant in font.get_math_glyph_variants(gid, 'LTR'):
-        gid = variant.glyph
-        if font.get_glyph_extents(gid).width >= width:
-            break
-    return [(gid, 0)]
-
-
 def accent_box(accent, style, device, level, foreign=None):
-    """The AccentBox of accent at level: a combining character (\\hat)
-    as designed over the x-height, raised over taller content (TeX,
-    the font's ACCENT_BASE_HEIGHT), others (\\overbrace) stacked with a
-    gap; over a single character centred at its accent attachment."""
-    font = math_font()
+    """A combining character (\\hat) as designed over the x-height,
+    raised over taller content (TeX, the font's ACCENT_BASE_HEIGHT),
+    others (\\overbrace) stacked with a gap; over a single character
+    centred at its accent attachment."""
     size = style['font_size'] * scale(level)
-    s = size / font.face.upem
     content = math_list(accent.childs[1], style, device, level, foreign)
     char = WIDE.get(accent.char, accent.char)
-    glyphs = [(font.get_nominal_glyph(ord(char)) or 0, 0)]
-    if accent.char in STRETCHY:
-        glyphs = h_stretched(char, content.width / s)
-    sign = GlyphRow(glyphs, size, device)
-    sign.color = style.get('color', 'black')  # (the text's around)
+    need = content.width if accent.char in STRETCHY else 0
+    sign = SignBox(char, need, size, style.get('color', 'black'), device,
+                   'LTR')
     center = content.width / 2
     atoms = [box for box, _, _ in content.items]
     if len(atoms) == 1 and isinstance(atoms[0], AtomBox):
-        atom = atoms[0]
-        center = font.get_math_glyph_top_accent_attachment(atom.gid) \
-            * atom.size / font.face.upem
-    over = accent.side == 'over'
-    if unicodedata.combining(char) and over:
-        base = font.get_math_constant(C.ACCENT_BASE_HEIGHT) * s
-        shift = max(content.height - base, 0)
+        font = math_font()
+        center = font.get_math_glyph_top_accent_attachment(atoms[0].gid) \
+            * atoms[0].size / font.face.upem
+    if unicodedata.combining(char) and accent.side == 'over':
+        shift = max(content.height - const('ACCENT_BASE_HEIGHT', size), 0)
     elif unicodedata.combining(char):
         shift = -content.depth
-    elif over:
-        gap = font.get_math_constant(C.STRETCH_STACK_GAP_BELOW_MIN) * s
-        shift = content.height + gap + sign.depth
+    elif accent.side == 'over':
+        shift = place_over(sign, content.height,
+                           const('STRETCH_STACK_GAP_BELOW_MIN', size))
     else:
-        gap = font.get_math_constant(C.STRETCH_STACK_GAP_ABOVE_MIN) * s
-        shift = -content.depth - gap - sign.height
+        shift = place_under(sign, content.depth,
+                            const('STRETCH_STACK_GAP_ABOVE_MIN', size))
     x = max(sign.width / 2 - center, 0)  # (the content right of 0)
-    return AccentBox([(SepBox(size, device), x, 0), (content, x, 0),
-                     (SepBox(size, device), x + content.width, 0),
-                     (sign, x + center - sign.width / 2, shift)], device)
+    return ElementBox([(content, x, 0, size)],
+                      [(sign, x + center - sign.width / 2, shift)], device)
 
 
-class EncloseBox(FenceBox):
-    """An Enclose: its content, the frame or strokes over it; its
-    separators at the content's ends (as brackets: clicks into it)."""
-    notation, thickness, color = 'boxed', 0, 'black'
-
-    def draw(self, x, y, gc):
-        if not self.notation.endswith('phantom'):
-            MathList.draw(self, x, y, gc)
-        w, h, t = self.width, self.height + self.depth, self.thickness
-        device, color = self.device, self.color
-        if self.notation == 'boxed':
-            for rect in ((x, y, w, t), (x, y + h - t, w, t), (x, y, t, h),
-                         (x + w - t, y, t, h)):
-                device.fill_rect(*rect, color, gc)
-        if self.notation in ('cancel', 'xcancel'):
-            device.draw_line(x, y + h, x + w, y, 1, gc, color)
-        if self.notation in ('bcancel', 'xcancel'):
-            device.draw_line(x, y, x + w, y + h, 1, gc, color)
+# not drawn: how much of their width, height, depth counts
+PHANTOMS = {'phantom': (1, 1, 1), 'hphantom': (1, 0, 0),
+            'vphantom': (0, 1, 1)}
 
 
 def enclose_box(enclose, style, device, level, foreign=None):
-    """The EncloseBox of enclose at level: boxed - a frame as thick as a
-    fraction's rule, 0.3 em around the content (TeX: \\fboxsep 3pt);
-    struck through - the strokes from corner to corner of the content;
-    in the colour of the text around; a phantom: not drawn, hphantom
-    without height and depth, vphantom without width."""
-    font = math_font()
+    """boxed - a frame as thick as a fraction's rule, 0.3 em around the
+    content (TeX: \\fboxsep 3pt); struck through - from corner to corner;
+    a phantom: not drawn (PHANTOMS)."""
     size = style['font_size'] * scale(level)
+    color, notation = style.get('color', 'black'), enclose.notation
     content = math_list(enclose.childs[1], style, device, level, foreign)
-    pad = 0
-    thickness = font.get_math_constant(C.FRACTION_RULE_THICKNESS) \
-        * size / font.face.upem
-    if enclose.notation == 'boxed':
-        pad = 0.3 * size + thickness
-    end = pad + content.width
-    box = EncloseBox([(SepBox(size, device), pad, 0), (content, pad, 0),
-                      (SepBox(size, device), end, 0)], device)
-    box.width = end + pad
-    box.height, box.depth = content.height + pad, content.depth + pad
-    if enclose.notation == 'hphantom':
-        box.height = box.depth = 0
-    elif enclose.notation == 'vphantom':
-        box.width = 0
-    box.notation, box.thickness = enclose.notation, thickness
-    box.color = style.get('color', 'black')
-    return box
-
-
-class MatrixBox(MathList):
-    """A Matrix: its cells in rows and columns, each followed by a
-    separator (the first before them); rules: its lines (x1, y1, x2, y2,
-    dash - 0: solid) from its top left."""
-    rules, thickness, color = (), 0, 'black'
-
-    def can_leftappend(self):
-        return False
-
-    def draw(self, x, y, gc):
-        MathList.draw(self, x, y, gc)
-        t = self.thickness
-        for x1, y1, x2, y2, dash in self.rules:
-            length = max(x2 - x1, y2 - y1)
-            on, start = dash or length, 0  # (dashed: on, off, on ...)
-            while start < length:
-                piece = min(on, length - start)
-                if x1 == x2:
-                    self.device.fill_rect(x + x1 - t / 2, y + y1 + start,
-                                          t, piece, self.color, gc)
-                else:
-                    self.device.fill_rect(x + x1 + start, y + y1 - t / 2,
-                                          piece, t, self.color, gc)
-                start += 2 * on
-
-    def get_index(self, x, y):
-        """In the nearest cell."""
-        found = [(sum(Rect(x1, y1, x1 + box.width,
-                           y1 + box.height + box.depth).adist(x, y)),
-                  j1, x1, y1, box)
-                 for j1, _, x1, y1, box in self.iter_boxes(0, 0, 0)
-                 if type(box) is MathList]
-        _, j1, x1, y1, box = min(found, key=lambda item: item[0])
-        return j1 + box.get_index(x - x1, y - y1)
+    t = const('FRACTION_RULE_THICKNESS', size)
+    pad = 0.3 * size + t if notation == 'boxed' else 0
+    w, h, d = content.width + 2 * pad, content.height + pad, \
+        content.depth + pad
+    marks = []
+    if notation == 'boxed':
+        for x, shift, rw, rh in ((0, h - t, w, t), (0, -d, w, t),
+                                 (0, -d, t, h + d), (w - t, -d, t, h + d)):
+            marks.append((BarBox(rw, rh, 0, color, device), x, shift))
+    for up, names in ((True, ('cancel', 'xcancel')),
+                      (False, ('bcancel', 'xcancel'))):
+        if notation in names:
+            stroke = StrokeBox(w, h, d, color, device)
+            stroke.up = up
+            marks.append((stroke, 0, 0))
+    kw, kh, kd = PHANTOMS.get(notation, (1, 1, 1))
+    return ElementBox([(content, pad, 0, size)], marks, device, width=kw * w,
+                      height=kh * h, depth=kd * d,
+                      hidden=notation in PHANTOMS)
 
 
 def matrix_box(matrix, style, device, level, foreign=None):
-    """The MatrixBox of matrix at level: the cells in text style
-    (aligned: display style); columns as wide as their widest cell, 1 em
-    between them (TeX: 2 \\arraycolsep; aligned: none within a pair, 2 em
-    between pairs); rows at least as tall as TeX's strut (aligned: 0.3 em
-    more between them, \\jot); centred on the math axis (\\vcenter).
-    Lines between columns in the middle of the gap, outside 0.5 em off;
-    as thick as a fraction's rule."""
-    font = math_font()
+    """The cells in text style (aligned: display style); columns as wide
+    as their widest cell, 1 em between them (TeX: 2 \\arraycolsep;
+    aligned: none within a pair, 2 em between pairs); rows at least as
+    tall as TeX's strut (aligned: 0.3 em more between them, \\jot);
+    centred on the math axis (\\vcenter). Lines between columns in the
+    middle of the gap, outside 0.5 em off; as thick as a fraction's
+    rule."""
     size = style['font_size'] * scale(level)
     n = matrix.ncols
     aligned = matrix.kind == 'aligned'
@@ -1891,28 +1747,21 @@ def matrix_box(matrix, style, device, level, foreign=None):
         inner = DISPLAY
     boxes = []
     for k, cell in enumerate(matrix.childs[1::2]):
-        before = None
-        if aligned and k % n % 2:  # (x &= y: = a relation)
-            before = 'ord'
-        boxes.append(math_list(cell, style, device, inner, foreign,
-                               before))
+        before = 'ord' if aligned and k % n % 2 else None  # (x &= y)
+        boxes.append(math_list(cell, style, device, inner, foreign, before))
     rows = [boxes[k:k + n] for k in range(0, len(boxes), n)]
     widths = [max([row[c].width for row in rows if c < len(row)] + [0])
               for c in range(n)]
-    vlines, hlines = rules(matrix.vlines, n), rules(matrix.hlines, len(rows))
-    xs, x = [], 0
-    if vlines[0] != ' ':
-        x = 0.5 * size
+    vlines = rules(matrix.vlines, n)
+    hlines = rules(matrix.hlines, len(rows))
+    xs, x = [], 0.5 * size * (vlines[0] != ' ')
     for c in range(n):
         xs.append(x)
-        x += widths[c]
-        if not aligned:
-            x += size
-        elif c % 2:
-            x += 2 * size
-    right = xs[-1] + widths[-1]
-    if vlines[-1] != ' ':
-        right += 0.5 * size
+        gap = size
+        if aligned:
+            gap = 2 * size * (c % 2)
+        x += widths[c] + gap
+    right = xs[-1] + widths[-1] + 0.5 * size * (vlines[-1] != ' ')
     lines, bottoms, y = [], [], 0  # the rows' baselines, bottoms
     for row in rows:
         if aligned and lines:
@@ -1921,32 +1770,34 @@ def matrix_box(matrix, style, device, level, foreign=None):
         lines.append(y)
         y += max([box.depth for box in row] + [0.36 * size])
         bottoms.append(y)
-    axis = font.get_math_constant(C.AXIS_HEIGHT) * size / font.face.upem
-    top = axis + y / 2  # (above the baseline)
+    top = const('AXIS_HEIGHT', size) + y / 2  # (above the baseline)
     part_size = style['font_size'] * scale(inner)
-    items = [(SepBox(part_size, device), 0, top - lines[0])]
+    slots = []
     for k, box in enumerate(boxes):
         r, c = divmod(k, n)
         free = widths[c] - box.width
         x = xs[c] + {'l': 0, 'c': free / 2, 'r': free}[
             column_align(matrix, c)]
-        shift = top - lines[r]
-        items += [(box, x, shift),
-                  (SepBox(part_size, device), x + box.width, shift)]
-    box = MatrixBox(items, device)
-    box.height, box.depth = top, y - top  # (the rows, not only the cells)
-    box.width = right
-    dashes = {':': 0.25 * size}
+        slots.append((box, x, top - lines[r], part_size))
+    t = const('FRACTION_RULE_THICKNESS', size)
+    color = style.get('color', 'black')
     edges = [0] + [(xs[c - 1] + widths[c - 1] + xs[c]) / 2
                    for c in range(1, n)] + [right]
-    box.rules = [(x, 0, x, y, dashes.get(line, 0))
-                 for x, line in zip(edges, vlines) if line != ' ']
-    edges = [0] + bottoms[:-1] + [y]
-    box.rules += [(0, edge, right, edge, dashes.get(line, 0))
-                  for edge, line in zip(edges, hlines) if line != ' ']
-    box.thickness = font.get_math_constant(C.FRACTION_RULE_THICKNESS) \
-        * size / font.face.upem
-    box.color = style.get('color', 'black')
+    found = [(line, BarBox(t, y, 0, color, device), x - t / 2, top - y)
+             for x, line in zip(edges, vlines)]
+    found += [(line, BarBox(right, t, 0, color, device), 0,
+               top - edge - t / 2)
+              for edge, line in zip([0] + bottoms, hlines)]
+    marks = []
+    for line, rule, x, shift in found:
+        if line == ':':
+            rule.dash = 0.25 * size
+        if line != ' ':
+            marks.append((rule, x, shift))
+    box = ElementBox(slots, marks, device, width=right, height=top,
+                     depth=y - top)
+    # the first separator at the left edge
+    box.items[0] = (box.items[0][0], 0, box.items[0][2])
     return box
 
 
