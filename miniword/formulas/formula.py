@@ -504,6 +504,8 @@ def tex(texel):
             text = '\\raisebox{%s}{%s}' % (item.lift, raisebox_text(item))
         elif isinstance(item, Enclose):
             text = '\\%s{%s}' % (item.notation, tex(item.childs[1]))
+            if text == '\\vphantom{(}':
+                text = '\\mathstrut'  # (its definition)
         elif isinstance(item, Delimiter):
             text = '\\%s%s%s' % (item.size, item.side,
                                  delimiter_tex(item.char))

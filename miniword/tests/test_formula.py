@@ -2955,3 +2955,17 @@ def test_M_102():
             assert panel.lift.GetValue() == back
     finally:
         close(frame)
+
+
+def test_M_103():
+    "M-103: \\mathstrut is \\vphantom{(} (as high and deep as a bracket, "
+    "no width), written back as \\mathstrut"
+    from ..formulas.latex import formula
+    from ..formulas.formula import formula_box, Enclose
+    texel = formula('\\sqrt{\\mathstrut a}')
+    assert texel.tex == '\\sqrt{\\mathstrut a}'
+    assert formula('\\vphantom{(}').tex == '\\mathstrut'
+    strut = formula('\\mathstrut')
+    assert isinstance(strut.childs[1], Enclose)
+    box = formula_box(strut, Style(font_size=18)).childs[1].items[0][0]
+    assert box.width == 0 and box.height > 0 and box.depth > 0

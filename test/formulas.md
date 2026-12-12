@@ -46,6 +46,8 @@ Smashed and overlapping: $\sqrt{\smash[b]{y}}+\mathrlap{\,/}{=}\;\mathclap{\sum_
 
 Raised text: $x\raisebox{0.5ex}{up}y\raisebox{-2pt}{down}$
 
+Roots of one height: $\sqrt{\mathstrut a}+\sqrt{\mathstrut b}$
+
 - In a list: $\sqrt{2}$
 - And $a_{i}^{2}$
 

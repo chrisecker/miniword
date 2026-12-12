@@ -497,7 +497,7 @@ through, hidden, with other extents or raised.
 
 | Parameter  | Default   | Description |
 | ---------- | --------- | ----------- |
-| `notation` | `"boxed"` | The LaTeX command: `"boxed"` (a frame), `"cancel"` (struck through from bottom left to top right), `"bcancel"` (from top left to bottom right), `"xcancel"` (both), `"phantom"` (not drawn, its place empty), `"hphantom"` (only its width), `"vphantom"` (only its height and depth), `"smash"` (no height and depth), `"smash[t]"` (no height), `"smash[b]"` (no depth), `"mathllap"`, `"mathrlap"`, `"mathclap"` (no width, the content out to the left, right, both sides), `"raisebox"` (raised by `lift`; LaTeX `\raisebox{lift}{text}`) |
+| `notation` | `"boxed"` | The LaTeX command: `"boxed"` (a frame), `"cancel"` (struck through from bottom left to top right), `"bcancel"` (from top left to bottom right), `"xcancel"` (both), `"phantom"` (not drawn, its place empty), `"hphantom"` (only its width), `"vphantom"` (only its height and depth; around `(` LaTeX's `\mathstrut`), `"smash"` (no height and depth), `"smash[t]"` (no height), `"smash[b]"` (no depth), `"mathllap"`, `"mathrlap"`, `"mathclap"` (no width, the content out to the left, right, both sides), `"raisebox"` (raised by `lift`; LaTeX `\raisebox{lift}{text}`) |
 | `lift`     | —         | With `"raisebox"`: how far, a LaTeX length such as `"0.5em"`, `"-2pt"` (units `pt`, `bp`, `mm`, `cm`, `in`, `em`, `ex`, `mu`) |
 
 **`C("Matrix", {ncols=…, …}, [cell], [cell], …)`**: cells in rows and

@@ -429,6 +429,8 @@ def parse_list(tokens, ends, spaces=False):
             if name not in ENCLOSURES:
                 raise Unknown(name)
             add(Enclose(content(argument(tokens)), name))
+        elif token == '\\mathstrut':  # (LaTeX: \vphantom{(})
+            add(Enclose(Text('('), 'vphantom'))
         elif token[1:] in ENCLOSURES:  # \boxed, \cancel ...
             add(Enclose(content(argument(tokens)), token[1:]))
         elif token == '\\raisebox':  # (text in it; else as it is)
