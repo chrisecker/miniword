@@ -2969,3 +2969,36 @@ def test_M_103():
     assert isinstance(strut.childs[1], Enclose)
     box = formula_box(strut, Style(font_size=18)).childs[1].items[0][0]
     assert box.width == 0 and box.height > 0 and box.depth > 0
+
+
+def test_M_104():
+    "M-104: Kern: \\!, \\negmedspace, \\negthickspace (-3, -4, -5 mu), "
+    "\\kern, \\mkern, \\hskip, \\mskip, \\hspace with a length; set as a "
+    "space of that width, also negative (the atoms' gap stays); come back "
+    "(LaTeX, TXL); glue (plus, minus) and other lengths kept as LaTeX; a "
+    "space after a length before a letter"
+    from ..formulas.latex import formula
+    from ..formulas.formula import Kern, SpaceBox, elements
+    from ..io.txlio import dumps, loads
+    from ..textmodel.textmodel import TextModel
+    for source in ('\\int\\!\\!\\int', 'a\\negmedspace b\\negthickspace c',
+                   'a\\kern-3mu b', '\\mkern-4mu x', 'a\\hspace{1em}b',
+                   'a\\hskip2pt b', 'a\\mskip3mu b'):
+        texel = formula(source)
+        assert texel.tex == source, source
+        model = TextModel()
+        model.texel = Group([texel, NL])
+        assert loads(dumps(model))[0].texel.childs[0].tex == source
+    for source in ('a\\hskip 1em plus 1fil b', 'a\\hskip2pt minus 1pt b',
+                   'a\\kern\\fill b'):
+        assert not any(isinstance(item, Kern)
+                       for item in elements(formula(source)))
+    box, _ = formula_box_of(formula('a\\!b'))
+    a, b = all_atoms(box)
+    pos = positions(box)
+    kern, = [item for item in pos if isinstance(item, SpaceBox)]
+    assert abs(kern.width + 3 / 18 * a.size) < 1e-6
+    assert abs(pos[b][0] - pos[a][0] - a.width + 3 / 18 * a.size) < 1e-6
+    loose, _ = formula_box_of(formula('a\\kern2pt b'))  # (TeX's pt)
+    assert abs(loose.width - box.width - 2 * 72 / 72.27
+               - 3 / 18 * a.size) < 1e-6

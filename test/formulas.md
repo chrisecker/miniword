@@ -48,6 +48,8 @@ Raised text: $x\raisebox{0.5ex}{up}y\raisebox{-2pt}{down}$
 
 Roots of one height: $\sqrt{\mathstrut a}+\sqrt{\mathstrut b}$
 
+Spaces: $\int\!\!\int f\,dx\,dy\quad a\kern2pt b\hspace{1em}c\mkern-4mu d$
+
 - In a list: $\sqrt{2}$
 - And $a_{i}^{2}$
 

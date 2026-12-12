@@ -61,7 +61,7 @@ from ..mdelements.checkbox import Checkbox
 from ..mdelements.raw import Raw, RawIcon
 from ..mdelements.code import Code
 from ..formulas.formula import MathGroup, Fraction, Root, Fence, \
-    Accent, Enclose, Delimiter, Matrix, DisplayFormula
+    Accent, Enclose, Delimiter, Kern, Matrix, DisplayFormula
 from ..textmodel.submodel import Footnote
 
 
@@ -132,6 +132,11 @@ def serialize_texel(texel, indent=0):
                 props['lang'] = texel.lang
             s = serialize_style(props)
             return '%sRAW(%r%s)' % (pad, texel.source, s and ', ' + s)
+
+        elif isinstance(texel, Kern):
+            props = dict(texel.style or {}, command=texel.command)
+            return '%sKERN(%r, %s)' % (pad, texel.length,
+                                       serialize_style(props))
 
         elif isinstance(texel, Delimiter):  # side only if one
             props = dict(texel.style or {}, size=texel.size)
@@ -591,6 +596,11 @@ class _Parser:
             style = dict(text.style)
             lang = style.pop('lang', None)
             return RawIcon(text.text, lang, as_style(style) or None)
+        elif value == 'KERN':
+            text = self.parse_text()  # KERN("-3mu", {command="!"})
+            style = dict(text.style)
+            return Kern(text.text, style.pop('command', 'kern'),
+                        as_style(style) or None)
         elif value == 'DELIM':
             text = self.parse_text()  # DELIM("/", {size=..., side=...})
             style = dict(text.style)

@@ -266,6 +266,8 @@ class Factory:
         style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
         return math_list(texel, style, self.device)
 
+    Kern_handler = Delimiter_handler  # (also no content)
+
     def foreign(self, parstyle):
         """For a formula: the box of a texel that is no math element, or
         None (placeholders; see RowFactory)."""

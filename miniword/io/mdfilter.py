@@ -1133,12 +1133,12 @@ def _formula_runs(texel):
     """The text runs of a formula's content texel, also in its
     containers; None for a foreign texel (not a formula's element; Raw
     is its LaTeX)."""
-    from miniword.formulas.formula import runs, MATH, Delimiter
+    from miniword.formulas.formula import runs, MATH, Delimiter, Kern
     from miniword.mdelements.raw import Raw, RawIcon
     for item in runs(texel):
         if isinstance(item, str):
             yield item
-        elif isinstance(item, (Delimiter, Raw, RawIcon)):
+        elif isinstance(item, (Delimiter, Kern, Raw, RawIcon)):
             continue  # (no slots)
         elif isinstance(item, MATH):
             for slot in item.childs[1::2]:

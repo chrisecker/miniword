@@ -13,7 +13,7 @@ from ..textmodel.styles import set_properties
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
     Enclose, ENCLOSURES, Delimiter, Matrix, DisplayFormula, NAMES, \
     VARIANT_TEX, MATHSTYLES, DELIMITER_TEX, ACCENTS, ENVIRONMENTS, XARROWS, \
-    is_script, points
+    is_script, points, Kern, NEG_SPACES, KERNS
 from .symbols import SYMBOLS, DOTS_SPACES
 from ..mdelements.raw import RawIcon
 
@@ -27,6 +27,7 @@ STYLES = {'\\%sstyle' % name: name for name in MATHSTYLES}
 FONTS = {'\\rm': 'normal', '\\bf': 'bold', '\\it': 'italic',
          '\\cal': 'script', '\\sf': 'sans-serif', '\\tt': 'monospace'}
 TEXTS = ('\\text', '\\mbox', '\\hbox')  # (written as \text)
+NUMBER = set('+-.0123456789')
 LAPS = ('\\llap', '\\rlap', '\\clap')  # (written as \mathllap ...)
 # plain TeX's fractions, numerator \over denominator: the rule, the
 # brackets around
@@ -151,6 +152,23 @@ def raw_argument(tokens):
             raise Unknown(token)
         text += token
     take(tokens, '}')
+    return text
+
+
+def length_argument(tokens, braced):
+    """The length after \\kern ... (braced: in braces, \\hspace{1em});
+    None: no length, also glue (\\hskip 1em plus 1fil)."""
+    if braced:
+        take(tokens, '{')
+    text = ''
+    while peek(tokens) in NUMBER:
+        text += take(tokens)
+    text += take(tokens) + take(tokens)  # (the unit)
+    if braced:
+        take(tokens, '}')
+    glue = ''.join(tokens[:-8:-1]).lstrip().startswith(('plus', 'minus'))
+    if points(text, 1) is None or glue:
+        return None
     return text
 
 
@@ -429,6 +447,19 @@ def parse_list(tokens, ends, spaces=False):
             if name not in ENCLOSURES:
                 raise Unknown(name)
             add(Enclose(content(argument(tokens)), name))
+        elif token[1:] in NEG_SPACES:  # \!
+            add(Kern(NEG_SPACES[token[1:]], token[1:]))
+        elif token[1:] in KERNS:  # \kern-3mu, \hspace{1em}; else as it is
+            saved = tokens[:]
+            try:
+                length = length_argument(tokens, token == '\\hspace')
+            except Unknown:
+                length = None
+            if length is None:
+                tokens[:] = saved
+                add(RawIcon(token, 'tex'))
+            else:
+                add(Kern(length, token[1:]))
         elif token == '\\mathstrut':  # (LaTeX: \vphantom{(})
             add(Enclose(Text('('), 'vphantom'))
         elif token[1:] in ENCLOSURES:  # \boxed, \cancel ...

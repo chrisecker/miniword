@@ -483,6 +483,15 @@ alone, without content, inside a formula: LaTeX `\big/` or the bar in
 | `size`    | `"big"` | `"big"`, `"Big"`, `"bigg"`, `"Bigg"` |
 | `side`    | `""`    | `""` (an ordinary character, `\big`), `"l"` opening (`\bigl`), `"r"` closing (`\bigr`), `"m"` a relation (`\bigm`); it sets the spacing |
 
+**`KERN("length", {command=…})`**: a space of a length, also negative,
+inside a formula: LaTeX `\!` or `\kern-2mu`. The length is a LaTeX
+length such as `"-3mu"`, `"2pt"`, `"0.5em"` (units `pt`, `bp`, `mm`,
+`cm`, `in`, `em`, `ex`, `mu`).
+
+| Parameter | Default  | Description |
+| --------- | -------- | ----------- |
+| `command` | `"kern"` | The LaTeX command written: `"!"` (−3mu), `"negmedspace"` (−4mu), `"negthickspace"` (−5mu), or one with the length: `"kern"`, `"mkern"`, `"hskip"`, `"mskip"`, `"hspace"` |
+
 **`C("Accent", {…}, [content])`**: a character over or under the content,
 as LaTeX `\hat{x}`, `\overline{x}`, `\underbrace{x}`. Lines, arrows,
 braces and the wide accents (`\widehat`) grow with the content.

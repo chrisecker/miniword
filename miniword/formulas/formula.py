@@ -184,6 +184,20 @@ class Delimiter(Single):
         return changed(self, 'side', side)
 
 
+class Kern(Single):
+    """A space of a LaTeX length, also negative; command: the LaTeX command
+    written back (NEG_SPACES, KERNS)."""
+    text = '￼'
+
+    def __init__(self, length='-3mu', command='!', style=None):
+        Single.__init__(self, style)
+        self.length, self.command = length, command
+
+
+NEG_SPACES = {'!': '-3mu', 'negmedspace': '-4mu', 'negthickspace': '-5mu'}
+KERNS = ('kern', 'mkern', 'hskip', 'mskip', 'hspace')  # (with a length)
+
+
 # the side of a Delimiter: its atom class
 SIDE_CLASSES = {'': 'ord', 'l': 'open', 'r': 'close', 'm': 'rel'}
 
@@ -288,7 +302,7 @@ class DisplayFormula(Container):
 
 # the math elements; each can also stand alone in the text
 MATH = (MathGroup, Fraction, Root, Fence, Accent, Enclose, Delimiter,
-        Matrix, DisplayFormula)
+        Kern, Matrix, DisplayFormula)
 
 
 def elements(texel):
@@ -506,6 +520,12 @@ def tex(texel):
             text = '\\%s{%s}' % (item.notation, tex(item.childs[1]))
             if text == '\\vphantom{(}':
                 text = '\\mathstrut'  # (its definition)
+        elif isinstance(item, Kern) and item.command in NEG_SPACES:
+            text = '\\' + item.command
+        elif isinstance(item, Kern) and item.command == 'hspace':
+            text = '\\hspace{%s}' % item.length
+        elif isinstance(item, Kern):
+            text = '\\%s%s' % (item.command, item.length)
         elif isinstance(item, Delimiter):
             text = '\\%s%s%s' % (item.size, item.side,
                                  delimiter_tex(item.char))
@@ -543,8 +563,9 @@ def raisebox_text(enclose):
 
 
 def tex_join(a, b):
-    """a and b, a space between a command and a letter (\\sin x)."""
-    if re.search(r'\\[a-zA-Z]+$', a) and b[:1].isalpha():
+    """a and b, a space between a command (or \\kern2pt) and a letter
+    (\\sin x)."""
+    if re.search(r'\\[a-zA-Z]+([-+.\d]+[a-z]{2})?$', a) and b[:1].isalpha():
         return a + ' ' + b
     return a + b
 
@@ -675,7 +696,9 @@ def element_tex(elem):
 
 
 def is_space(item):
-    """Is an atom (see atoms) a space of SPACES?"""
+    """Is an atom (see atoms) a space of SPACES or a Kern?"""
+    if isinstance(item, Kern):
+        return True
     return isinstance(item, tuple) and item[0]['kind'] == 'variable' \
         and item[1] in SPACES
 
@@ -1148,7 +1171,11 @@ def math_list(texel, style, device=None, level=0, foreign=None,
                                           and not is_space(item)])[1:])
     for at, elem in enumerate(found):
         if is_space(elem):  # (TeX: glue, the atoms' gap stays)
-            box = SpaceBox(SPACES[elem[1]] * size, size, device)
+            if isinstance(elem, Kern):
+                width = points(elem.length, size) or 0
+            else:
+                width = SPACES[elem[1]] * size
+            box = SpaceBox(width, size, device)
             items.append((box, end, 0))
             end += box.width
             continue
