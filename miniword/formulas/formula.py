@@ -1582,8 +1582,11 @@ def assemble(parts, height, direction='TTB'):
 
 
 def root_box(root, style, device, level, foreign=None):
-    """The radical sign, the rule over the radicand, the degree before
-    in scriptscript (TeX, the font's RADICAL_* constants)."""
+    """The radical sign, the rule over the radicand (TeX, the font's
+    RADICAL_* constants); the degree before it one level smaller (TeX:
+    scriptscript, too small), its baseline at 0.6 of the sign's height
+    (plain TeX; the font's RADICAL_DEGREE_BOTTOM_RAISE_PERCENT puts it on
+    the hook of STIX Two Math's sign)."""
     size = style['font_size'] * scale(level)
     color = style.get('color', 'black')
     radicand = math_list(root.radicand, style, device, level, foreign)
@@ -1598,12 +1601,11 @@ def root_box(root, style, device, level, foreign=None):
     sign.raised(top - sign.height)  # (extra space: half of it in the gap)
     slots, x = [], 0
     if root.degree is not None:
-        degree = math_list(root.degree, style, device, 2, foreign)
+        inner = min(max(level, 0) + 1, 2)
+        degree = math_list(root.degree, style, device, inner, foreign)
         before = const('RADICAL_KERN_BEFORE_DEGREE', size)
-        percent = math_font().get_math_constant(
-            C.RADICAL_DEGREE_BOTTOM_RAISE_PERCENT)
-        slots = [(degree, before, percent / 100 * total - sign.depth,
-                  style['font_size'] * scale(2))]
+        slots = [(degree, before, 0.6 * top,
+                  style['font_size'] * scale(inner))]
         x = max(before + degree.width
                 + const('RADICAL_KERN_AFTER_DEGREE', size), 0)
     x2 = x + sign.width

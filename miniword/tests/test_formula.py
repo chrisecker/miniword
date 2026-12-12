@@ -840,12 +840,17 @@ def test_M_36():
 
 
 def test_M_37():
-    "M-37: the degree two levels smaller, left of the radicand and "
-    "raised"
-    from ..formulas.formula import scale
+    "M-37: the degree one level smaller, left of the radicand and raised: "
+    "its baseline at 0.6 of the sign's height (plain TeX), clear of the "
+    "sign's hook"
+    from ..formulas.formula import scale, SignBox
     box, root, pos = root_box_of(root_formula('x', '3'))
     three, x = all_atoms(box)
-    assert abs(three.size - x.size * scale(2)) < 1e-6
+    assert abs(three.size - x.size * scale(1)) < 1e-6
+    sign = [b for b, _, _ in root.marks if isinstance(b, SignBox)][0]
+    line = pos[x][1] + x.height  # (the baseline)
+    assert abs(line - (pos[three][1] + three.height) - 0.6 * (
+        line - pos[sign][1])) < 1e-6
     assert pos[three][0] < pos[x][0]
     assert pos[three][1] + three.height < pos[x][1] + x.height
 
