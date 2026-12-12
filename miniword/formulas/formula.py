@@ -1611,6 +1611,7 @@ def root_box(root, style, device, level, foreign=None):
     box.width = x + radicand.width
     box.rule = (box.height - rule_top, thickness)
     box.rule_x, box.sign = x, sign
+    box.color = style.get('color', 'black')  # (the text's around)
     return box
 
 

@@ -2837,3 +2837,21 @@ def test_M_99():
         assert formulas_in(model) == ['\\lim\\nolimits_{x}']
     finally:
         close(frame)
+
+
+def test_M_100():
+    "M-100: a root's rule in the text's colour, as the radical sign"
+    from ..formulas.formula import Root, formula_box
+    from ..layout.testdevice import TestDevice
+    colors = []
+
+    class Device(TestDevice):
+        def draw_glyph(self, font, gid, x, y, size, gc, color='black'):
+            colors.append(color)
+
+        def fill_rect(self, x, y, w, h, color, gc):
+            colors.append(color)
+    style = Style(font_size=18, color='#0000ff')
+    box = formula_box(MathGroup(Root(Text('x'))), style, Device())
+    box.draw(0, 0, None)
+    assert colors == ['#0000ff'] * 3  # (sign, radicand, rule)
