@@ -105,13 +105,13 @@ def classes(text):
 
 def fixed(result):
     """The atom classes result, a bin at the start or the end, or after
-    a bin, op, rel, open or punct, or before a rel, close or punct an ord
-    (TeX: -x, =-x)."""
+    a bin, mod, op, rel, open or punct, or before a rel, close or punct
+    an ord (TeX: -x, =-x)."""
     for k, cls in enumerate(result):
         before = result[k - 1] if k else None
         after = result[k + 1] if k + 1 < len(result) else None
-        if cls == 'bin' and (before in (None, 'bin', 'op', 'rel', 'open',
-                                        'punct')
+        if cls == 'bin' and (before in (None, 'bin', 'mod', 'op', 'rel',
+                                        'open', 'punct')
                              or after in (None, 'rel', 'close', 'punct')):
             result[k] = 'ord'
     return result
@@ -119,9 +119,11 @@ def fixed(result):
 
 def gap(left, right):
     """The space between atoms of the classes left and right, in mu
-    (TeX: thin 3, med 4, thick 5). Brackets (fence) to the left like an
-    opening one, to the right like a closing one (as Word, MathML; TeX:
-    inner)."""
+    (TeX: thin 3, med 4, thick 5; LaTeX: 5 around \\bmod). Brackets
+    (fence) to the left like an opening one, to the right like a closing
+    one (as Word, MathML; TeX: inner)."""
+    if 'mod' in (left, right):
+        return 5
     if left == 'fence':
         left = 'close'
     if right == 'fence':

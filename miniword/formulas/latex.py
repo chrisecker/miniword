@@ -14,7 +14,7 @@ from ..textmodel.styles import set_properties
 from .texels import MathGroup, Fraction, Root, Fence, Accent, Enclose, \
     ENCLOSURES, Delimiter, Matrix, DisplayFormula, MATHSTYLES, ACCENTS, \
     ACCENT_TEX, ENVIRONMENTS, is_script, Kern, NEG_SPACES, KERNS, runs, \
-    colored_runs, column_align, rules
+    colored_runs, column_align, rules, is_modulus
 from .chars import OPS, XARROWS, points
 from .symbols import SYMBOLS, DOTS_SPACES, CHAR_TEX
 from ..mdelements.raw import Raw, RawIcon
@@ -51,6 +51,9 @@ def group_tex(group):
         text = '\\text{%s}' % text
     if group.kind == 'name' and text in NAMES:
         text = '\\' + text
+    elif group.kind == 'name' and text == 'mod' \
+            and group.limits is None:
+        text = '\\bmod'
     elif group.kind == 'name' and group.limits:
         text = '\\operatorname*{%s}' % text
     elif group.kind == 'name':
@@ -264,6 +267,8 @@ def fence_tex(fence):
         return '\\binom{%s}{%s}' % (tex(fraction.childs[1]),
                                     tex(fraction.childs[3]))
     content = tex(fence.childs[1])
+    if is_modulus(fence) and content.startswith('\\bmod'):  # (no color)
+        return '\\pmod{%s}' % content[len('\\bmod'):].lstrip()
     if fence.size == 'normal':
         return char_tex(left) + content + char_tex(right)
     left, right = delimiter_tex(left), delimiter_tex(right)
@@ -816,6 +821,11 @@ def parse_list(tokens, ends, spaces=False):
             if star:
                 take(tokens)
             add(group(argument(tokens), kind='name', limits=star or None))
+        elif token == '\\bmod':
+            add(MathGroup(Text('mod'), kind='name'))
+        elif token == '\\pmod':  # (mod n)
+            inner = [MathGroup(Text('mod'), kind='name')] + argument(tokens)
+            add(Fence(content(inner), size='normal'))
         elif token[1:] in NAMES:
             add(MathGroup(Text(token[1:]), kind='name'))
         elif token in VARIANTS:

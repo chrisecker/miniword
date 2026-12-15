@@ -3071,3 +3071,47 @@ def test_M_105():
         == '\\mathfrak{A}'  # (LaTeX)
     assert group_tex(formula('\\boldsymbol{\\mathrm{x}}')) == '\\mathbf{x}'
     assert group_tex(formula('\\bm{\\mathit{x}}')) == '\\boldsymbol{x}'
+
+
+def test_M_106():
+    "M-106: \\bmod: the name mod, 5 mu around it, in indices too, a minus "
+    "after it a sign; \\pmod{n}: (mod n) in plain brackets, 8 mu before "
+    "it, displayed 18; split read as aligned; all kept in the TXL file"
+    from ..formulas.latex import formula
+    from ..formulas.layout import math_list
+    from ..formulas.texels import DISPLAY, Fence
+    from ..io.txlio import dumps, loads
+    from ..textmodel.textmodel import TextModel
+    for source, back in [
+            ('a\\bmod n', 'a\\bmod n'), ('a\\pmod{n}', 'a\\pmod{n}'),
+            ('a\\pmod n', 'a\\pmod{n}'), ('a\\pmod{}', 'a\\pmod{}'),
+            ('a\\pmod{2^k}', 'a\\pmod{2^{k}}'),
+            ('a\\pmod{\\phi}', 'a\\pmod{\\phi}'.replace('\\phi', 'ϕ')),
+            ('(a\\bmod n)', '(a\\bmod n)'),
+            ('\\operatorname*{mod}_n', '\\operatorname*{mod}_{n}'),
+            ('\\begin{split}a&=b\\end{split}',
+             '\\begin{aligned}a & =b\\end{aligned}')]:
+        texel = formula(source)
+        assert group_tex(texel) == back, source
+        assert group_tex(formula(back)) == back, source
+        model = TextModel()
+        model.texel = Group([texel, NL])
+        assert group_tex(loads(dumps(model))[0].texel.childs[0]) == back
+
+    name = MathGroup(Text('mod', Style(color='red')), kind='name')
+    assert group_tex(MathGroup(Fence(Group([name, Text('n')]),
+                                     size='normal'))) \
+        == '(\\operatorname{\\textcolor{red}{mod}}n)'
+
+    def gaps(source, level):  # between the boxes, in mu
+        style = Style(font_size=18)
+        items = math_list(formula(source).childs[1], style, None,
+                          level).items
+        return [round((x2 - x1 - b1.width) / items[0][0].size * 18, 3)
+                for (b1, x1, _), (_, x2, _) in zip(items, items[1:])]
+    for level in (DISPLAY, 0, 1):
+        assert gaps('a\\bmod n', level) == [5, 5]
+        assert gaps('a\\bmod(n)', level)[:2] == [5, 5]
+    assert gaps('a\\bmod-n', 0) == [5, 5, 0]
+    assert gaps('a\\pmod{n}', 0) == [8]
+    assert gaps('a\\pmod{n}', DISPLAY) == [18]

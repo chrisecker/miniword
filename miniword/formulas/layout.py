@@ -11,8 +11,8 @@ from ..layout.boxes import Box, HBox, TextBox
 from ..mdelements.raw import RawIcon
 from .texels import UP, MathGroup, Fraction, Root, Fence, Enclose, Delimiter, \
     Kern, SIDE_CLASSES, Accent, WIDE, BRACES, STRETCHY, Matrix, column_align, \
-    rules, GROUP_DEFAULTS, group_style, colored_runs, is_script, DISPLAY, \
-    MATHSTYLES
+    rules, is_modulus, GROUP_DEFAULTS, group_style, colored_runs, \
+    is_script, DISPLAY, MATHSTYLES
 from .chars import C, math_font, const, OPS, INTEGRALS, SPACES, XARROWS, \
     char_class, fixed, gap, points
 from .boxes import AtomBox, SepBox, SpaceBox, RawBox, PlaceholderBox, \
@@ -71,6 +71,8 @@ def item_class(item, style=GROUP_DEFAULTS):
 
 def atom_class(props, text):
     kind = props['kind']
+    if kind == 'name' and text == 'mod':
+        return 'mod'  # (\bmod: a binary operator with its own space)
     if kind == 'name':
         return 'op'
     if kind == 'text':
@@ -167,8 +169,12 @@ def math_list(texel, style, device=None, level=0, foreign=None,
             space = 0
             if prev is not None:
                 space = gap(prev, cls)
-            if level > 0 and space > 3:
+            if level > 0 and space > 3 and 'mod' not in (prev, cls):
                 space = 0
+            if prev is not None and is_modulus(elem):  # (LaTeX's \pmod)
+                space = 8
+                if level == DISPLAY:
+                    space = 18
             x += space * mu
             if isinstance(elem, Fraction):
                 box = fraction_box(elem, style, device, level, foreign)

@@ -52,6 +52,8 @@ Spaces: $\int\!\!\int f\,dx\,dy\quad a\kern2pt b\hspace{1em}c\mkern-4mu d$
 
 Letter styles: $\mathcal{L}≠\mathscr{L},\ \boldsymbol{\mathfrak{g}},\ \boldsymbol{\mathscr{H}},\ \mathsfit{v}+\boldsymbol{\mathsf{v}}$
 
+Modulo: $a\bmod n=b,\ x^{a\bmod b}$ and $$a≡b\pmod{n}$$
+
 - In a list: $\sqrt{2}$
 - And $a_{i}^{2}$
 

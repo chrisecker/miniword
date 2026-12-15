@@ -250,7 +250,20 @@ ENVIRONMENTS = {'matrix': ('matrix', '', None),
                 'cases': ('matrix', 'll', ('{', '')),
                 'rcases': ('matrix', 'll', ('', '}')),
                 'aligned': ('aligned', '', None),
+                'split': ('aligned', '', None),  # (written as aligned)
                 'gathered': ('aligned', 'c', None)}
+
+
+def is_modulus(elem):
+    """Is elem the (mod n) of \\pmod{n}: plain brackets, the name mod
+    first in them?"""
+    if not isinstance(elem, Fence) \
+            or (elem.left, elem.right, elem.size) != ('(', ')', 'normal'):
+        return False
+    first = next(runs(elem.childs[1]), None)
+    return isinstance(first, MathGroup) and first.kind == 'name' \
+        and not (first.pos or first.variant or first.mathstyle) \
+        and list(runs(first.childs[1])) == ['mod']
 
 
 class DisplayFormula(Container):
