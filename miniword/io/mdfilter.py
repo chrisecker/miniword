@@ -323,7 +323,8 @@ def _elems_to_inline(elems, footnotes=None, plain=False, formulas=None):
     from miniword.core.texels import BR
     from miniword.mdelements.checkbox import Checkbox
     from miniword.mdelements.raw import Raw, RawIcon
-    from miniword.formulas.formula import MATH, DisplayFormula, element_tex
+    from miniword.formulas.texels import MATH, DisplayFormula
+    from miniword.formulas.latex import element_tex
     pieces = []  # (Markdown, its marks; None: keep the open ones)
     for i, elem in enumerate(elems):
         marks = None if plain else _marks(getattr(elem, 'style', {}))
@@ -965,7 +966,7 @@ def count_tags(texel, count=0):
     """Make the displayed formulas in texel counted whose \\tag is the
     number they get so (as the export writes it); others keep it as their
     label. count: the numbered ones before. Returns the count after."""
-    from miniword.formulas.formula import DisplayFormula
+    from miniword.formulas.texels import DisplayFormula
     for child in getattr(texel, 'childs', ()):
         if not isinstance(child, DisplayFormula):
             count = count_tags(child, count)
@@ -1133,7 +1134,7 @@ def _formula_runs(texel):
     """The text runs of a formula's content texel, also in its
     containers; None for a foreign texel (not a formula's element; Raw
     is its LaTeX)."""
-    from miniword.formulas.formula import runs, MATH, Delimiter, Kern
+    from miniword.formulas.texels import runs, MATH, Delimiter, Kern
     from miniword.mdelements.raw import Raw, RawIcon
     for item in runs(texel):
         if isinstance(item, str):
@@ -1157,7 +1158,7 @@ def _check_md(doc):
     from miniword.mdelements.rule import Rule
     from miniword.mdelements.checkbox import Checkbox
     from miniword.mdelements.raw import Raw, RawIcon
-    from miniword.formulas.formula import MATH
+    from miniword.formulas.texels import MATH
 
     _OK_BASES  = set(_ALERTS) | {
         'normal', 'body', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
@@ -2283,8 +2284,8 @@ def test_60():
     "label; broken LaTeX stays text (a block: Raw Markdown)"
     from miniword.mdelements.raw import Raw
     from miniword.textmodel.utils import iter_leafes
-    from miniword.formulas.formula import MathGroup, DisplayFormula, \
-        elements, element_tex
+    from miniword.formulas.texels import MathGroup, DisplayFormula, elements
+    from miniword.formulas.latex import element_tex
     doc = _load_mistune('Inline $a^2+b_i^2$ and $$x\\tag{1}$$.\n\n'
                         '$$y \\tag{5}$$\n\n$$z\\tag{3}$$\n\n'
                         '$$\nx_1^\n$$\n\nIt costs $5 and $6.\n')

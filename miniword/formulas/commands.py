@@ -10,10 +10,10 @@ import re
 from functools import partial
 from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
-from .formula import MathGroup, Fraction, Root, Fence, Accent, \
-    Enclose, ENCLOSURES, Delimiter, Matrix, DisplayFormula, MATH, \
-    MATHSTYLES, is_script, NAMES, GROUP_DEFAULTS, VARIANT_TEX, ACCENTS, \
-    changed, column_align, rules
+from .texels import MathGroup, Fraction, Root, Fence, Accent, Enclose, \
+    ENCLOSURES, Delimiter, Matrix, DisplayFormula, MATH, MATHSTYLES, \
+    is_script, GROUP_DEFAULTS, ACCENTS, changed, column_align, rules
+from .latex import NAMES, VARIANT_TEX
 from .symbols import SYMBOLS
 from ..mdelements import texel_at
 

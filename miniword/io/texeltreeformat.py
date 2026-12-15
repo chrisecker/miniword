@@ -60,8 +60,8 @@ from ..mdelements.rule import Rule
 from ..mdelements.checkbox import Checkbox
 from ..mdelements.raw import Raw, RawIcon
 from ..mdelements.code import Code
-from ..formulas.formula import MathGroup, Fraction, Root, Fence, \
-    Accent, Enclose, Delimiter, Kern, Matrix, DisplayFormula
+from ..formulas.texels import MathGroup, Fraction, Root, Fence, Accent, \
+    Enclose, Delimiter, Kern, Matrix, DisplayFormula
 from ..textmodel.submodel import Footnote
 
 

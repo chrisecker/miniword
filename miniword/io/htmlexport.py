@@ -131,7 +131,8 @@ def inline_html(elems, nl, basestyles, notes):
     from miniword.core.texels import BR
     from miniword.mdelements.checkbox import Checkbox
     from miniword.mdelements.raw import Raw, RawIcon
-    from miniword.formulas.formula import MATH, DisplayFormula, element_tex
+    from miniword.formulas.texels import MATH, DisplayFormula
+    from miniword.formulas.latex import element_tex
     runs = []  # (html, style)
     for elem in elems:
         style = getattr(elem, 'style', EMPTYSTYLE)
@@ -513,8 +514,7 @@ def test_09():
     "Formulas as LaTeX: inline in \\(...\\), displayed in \\[...\\]"
     from miniword.textmodel import TextModel
     from miniword.textmodel.texeltree import Text, NL, grouped
-    from miniword.formulas.formula import MathGroup, Fraction, \
-        DisplayFormula
+    from miniword.formulas.texels import MathGroup, Fraction, DisplayFormula
     model = TextModel()
     model.set_texel(grouped([
         Text('a '), MathGroup(Text('x<y')), Text(' b'),

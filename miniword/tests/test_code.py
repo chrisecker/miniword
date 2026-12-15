@@ -511,7 +511,8 @@ def test_CODE_25():
     from ..mdelements.code import CodeBox
     from ..mdelements.raw import Raw, RawIcon, RawController, toggle_raw
     from ..formulas.latex import formula
-    from ..formulas.formula import MathGroup, elements, element_tex
+    from ..formulas.texels import MathGroup, elements
+    from ..formulas.latex import element_tex
     from .guitest import close
     frame = frame_with(formula('x\\foo y'))
     try:

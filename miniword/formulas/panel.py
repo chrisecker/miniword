@@ -12,8 +12,9 @@ from ..ui.flatbutton import FlatButton
 from ..ui.buttonbar import ButtonBar, EVT_BUTTONBAR
 from ..ui.colours import colours
 from ..textmodel.utils import get_path
-from .formula import MathGroup, Fraction, Root, Fence, Accent, \
-    Enclose, Delimiter, Matrix, DisplayFormula, MATH, points
+from .texels import MathGroup, Fraction, Root, Fence, Accent, Enclose, \
+    Delimiter, Matrix, DisplayFormula, MATH
+from .chars import points
 from .commands import container_at, delimiter_at, sorted_selection, \
     set_pos, insert_formula, insert_integral, insert_fraction, \
     insert_root, insert_fence, insert_matrix, matrix_cell, insert_row, \

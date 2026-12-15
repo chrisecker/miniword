@@ -8,8 +8,10 @@ Run with: python runtests.py miniword/tests/test_formula.py
 """
 
 import wx
-from ..formulas.formula import MathGroup, POSITIONS, FormulaBox, AtomBox, \
-    DisplayBox, classes, gap, math_font
+from ..formulas.texels import MathGroup, POSITIONS
+from ..formulas.chars import classes, gap, math_font
+from ..formulas.boxes import FormulaBox, AtomBox, DisplayBox
+from ..formulas.latex import group_tex
 from ..textmodel.texeltree import Group, Text, NL, length, Style
 from .test_rowfactory import doc, par, generate, flat
 
@@ -17,7 +19,8 @@ from .test_rowfactory import doc, par, generate, flat
 def formulas_in(model):
     """The math elements (LaTeX) in model's text - formulas and others
     standing alone -, at any depth of the tree."""
-    from ..formulas.formula import elements, element_tex, MATH
+    from ..formulas.texels import elements, MATH
+    from ..formulas.latex import element_tex
     return [element_tex(t) for t in elements(model.texel)
             if isinstance(t, MATH)]
 
@@ -31,10 +34,10 @@ def test_M_1():
     "keeps it"
     from ..io.texeltreeformat import serialize, parse
     formula = MathGroup.from_text('a+b')
-    assert length(formula) == 5 and formula.tex == 'a+b'
+    assert length(formula) == 5 and group_tex(formula) == 'a+b'
     root, _, _ = parse(serialize(Group([Text('x '), formula, NL])))
     found = [t for t in root.childs if isinstance(t, MathGroup)]
-    assert [f.tex for f in found] == ['a+b']
+    assert [group_tex(f) for f in found] == ['a+b']
 
 
 def test_M_2():
@@ -181,11 +184,15 @@ def test_M_10():
     formula = index_formula('x', ('sub', 'i'), ('sup', '2'))
     root, _, _ = parse(serialize(Group([formula, NL])))
     found, = [t for t in root.childs if isinstance(t, MathGroup)]
-    assert found.tex == 'x_{i}^{2}'
-    assert index_formula('x', ('sup', ['a', ('sup', 'b')])).tex == 'x^{a^{b}}'
-    assert index_formula('x', ('sup', ['a', ('sub', 'b')])).tex == 'x^{a_{b}}'
-    assert index_formula('x', ('sup', 'a'), ('sup', 'b')).tex == 'x^{a}{}^{b}'
-    assert index_formula('x', ('sub', 'i'), ('sup', '2'), ('sub', 'j')).tex \
+    assert group_tex(found) == 'x_{i}^{2}'
+    assert group_tex(index_formula('x', ('sup', ['a', ('sup', 'b')]))) \
+        == 'x^{a^{b}}'
+    assert group_tex(index_formula('x', ('sup', ['a', ('sub', 'b')]))) \
+        == 'x^{a_{b}}'
+    assert group_tex(index_formula('x', ('sup', 'a'), ('sup', 'b'))) \
+        == 'x^{a}{}^{b}'
+    assert group_tex(index_formula('x', ('sub', 'i'), ('sup', '2'),
+                                   ('sub', 'j'))) \
         == 'x_{i}^{2}{}_{j}'
 
 
@@ -375,16 +382,16 @@ def kind_formula(*items):
 def test_M_15():
     "M-15: LaTeX of the kinds: known names as commands, others "
     "\\operatorname; text \\text"
-    assert kind_formula(('name', 'sin'), 'x').tex == '\\sin x'
-    assert kind_formula(('name', 'sin'), ('sup', '2'), 'x').tex \
+    assert group_tex(kind_formula(('name', 'sin'), 'x')) == '\\sin x'
+    assert group_tex(kind_formula(('name', 'sin'), ('sup', '2'), 'x')) \
         == '\\sin^{2}x'
-    assert kind_formula(('name', 'foo'), '(x)').tex \
+    assert group_tex(kind_formula(('name', 'foo'), '(x)')) \
         == '\\operatorname{foo}(x)'
-    assert kind_formula('x', ('text', ' for all ')).tex \
+    assert group_tex(kind_formula('x', ('text', ' for all '))) \
         == 'x\\text{ for all }'
     # one name across texels
     name = MathGroup(Group([Text('s'), Text('in')]), kind='name')
-    assert MathGroup(Group([name])).tex == '\\sin'
+    assert group_tex(MathGroup(Group([name]))) == '\\sin'
 
 
 def test_M_16():
@@ -459,7 +466,7 @@ def test_M_19():
     "M-19: the characters of the variants (Unicode math alphanumerics, "
     "with the holes in Letterlike Symbols); auto: Latin and Greek small "
     "italic, Greek capitals upright"
-    from ..formulas.formula import math_char
+    from ..formulas.chars import math_char
     cases = [('x', 'auto', 0x1D465), ('h', 'auto', 0x210E),
              ('α', 'auto', 0x1D6FC), ('Γ', 'auto', 0x0393),
              ('1', 'auto', ord('1')), ('x', 'normal', ord('x')),
@@ -487,12 +494,12 @@ def variant_formula(*items):
 
 def test_M_20():
     "M-20: LaTeX of the variants, also across texels"
-    assert variant_formula(('bold', 'v'), '+w').tex == '\\mathbf{v}+w'
-    assert variant_formula('x', ('double-struck', 'R')).tex \
+    assert group_tex(variant_formula(('bold', 'v'), '+w')) == '\\mathbf{v}+w'
+    assert group_tex(variant_formula('x', ('double-struck', 'R'))) \
         == 'x\\mathbb{R}'
-    assert variant_formula(('normal', 'd'), 'x').tex == '\\mathrm{d}x'
+    assert group_tex(variant_formula(('normal', 'd'), 'x')) == '\\mathrm{d}x'
     gh = MathGroup(Group([Text('g'), Text('h')]), variant='fraktur')
-    assert MathGroup(Group([gh])).tex == '\\mathfrak{gh}'
+    assert group_tex(MathGroup(Group([gh]))) == '\\mathfrak{gh}'
 
 
 def test_M_21():
@@ -569,13 +576,13 @@ def test_M_24():
     "under): \\limits after an operator, else \\overset/\\underset"
     assert classes('∫x') == ['op', 'ord']
     assert classes('∑+x') == ['op', 'ord', 'ord']  # (-x after op)
-    assert op_formula('∫', ('sub', '0'), ('sup', '1'), 'f').tex \
+    assert group_tex(op_formula('∫', ('sub', '0'), ('sup', '1'), 'f')) \
         == '\\int_{0}^{1}f'
-    assert op_formula('∑', ('under', 'k'), ('over', 'n')).tex \
+    assert group_tex(op_formula('∑', ('under', 'k'), ('over', 'n'))) \
         == '\\sum\\limits_{k}^{n}'
-    assert op_formula('∑', 'x', ('under', 'k')).tex \
+    assert group_tex(op_formula('∑', 'x', ('under', 'k'))) \
         == '\\sum \\underset{k}{x}'
-    assert index_formula('a', 'b', ('over', '1'), ('under', '2')).tex \
+    assert group_tex(index_formula('a', 'b', ('over', '1'), ('under', '2'))) \
         == 'a\\underset{2}{\\overset{1}{b}}'
 
 
@@ -584,7 +591,7 @@ def test_M_25():
     "the upper one at its end, the lower one by the italic correction to "
     "the left (OpenType MATH, MathML Core) - or over and under it "
     "(over, under), centered; so too over and under any base"
-    from ..formulas.formula import C
+    from ..formulas.chars import C
     font = math_font()
     box, _ = formula_box_of(op_formula('∫', ('sub', '0'), ('sup', '1')))
     op, zero, one = all_atoms(box)
@@ -611,7 +618,7 @@ def test_M_25():
 def test_M_26():
     "M-26: in a displayed formula an operator in its display variant "
     "(taller)"
-    from ..formulas.formula import DisplayFormula
+    from ..formulas.texels import DisplayFormula
     normal = all_atoms(formula_box_of(op_formula('∫'))[0])[0]
     large, = [box for box in elements_box(DisplayFormula(Text('∫')))
               if isinstance(box, DisplayBox)]
@@ -653,7 +660,7 @@ def test_M_28():
 
 def fraction_formula(*items):
     """A MathGroup of strings and (numerator, denominator) (fractions)."""
-    from ..formulas.formula import Fraction
+    from ..formulas.texels import Fraction
     from ..textmodel.texeltree import grouped
     texels = [Text(item) if isinstance(item, str)
               else Fraction(Text(item[0]) if item[0] else None,
@@ -666,20 +673,21 @@ def test_M_29():
     "M-29: a fraction is a container [NL, numerator, NL, denominator, "
     "NL]; the file format keeps it; LaTeX \\frac"
     from ..io.texeltreeformat import serialize, parse
-    from ..formulas.formula import Fraction
+    from ..formulas.texels import Fraction
     formula = fraction_formula('x+', ('1', '2'))
     assert length(Fraction(Text('1'), Text('2'))) == 5
-    assert formula.tex == 'x+\\frac{1}{2}'
+    assert group_tex(formula) == 'x+\\frac{1}{2}'
     root, _, _ = parse(serialize(Group([formula, NL])))
     found, = [t for t in root.childs if isinstance(t, MathGroup)]
-    assert found.tex == 'x+\\frac{1}{2}'
-    assert index_formula('x', ('sup', '')).tex == 'x^{}'
+    assert group_tex(found) == 'x+\\frac{1}{2}'
+    assert group_tex(index_formula('x', ('sup', ''))) == 'x^{}'
 
 
 def test_M_30():
     "M-30: numerator above the rule, denominator below, both centered "
     "and one level smaller (text style); the rule on the math axis"
-    from ..formulas.formula import C, ElementBox
+    from ..formulas.chars import C
+    from ..formulas.boxes import ElementBox
     font = math_font()
     box, _ = formula_box_of(fraction_formula('x', ('1', '22')))
     x, one, two, two2 = all_atoms(box)
@@ -704,7 +712,7 @@ def test_M_31():
     "M-31: the cursor in a fraction: positions in the numerator above "
     "the rule, in the denominator below; a click above the rule goes "
     "into the numerator, below into the denominator"
-    from ..formulas.formula import ElementBox
+    from ..formulas.boxes import ElementBox
     box, _ = formula_box_of(fraction_formula(('a', 'b')))
     pos = positions(box)
     fraction = [b for b in pos if isinstance(b, ElementBox)][0]
@@ -721,7 +729,7 @@ def test_M_31():
 def test_M_32():
     "M-32: spacing: a fraction is an inner atom (thin space to an ord, "
     "medium to a bin)"
-    from ..formulas.formula import ElementBox
+    from ..formulas.boxes import ElementBox
     box, _ = formula_box_of(fraction_formula('x', ('1', '2'), '+y'))
     x, one, two, plus, y = all_atoms(box)
     pos = positions(box)
@@ -752,7 +760,7 @@ def test_M_33():
         click_button(panel.buttons['fraction'])
         editor.insert_text('1')
         assert formulas_in(model) == ['\\frac{1}{}', 'x\\frac{y}{2}']
-        from ..formulas.formula import Fraction, elements
+        from ..formulas.texels import Fraction, elements
         assert any(isinstance(t, Fraction)  # alone, no formula around
                    for t in elements(model.texel))
         panel.update()
@@ -789,7 +797,7 @@ def test_M_34():
 def root_formula(radicand, degree=None, before=''):
     """A MathGroup: before, then a root of radicand (a texel or text) with
     the degree (text)."""
-    from ..formulas.formula import Root
+    from ..formulas.texels import Root
     from ..textmodel.texeltree import grouped
     if isinstance(radicand, str):
         radicand = Text(radicand)
@@ -799,7 +807,7 @@ def root_formula(radicand, degree=None, before=''):
 
 
 def root_box_of(formula):
-    from ..formulas.formula import ElementBox
+    from ..formulas.boxes import ElementBox
     box, _ = formula_box_of(formula)
     pos = positions(box)
     root = [b for b in pos if isinstance(b, ElementBox)][0]
@@ -810,21 +818,22 @@ def test_M_35():
     "M-35: a root: [NL, radicand, NL] or with a degree [NL, degree, NL, "
     "radicand, NL]; LaTeX \\sqrt; the file format keeps both"
     from ..io.texeltreeformat import serialize, parse
-    from ..formulas.formula import Root
+    from ..formulas.texels import Root
     assert length(Root(Text('x'))) == 3
     assert length(Root(Text('x'), Text('3'))) == 5
     for formula, tex in ((root_formula('x'), '\\sqrt{x}'),
                          (root_formula('x', '3'), '\\sqrt[3]{x}')):
-        assert formula.tex == tex
+        assert group_tex(formula) == tex
         root, _, _ = parse(serialize(Group([formula, NL])))
         found, = [t for t in root.childs if isinstance(t, MathGroup)]
-        assert found.tex == tex
+        assert group_tex(found) == tex
 
 
 def test_M_36():
     "M-36: the radical sign as tall as the radicand (a taller variant "
     "for a fraction); the rule over the radicand with the gap"
-    from ..formulas.formula import C, Fraction
+    from ..formulas.texels import Fraction
+    from ..formulas.chars import C
     font = math_font()
     box, root, pos = root_box_of(root_formula('x'))
     x, = all_atoms(box)
@@ -843,7 +852,8 @@ def test_M_37():
     "M-37: the degree one level smaller, left of the radicand and raised: "
     "its baseline at 0.6 of the sign's height (plain TeX), clear of the "
     "sign's hook"
-    from ..formulas.formula import scale, SignBox
+    from ..formulas.boxes import SignBox
+    from ..formulas.layout import scale
     box, root, pos = root_box_of(root_formula('x', '3'))
     three, x = all_atoms(box)
     assert abs(three.size - x.size * scale(1)) < 1e-6
@@ -915,7 +925,7 @@ def test_M_40():
 def test_M_41():
     "M-41: the active place: the innermost slot holding the cursor (the "
     "formula's content, an index, a numerator ...)"
-    from ..formulas.formula import place_at, MathList
+    from ..formulas.boxes import place_at, MathList
     formula = index_formula('x', ('sup', '2'))
     box, _ = formula_box_of(formula)
     content = box.childs[1]
@@ -963,7 +973,8 @@ def test_M_43():
     "M-43: a radical sign taller than the font's variants: assembled "
     "from its parts (hook, vertical bar repeated, top), exactly as tall "
     "as needed"
-    from ..formulas.formula import SignBox, Fraction
+    from ..formulas.texels import Fraction
+    from ..formulas.boxes import SignBox
     upem = math_font().face.upem  # (the size: 1 font unit a point)
     sign = SignBox('\u221a', 1000, upem, 'black', None)
     assert len(sign.glyphs) == 1 and sign.height + sign.depth >= 1000
@@ -996,7 +1007,7 @@ def test_M_44():
     formula = MathGroup(grouped([Text('a+'), inner, NL, Text('b')]))
     box, _ = formula_box_of(formula)
     assert len(box) == length(formula)
-    assert formula.tex == 'a+{\\sqrt{x}}b'
+    assert group_tex(formula) == 'a+{\\sqrt{x}}b'
     document = _load_mistune('')
     document.textmodel.texel = Group([formula, NL])
     assert _check_md(document) == ["foreign content in formulas"]
@@ -1051,7 +1062,7 @@ def test_M_48():
     out = serialize(Group([index_formula('x', ('sup', 'i')), NL]))
     root, _, _ = parse(out.replace('"sup"', '"up"'))
     formula, = [t for t in root.childs if isinstance(t, MathGroup)]
-    assert formula.tex == 'x{i}'
+    assert group_tex(formula) == 'x{i}'
     box, _ = formula_box_of(formula)
     x, i = all_atoms(box)
     pos = positions(box)
@@ -1072,7 +1083,8 @@ def test_M_49():
     "M-49: a root, a fraction, an index alone in the text: set (their "
     "places in math); the index like super-/subscript text (its size and "
     "shift), its content in math; an integral sign is a plain character"
-    from ..formulas.formula import Root, Fraction, ElementBox, ScriptBox
+    from ..formulas.texels import Root, Fraction
+    from ..formulas.boxes import ElementBox, ScriptBox
     from ..core.styles import VPOS_SCALE, VPOS_RAISE, VPOS_LOWER
     font = math_font()
     boxes = elements_box('a ', Root(Text('x')), ' b ',
@@ -1100,7 +1112,7 @@ def test_M_50():
     "M-50: Markdown export of elements alone in the text: $...$, an index "
     "after the text it belongs to"
     from ..io.mdfilter import _load_mistune, _doc_to_md, _check_md
-    from ..formulas.formula import Root
+    from ..formulas.texels import Root
     document = _load_mistune('')
     document.textmodel.texel = Group([Text('a '), Root(Text('x')),
                                       Text(' and x'),
@@ -1113,7 +1125,7 @@ def test_M_51():
     "M-51: the Math panel and the controller in a root alone in the "
     "text: the root's rows, Alt+Up wraps; "
     "Integral outside math gets a formula, Root none"
-    from ..formulas.formula import Root
+    from ..formulas.texels import Root
     from ..formulas.controller import FormulaController
     from .test_code import frame_with
     from .guitest import close, click_button
@@ -1145,7 +1157,8 @@ def test_M_51():
 def test_M_52():
     "M-52: the frame: the cursor's place also in an element alone in the "
     "text (found in the row)"
-    from ..formulas.formula import Root, MathList, place_at
+    from ..formulas.texels import Root
+    from ..formulas.boxes import MathList, place_at
     boxes = elements_box('a ', Root(Text('x')))
     root = boxes[1]
     radicand = [b for b in positions(root) if type(b) is MathList][0]
@@ -1161,23 +1174,23 @@ def test_M_53():
     "math raised like an index (the same layout, LaTeX ^{...}), alone in "
     "the text like superscript text; the file format keeps it"
     from ..io.texeltreeformat import serialize, parse
-    from ..formulas.formula import ScriptBox
+    from ..formulas.boxes import ScriptBox
     from ..textmodel.texeltree import grouped
     assert [MathGroup(None, pos).pos for pos in (None, 'sup', 'up')] \
         == [None, 'sup', None]
     as_index = index_formula('x', ('sup', '2'))
     as_formula = MathGroup(grouped([Text('x'), MathGroup(Text('2'), 'sup')]))
-    assert as_formula.tex == as_index.tex == 'x^{2}'
+    assert group_tex(as_formula) == group_tex(as_index) == 'x^{2}'
     box1, _ = formula_box_of(as_index)
     box2, _ = formula_box_of(as_formula)
     xy1 = [positions(box1)[a] for a in all_atoms(box1)]
     xy2 = [positions(box2)[a] for a in all_atoms(box2)]
     assert xy1 == xy2
-    assert MathGroup(grouped([Text('x'), MathGroup(Text('2'))])).tex \
+    assert group_tex(MathGroup(grouped([Text('x'), MathGroup(Text('2'))]))) \
         == 'x{2}'
     boxes = elements_box('mc', MathGroup(Text('2'), 'sup'))
     assert isinstance(boxes[1], ScriptBox)
-    from ..formulas.formula import element_tex
+    from ..formulas.latex import element_tex
     assert element_tex(MathGroup(Text('2'), 'sup')) == '^{2}'  # (x$^{2}$)
     for pos in (None,) + POSITIONS:
         formula = MathGroup(Text('y'), pos)
@@ -1261,7 +1274,7 @@ def test_M_56():
     "Superscript/Subscript -, Root ...; the rows of the innermost one; "
     "Ungroup disabled without a selection (M-72)"
     from ..textmodel.texeltree import grouped
-    from ..formulas.formula import Root
+    from ..formulas.texels import Root
     from .test_code import frame_with
     from .guitest import close
     formula = MathGroup(grouped([Text('x'), MathGroup(Text('ab')),
@@ -1299,7 +1312,7 @@ def test_M_57():
     "M-57: a group of exactly one atom has its class (Word): a + b = c "
     "typed as groups is spaced like a+b=c; a group of more is an ord "
     "(TeX); a bin group at the start is an ord (-x)"
-    from ..formulas.formula import item_class
+    from ..formulas.layout import item_class
     plain, _ = formula_box_of(MathGroup.from_text('a+b=c'))
     groups, _ = formula_box_of(group_formula('a', '+', 'b', '=', 'c'))
     pos1, pos2 = positions(plain), positions(groups)
@@ -1340,7 +1353,7 @@ def test_M_58():
     "in a formula or in a fraction's place: nothing (as in LaTeX); in a "
     "text run: a plain space"
     from ..textmodel.texeltree import grouped
-    from ..formulas.formula import Fraction
+    from ..formulas.texels import Fraction
     from .test_code import frame_with
     from .guitest import close
     formula = MathGroup(grouped([
@@ -1428,7 +1441,7 @@ def test_M_61():
     "the Greek symbol variants (phi, epsilon ...) italic as the letters; "
     "LaTeX's short forms (le, ne ...)"
     from ..formulas.symbols import SYMBOLS
-    from ..formulas.formula import char_class, math_char
+    from ..formulas.chars import char_class, math_char
     assert all(len(char) == 1 for name, char in SYMBOLS.items()
                if name != 'qquad')
     assert SYMBOLS['qquad'] == 2 * SYMBOLS['quad']
@@ -1487,7 +1500,7 @@ def test_M_63():
     "without a bracket \\left., fixed sizes \\bigl( \\bigr); the file "
     "format keeps them, the defaults not written"
     from ..io.texeltreeformat import serialize, parse
-    from ..formulas.formula import Fence
+    from ..formulas.texels import Fence
     fence = Fence(Text('a'))
     assert length(fence) == 3 and length(Fence()) == 2
     assert (fence.left, fence.right, fence.size) == ('(', ')', 'auto')
@@ -1504,10 +1517,11 @@ def test_M_63():
              (fence.set_left('').set_size('Bigg'), '\\Biggl.a\\Biggr)'))
     for elem, tex in cases:
         formula = MathGroup(Group([Text('x'), elem, Text('+y')]))
-        assert formula.tex == 'x' + tex + '+y', (formula.tex, tex)
+        assert group_tex(formula) == 'x' + tex + '+y', \
+            (group_tex(formula), tex)
         root, _, _ = parse(serialize(Group([formula, NL])))
         found, = [t for t in root.childs if isinstance(t, MathGroup)]
-        assert found.tex == formula.tex
+        assert group_tex(found) == group_tex(formula)
     assert 'left' not in serialize(Group([MathGroup(Group([fence])), NL]))
     from ..io.mdfilter import _formula_runs
     assert None not in _formula_runs(Group([fence]))  # (not foreign)
@@ -1520,7 +1534,8 @@ def test_M_63():
 def fence_box_of(content, **attributes):
     """The formula box of x and a fence of content (a texel or text),
     its ElementBox, the positions."""
-    from ..formulas.formula import Fence, ElementBox
+    from ..formulas.texels import Fence
+    from ..formulas.boxes import ElementBox
     if isinstance(content, str):
         content = Text(content)
     fence = Fence(content)
@@ -1537,7 +1552,9 @@ def test_M_64():
     "as tall as the content (TeX's tolerance), a taller variant for a "
     "fraction; fixed sizes big < Big < bigg < Bigg, at least 0.85, 1.15, "
     "1.45, 1.75 em; normal: the plain glyph; none: a small gap"
-    from ..formulas.formula import C, Fraction, ElementBox
+    from ..formulas.texels import Fraction
+    from ..formulas.chars import C
+    from ..formulas.boxes import ElementBox
     font = math_font()
     box, fence, pos = fence_box_of('a')
     x, a = all_atoms(box)
@@ -1581,7 +1598,9 @@ def test_M_65():
     "M-65: brackets alone in the text: set; to the left like an opening "
     "bracket, to the right like a closing one (as Word and MathML, not "
     "TeX's inner): f(x) without a space, a bin after them a bin"
-    from ..formulas.formula import Fence, ElementBox, item_class
+    from ..formulas.texels import Fence
+    from ..formulas.boxes import ElementBox
+    from ..formulas.layout import item_class
     boxes = elements_box('a ', Fence(Text('x')), ' b')
     assert [b for b in boxes if isinstance(b, ElementBox)]
     assert item_class(Fence(Text('x'))) == 'fence'
@@ -1611,7 +1630,7 @@ def test_M_66():
     from ..formulas.commands import set_attributes
     from .test_code import frame_with
     from .guitest import close, click_button
-    from ..formulas.formula import Fence, elements
+    from ..formulas.texels import Fence, elements
     frame = frame_with(Group([Text('a '), MathGroup(Text('2x+1')), NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -1661,7 +1680,7 @@ def test_M_67():
     "brackets disappear"
     from .test_code import frame_with
     from .guitest import close
-    from ..formulas.formula import Fence
+    from ..formulas.texels import Fence
     formula = MathGroup(Group([Text('x'), Fence(Text('ab')),
                                Fence(None)]))
     frame = frame_with(Group([Text('t '), formula, NL]))
@@ -1694,7 +1713,8 @@ def test_M_68():
     "groups (and elements); LaTeX by the group; the file format keeps "
     "them; character styles mathkind/mathvariant have no effect"
     from ..io.texeltreeformat import serialize, parse
-    from ..formulas.formula import Fraction, item_class
+    from ..formulas.texels import Fraction
+    from ..formulas.layout import item_class
     font = math_font()
     inner = MathGroup(Text('b'), variant='normal')
     formula = MathGroup(Group([Text('a'), inner,
@@ -1702,7 +1722,7 @@ def test_M_68():
                         variant='bold')
     assert (formula.kind, formula.variant, inner.variant) \
         == (None, 'bold', 'normal')
-    assert formula.tex == '\\mathbf{a\\mathrm{b}\\frac{c}{d}}'
+    assert group_tex(formula) == '\\mathbf{a\\mathrm{b}\\frac{c}{d}}'
     box, _ = formula_box_of(formula)
     a, b, c, d = all_atoms(box)
     assert a.gid == font.get_nominal_glyph(0x1D41A)  # bold a
@@ -1710,13 +1730,13 @@ def test_M_68():
     assert c.gid == font.get_nominal_glyph(0x1D41C)  # bold c (inherited)
     root, _, _ = parse(serialize(Group([formula, NL])))
     found, = [t for t in root.childs if isinstance(t, MathGroup)]
-    assert found.tex == formula.tex
+    assert group_tex(found) == group_tex(formula)
     assert 'variant' in serialize(Group([formula, NL]))
     assert item_class(MathGroup(Text('+'), kind='text')) == 'ord'
     assert item_class(MathGroup(Text('sin'), kind='name')) == 'op'
     styled = MathGroup(Text('x', Style(mathvariant='bold',
                                        mathkind='name')))
-    assert styled.tex == 'x'
+    assert group_tex(styled) == 'x'
     x, = all_atoms(formula_box_of(styled)[0])
     assert x.gid == font.get_nominal_glyph(0x1D465)  # italic
 
@@ -1839,7 +1859,7 @@ def test_M_73():
     "is no group's content makes a new group; raising and lowering keep "
     "the group's kind"
     from ..textmodel.texeltree import grouped
-    from ..formulas.formula import Root
+    from ..formulas.texels import Root
     from .test_code import frame_with
     from .guitest import close, click, click_button, choose
     formula = MathGroup(grouped([Text('x'),
@@ -1910,9 +1930,9 @@ def test_M_75():
     from ..textmodel.texeltree import grouped
     from .test_code import frame_with
     from .guitest import close, click
-    assert index_formula('x', ('presub', 'a'), ('presup', 'b')).tex \
+    assert group_tex(index_formula('x', ('presub', 'a'), ('presup', 'b'))) \
         == '{}_{a}^{b}x'
-    assert index_formula('x', ('sup', '2'), ('presup', '14')).tex \
+    assert group_tex(index_formula('x', ('sup', '2'), ('presup', '14'))) \
         == '{}^{14}x^{2}'
     box, _ = formula_box_of(index_formula('y', 'x', ('presub', 'a'),
                                           ('presup', 'bb'), ('sup', '2')))
@@ -1959,7 +1979,8 @@ def test_M_76():
     from ..textmodel.texeltree import grouped
     from ..io.texeltreeformat import serialize, parse
     from ..io.mdfilter import _load_mistune, _doc_to_md
-    from ..formulas.formula import DisplayFormula, Fraction, element_tex
+    from ..formulas.texels import DisplayFormula, Fraction
+    from ..formulas.latex import element_tex
     formula = DisplayFormula(grouped([Text('∑'), MathGroup(Text('k'), 'sub'),
                                       MathGroup(Text('n'), 'sup')]))
     root, _, _ = parse(serialize(Group([formula, NL])))
@@ -2021,7 +2042,7 @@ def test_M_78():
     "Label"
     from ..io.texeltreeformat import serialize, parse
     from ..io.mdfilter import _load_mistune, _doc_to_md
-    from ..formulas.formula import DisplayFormula, elements
+    from ..formulas.texels import DisplayFormula, elements
     from .test_code import frame_with
     from .guitest import close, click, enter
     formulas = [DisplayFormula(Text('a'), ''), DisplayFormula(Text('b')),
@@ -2075,10 +2096,10 @@ def test_M_79():
         return MathGroup(grouped([Text('a+'), MathGroup(grouped([
             Text('∑'), MathGroup(Text('k'), 'sub')]), mathstyle=mathstyle)]))
     formula = sum_formula('display')
-    assert formula.tex == 'a+{\\displaystyle\\sum_{k}}'
+    assert group_tex(formula) == 'a+{\\displaystyle\\sum_{k}}'
     root, _, _ = parse(serialize(Group([formula, NL])))
     found, = [t for t in root.childs if isinstance(t, MathGroup)]
-    assert found.tex == formula.tex
+    assert group_tex(found) == group_tex(formula)
     atoms = {}
     for mathstyle in (None, 'display', 'script'):
         box, _ = formula_box_of(sum_formula(mathstyle))
@@ -2107,7 +2128,7 @@ def test_M_80():
     "M-80: a displayed formula's number never overlaps it: centred if "
     "there is room, else centred left of the number, else the number "
     "below"
-    from ..formulas.formula import DisplayFormula
+    from ..formulas.texels import DisplayFormula
     for text, where in (('x', 'centred'), ('x' * 41, 'left'),
                         ('x' * 45, 'below'), ('x' * 50, 'below')):
         box, _ = display_box_of(DisplayFormula(Text(text), ''))
@@ -2126,10 +2147,10 @@ def test_M_81():
     "M-81: indices of the same pos don't overlap: a second prescript, or "
     "one after a pair, goes left of them, as in LaTeX {}_{b}{}_{a}x; a "
     "second limit over (under) the first, as \\overset{b}{\\overset{a}{x}}"
-    from ..formulas.formula import DisplayFormula
+    from ..formulas.texels import DisplayFormula
     from ..textmodel.texeltree import grouped
     formula = index_formula('x', ('presub', 'a'), ('presub', 'b'))
-    assert formula.tex == '{}_{b}{}_{a}x'
+    assert group_tex(formula) == '{}_{b}{}_{a}x'
     box, _ = formula_box_of(formula)
     x, a, b = all_atoms(box)
     pos = positions(box)
@@ -2137,7 +2158,7 @@ def test_M_81():
     assert abs(pos[b][0] + b.width - pos[a][0]) < 1e-6
     formula = index_formula('x', ('presub', 'a'), ('presup', 'b'),
                             ('presub', 'c'))
-    assert formula.tex == '{}_{c}{}_{a}^{b}x'
+    assert group_tex(formula) == '{}_{c}{}_{a}^{b}x'
     box, _ = formula_box_of(formula)
     x, a, b, c = all_atoms(box)
     pos = positions(box)
@@ -2162,13 +2183,13 @@ def test_M_81():
 def test_M_82():
     "M-82: a name's sub in display style: under it for names with limits "
     "in LaTeX (lim, max ...), else beside it (sin); in the text beside"
-    from ..formulas.formula import DisplayFormula
+    from ..formulas.texels import DisplayFormula
     from ..textmodel.texeltree import grouped
 
     def name_formula(name):
         return grouped([MathGroup(Text(name), kind='name'),
                         MathGroup(Text('x'), 'sub')])
-    assert MathGroup(name_formula('lim')).tex == '\\lim_{x}'
+    assert group_tex(MathGroup(name_formula('lim'))) == '\\lim_{x}'
     for name, under in (('lim', True), ('max', True), ('sin', False)):
         box, _ = display_box_of(DisplayFormula(name_formula(name)))
         *_, m, x = all_atoms(box)
@@ -2192,8 +2213,8 @@ def test_M_83():
     "None"
     import os
     from ..io.txlio import load
-    from ..formulas.formula import elements, element_tex, MATH, \
-        DisplayFormula, Fence
+    from ..formulas.texels import elements, MATH, DisplayFormula, Fence
+    from ..formulas.latex import element_tex
     from ..formulas.latex import formula, display_formula
     from ..mdelements.raw import RawIcon
     from ..textmodel.texeltree import get_text
@@ -2215,30 +2236,30 @@ def test_M_83():
         == [('presub', 'a'), ('presup', 'b'), ('presub', 'c')]
     assert [t.pos for t in elements(formula('\\sum\\limits_k^n').childs[1])
             if isinstance(t, MathGroup)] == ['under', 'over']
-    assert formula('\\overset{!}{=}').tex == '\\overset{!}{=}'
+    assert group_tex(formula('\\overset{!}{=}')) == '\\overset{!}{=}'
     inner = formula('\\mathbf{\\operatorname{argmax}}').childs[1]
     assert (inner.kind, inner.variant) == ('name', 'bold')
-    assert formula('E = mc^2').tex == 'E=mc^{2}'
+    assert group_tex(formula('E = mc^2')) == 'E=mc^{2}'
     assert display_formula('x\\tag{A}').number == 'A'
     assert display_formula('x\\leqno (16)').number == '16'
-    assert formula('\\root n+1 \\of a').tex == '\\sqrt[n+1]{a}'
+    assert group_tex(formula('\\root n+1 \\of a')) == '\\sqrt[n+1]{a}'
     for source in ('x_{1},\\ldots', 'a&b\\\\c', '\\foo{\\mathbf{a}}',
                    '\\foo a', '\\begin{foo}a&b\\end{foo}^{2}',
                    '\\foo{if, and only if }x', '1\\foo{\\displaystyle a}',
                    '\\{a\\}\\%\\#\\&\\$\\_'):
-        assert formula(source).tex == source, source
+        assert group_tex(formula(source)) == source, source
     assert get_text(formula('\\{a\\}\\%').childs[1]) == '{a}%'
-    assert formula('g^\\bullet\\uparrow\\vert a\\backslash b').tex \
+    assert group_tex(formula('g^\\bullet\\uparrow\\vert a\\backslash b')) \
         == 'g^{\u2219}\u2191|a\\backslash b'
     fence = formula('\\bigl\\backslash a\\bigr\\Vert').childs[1]
     assert (fence.left, fence.right) == ('\\', '\u2016')
     fence = Fence(Text('a'), '{', '\\', 'normal')  # (no \left)
-    assert MathGroup(fence).tex == '\\{a\\backslash'
+    assert group_tex(MathGroup(fence)) == '\\{a\\backslash'
     for source, back in (('{\\rm Var}(X)', '\\mathrm{Var}(X)'),
                          ('\\bf a+\\cal A', '\\mathbf{a+\\mathcal{A}}'),
                          ('\\mbox{\\quad a b\\%}', '\\text{\\quad a b\\%}'),
                          ('\\hbox{\\tiny a}', '\\hbox{\\tiny a}')):
-        assert formula(source).tex == back, source
+        assert group_tex(formula(source)) == back, source
     raws = [t.source for t in elements(formula('\\foo{a}\\begin{x} '
                                                '\\end{x}').childs[1])
             if isinstance(t, RawIcon)]
@@ -2254,12 +2275,12 @@ def test_M_84():
     "commands (\\dots: \\ldots, two \\quad: \\qquad); a space is as wide "
     "as in TeX and no atom: the gap between its neighbours stays"
     from ..formulas.latex import formula
-    from ..formulas.formula import formula_box
+    from ..formulas.layout import formula_box
     from ..textmodel.texeltree import get_text
     assert get_text(formula('\\dots\\cdots\\vdots\\ddots').childs[1]) \
         == '\u2026\u22ef\u22ee\u22f1'
-    assert formula('x\\dots\\,\\:\\;y').tex == 'x\\ldots\\,\\:\\;y'
-    assert formula('a\\quad\\quad b\\qquad c').tex \
+    assert group_tex(formula('x\\dots\\,\\:\\;y')) == 'x\\ldots\\,\\:\\;y'
+    assert group_tex(formula('a\\quad\\quad b\\qquad c')) \
         == 'a\\qquad b\\qquad c'
     style = Style(font_size=18)
 
@@ -2275,18 +2296,19 @@ def test_M_85():
     "stacked; stretchy ones as wide as the content; a brace's sub under "
     "it"
     from ..formulas.latex import formula
-    from ..formulas.formula import Accent, ACCENTS, accent_box, \
-        formula_box, IndexBox
+    from ..formulas.texels import Accent, ACCENTS
+    from ..formulas.boxes import IndexBox
+    from ..formulas.layout import accent_box, formula_box
     from ..io.txlio import dumps, loads
     from ..textmodel.textmodel import TextModel
     for name in ACCENTS:
         source = '\\%s{x+1}' % name
         texel = formula(source)
-        assert texel.tex == source
+        assert group_tex(texel) == source
         model = TextModel()
         model.texel = Group([texel, NL])
         back = loads(dumps(model))[0].texel.childs[0]
-        assert back.tex == source, name
+        assert group_tex(back) == source, name
     assert tab('\\hat', shift=True)[2] == ['x\\hat{}']
     style = Style(font_size=18)
 
@@ -2316,7 +2338,8 @@ def test_M_86():
     "tall as in brackets; \\bigm spaced as a relation; alone in the text "
     "(laid out, Markdown: $...$, no foreign content, nor a Raw)"
     from ..formulas.latex import formula
-    from ..formulas.formula import Delimiter, Fence, formula_box, elements
+    from ..formulas.texels import Delimiter, Fence, elements
+    from ..formulas.layout import formula_box
     from ..io.txlio import dumps, loads
     from ..io.mdfilter import _load_mistune, _doc_to_md, _check_md
     from ..textmodel.textmodel import TextModel
@@ -2329,10 +2352,10 @@ def test_M_86():
     for source in ('\\frac{a}{b}\\bigg/c', '\\Bigl\\{x\\Bigm|x>0\\Bigr\\}',
                    '\\bigl(a', 'a\\Bigr\\backslash'):
         texel = formula(source)
-        assert texel.tex == source
+        assert group_tex(texel) == source
         model = TextModel()
         model.texel = Group([texel, NL])
-        assert loads(dumps(model))[0].texel.childs[0].tex == source
+        assert group_tex(loads(dumps(model))[0].texel.childs[0]) == source
     style = Style(font_size=18)
 
     def box(source):
@@ -2358,7 +2381,7 @@ def test_M_87():
     from .test_code import frame_with
     from .guitest import close
     from ..formulas.latex import formula
-    from ..formulas.formula import Delimiter
+    from ..formulas.texels import Delimiter
     from ..formulas.commands import set_attributes
     frame = frame_with(Group([Text('a '), formula('x\\big/y'), NL]))
     try:
@@ -2399,7 +2422,8 @@ def test_M_88():
     "\\binom) and TXL come back; set with TeX's stack gap, no rule; the "
     "panel's Bar switches it in one undo step"
     from ..formulas.latex import formula
-    from ..formulas.formula import Fraction, fraction_box, elements
+    from ..formulas.texels import Fraction, elements
+    from ..formulas.layout import fraction_box
     from ..io.txlio import dumps, loads
     from ..textmodel.textmodel import TextModel
     from .test_code import frame_with
@@ -2411,10 +2435,10 @@ def test_M_88():
                           'x_{{{\\scriptstyle a}\\atop b}}'),
                          ('\\binom{n}{k}', '\\binom{n}{k}')):
         texel = formula(source)
-        assert texel.tex == back, source
+        assert group_tex(texel) == back, source
         model = TextModel()
         model.texel = Group([texel, NL])
-        assert loads(dumps(model))[0].texel.childs[0].tex == back
+        assert group_tex(loads(dumps(model))[0].texel.childs[0]) == back
     style = Style(font_size=18)
     box = fraction_box(Fraction(Text('a'), Text('b'), False), style, None, 0)
     assert box.marks == []
@@ -2464,8 +2488,9 @@ def test_M_90():
     "the math axis; aligned: = keeps its gap; the palette's Matrix "
     "inserts 2x2; alone in the text laid out"
     from ..formulas.latex import formula
-    from ..formulas.formula import Matrix, Fence, formula_box, math_font, \
-        C
+    from ..formulas.texels import Matrix, Fence
+    from ..formulas.chars import math_font, C
+    from ..formulas.layout import formula_box
     from ..io.txlio import dumps, loads
     from ..textmodel.textmodel import TextModel
     from ..mdelements.raw import RawIcon
@@ -2489,10 +2514,10 @@ def test_M_90():
             ('\\begin{array}{|c|}a\\end{array}',
              '\\begin{array}{|c|}a\\end{array}')):
         texel = formula(source)
-        assert texel.tex == back, source
+        assert group_tex(texel) == back, source
         model = TextModel()
         model.texel = Group([texel, NL])
-        assert loads(dumps(model))[0].texel.childs[0].tex == back
+        assert group_tex(loads(dumps(model))[0].texel.childs[0]) == back
     fence = formula('\\begin{bmatrix}a\\end{bmatrix}').childs[1]
     assert isinstance(fence, Fence) and fence.left == '['
     assert isinstance(fence.childs[1], Matrix)
@@ -2591,8 +2616,8 @@ def test_M_92():
     "(at least as wide as it is), the limits centred over it; without "
     "one it stays as it is"
     from ..formulas.latex import formula
-    from ..formulas.formula import formula_box, AtomBox, SignAtomBox, \
-        IndexBox
+    from ..formulas.boxes import AtomBox, SignAtomBox, IndexBox
+    from ..formulas.layout import formula_box
     from ..io.txlio import dumps, loads
     from ..textmodel.textmodel import TextModel
     for source, back in (('A\\xrightarrow{f}B', 'A\\xrightarrow{f}B'),
@@ -2600,10 +2625,10 @@ def test_M_92():
                          ('\\xRightarrow[n]{}', '\\xRightarrow[n]{}'),
                          ('\\overset{a}{\\to}', '\\xrightarrow{a}')):
         texel = formula(source)
-        assert texel.tex == back, source
+        assert group_tex(texel) == back, source
         model = TextModel()
         model.texel = Group([texel, NL])
-        assert loads(dumps(model))[0].texel.childs[0].tex == back
+        assert group_tex(loads(dumps(model))[0].texel.childs[0]) == back
     style = Style(font_size=18)
 
     def parts(source):
@@ -2625,7 +2650,7 @@ def test_M_93():
     "brackets; its parts have its length; one not broken is one box as "
     "before; the cursor's frame in the part holding it"
     from ..formulas.latex import formula
-    from ..formulas.formula import FormulaPart, ElementBox, place_at
+    from ..formulas.boxes import FormulaPart, ElementBox, place_at
     texel = formula('a+b=c\\cdot\\left(x+y\\right)-d')
     records = flat(generate(doc(par('a ', texel, ' b')), width=40)[0])
     rows = [[b for b in row.childs if isinstance(b, FormulaPart)]
@@ -2651,7 +2676,8 @@ def test_M_94():
     "\\not and a character: the character struck through (\\not\\equiv: "
     "≢), a relation as the character; else \\not stays a RawIcon"
     from ..formulas.latex import formula
-    from ..formulas.formula import Fraction, Fence, char_class
+    from ..formulas.texels import Fraction, Fence
+    from ..formulas.chars import char_class
     from ..mdelements.raw import RawIcon
     group = formula('\\dfrac{a}{b}').childs[1]
     assert group.mathstyle == 'display'
@@ -2660,8 +2686,8 @@ def test_M_94():
     assert group.mathstyle == 'text' and isinstance(group.childs[1], Fence)
     for source in ('\\dfrac{a}{b}', 'x+\\tfrac{1}{2}', '\\dbinom{n}{k}',
                    '\\tbinom{n}{k}'):
-        assert formula(source).tex == source
-    assert formula('x\\not\\equiv y\\not=z').tex == 'x\u2262y\u2260z'
+        assert group_tex(formula(source)) == source
+    assert group_tex(formula('x\\not\\equiv y\\not=z')) == 'x\u2262y\u2260z'
     assert char_class('\u2262') == 'rel'
     assert isinstance(formula('\\not x').childs[1].childs[0], RawIcon)
 
@@ -2673,10 +2699,11 @@ def test_M_95():
     "characters, the export writes \\textcolor; a character after a "
     "coloured one keeps its own"
     from ..formulas.latex import formula
-    from ..formulas.formula import formula_box, AtomBox, ElementBox
+    from ..formulas.boxes import AtomBox, ElementBox
+    from ..formulas.layout import formula_box
     red = Style(color='#ff0000')
     texel = MathGroup(Group([Text('a'), Text('b', red)]))
-    assert texel.tex == 'a\\textcolor{#ff0000}{b}'
+    assert group_tex(texel) == 'a\\textcolor{#ff0000}{b}'
     style = Style(font_size=18, color='#0000ff')
     items = formula_box(texel, style).childs[1].items
     assert [b.color for b, _, _ in items if isinstance(b, AtomBox)] \
@@ -2688,7 +2715,7 @@ def test_M_95():
                          ('{\\color{red}x}+y', '{\\textcolor{red}{x}}+y'),
                          ('\\textcolor{red}{\\frac{a}{b}}',
                           '\\frac{\\textcolor{red}{a}}{\\textcolor{red}{b}}')):
-        assert formula(source).tex == back, source
+        assert group_tex(formula(source)) == back, source
 
 
 def test_M_96():
@@ -2697,8 +2724,10 @@ def test_M_96():
     "thickness around the content, struck through: as wide as it; the "
     "panel's Kind switches it; alone in the text laid out"
     from ..formulas.latex import formula
-    from ..formulas.formula import Enclose, ElementBox, ENCLOSURES, \
-        formula_box, math_font, C
+    from ..formulas.texels import Enclose, ENCLOSURES
+    from ..formulas.chars import math_font, C
+    from ..formulas.boxes import ElementBox
+    from ..formulas.layout import formula_box
     from ..io.txlio import dumps, loads
     from ..textmodel.textmodel import TextModel
     from .test_code import frame_with
@@ -2706,10 +2735,10 @@ def test_M_96():
     for name in ENCLOSURES:
         source = '\\%s{x+1}' % name
         texel = formula(source)
-        assert texel.tex == source
+        assert group_tex(texel) == source
         model = TextModel()
         model.texel = Group([texel, NL])
-        assert loads(dumps(model))[0].texel.childs[0].tex == source
+        assert group_tex(loads(dumps(model))[0].texel.childs[0]) == source
     assert tab('\\boxed', shift=True)[2] == ['x\\boxed{}']
     style = Style(font_size=18)
 
@@ -2747,7 +2776,8 @@ def test_M_97():
     "0.5 em off the cells; inserting and deleting rows and columns keeps "
     "the other lines (a column's right one stays with it)"
     from ..formulas.latex import formula
-    from ..formulas.formula import formula_box, MathList
+    from ..formulas.boxes import MathList
+    from ..formulas.layout import formula_box
     from ..formulas.commands import insert_column, delete_row
     from ..io.txlio import dumps, loads
     from ..textmodel.textmodel import TextModel
@@ -2756,11 +2786,11 @@ def test_M_97():
     source = ('\\begin{array}{|c:c|}\\hline a & b \\\\ \\hdashline c & d '
               '\\\\ \\hline\\end{array}')
     texel = formula(source)
-    assert texel.tex == source
+    assert group_tex(texel) == source
     assert (texel.childs[1].vlines, texel.childs[1].hlines) == ('|:|', '-:-')
     model = TextModel()
     model.texel = Group([texel, NL])
-    assert loads(dumps(model))[0].texel.childs[0].tex == source
+    assert group_tex(loads(dumps(model))[0].texel.childs[0]) == source
     style = Style(font_size=18)
     box = formula_box(texel, style).childs[1].items[0][0]
     vertical = [(x, b) for b, x, _ in box.marks if b.width < b.height]
@@ -2788,7 +2818,7 @@ def test_M_98():
     "\\hphantom without height and depth, \\vphantom without width; the "
     "content not drawn"
     from ..formulas.latex import formula
-    from ..formulas.formula import formula_box
+    from ..formulas.layout import formula_box
     style = Style(font_size=18)
 
     def parts(source):
@@ -2814,7 +2844,7 @@ def test_M_99():
     "\\mathbf{...}; come back (LaTeX, TXL); in the text beside; the "
     "panel's Limits sets them, shown for names only"
     from ..formulas.latex import formula
-    from ..formulas.formula import DisplayFormula
+    from ..formulas.texels import DisplayFormula
     from ..io.txlio import dumps, loads
     from ..textmodel.textmodel import TextModel
     from .test_code import frame_with
@@ -2826,10 +2856,10 @@ def test_M_99():
                           ('\\sum_{x}', True),
                           ('\\mathbf{\\sum}\\nolimits_{x}', False)):
         texel = formula(source)
-        assert texel.tex == source
+        assert group_tex(texel) == source
         model = TextModel()
         model.texel = Group([texel, NL])
-        assert loads(dumps(model))[0].texel.childs[0].tex == source
+        assert group_tex(loads(dumps(model))[0].texel.childs[0]) == source
         box, _ = display_box_of(DisplayFormula(texel.childs[1]))
         *_, m, x = all_atoms(box)
         pos = positions(box)
@@ -2859,7 +2889,8 @@ def test_M_99():
 
 def test_M_100():
     "M-100: a root's rule in the text's colour, as the radical sign"
-    from ..formulas.formula import Root, formula_box
+    from ..formulas.texels import Root
+    from ..formulas.layout import formula_box
     from ..layout.testdevice import TestDevice
     colors = []
 
@@ -2881,7 +2912,7 @@ def test_M_101():
     "right, both sides; drawn; \\llap ... with text in it come as "
     "\\mathllap{\\text{...}}; Shift-Tab offers no \\smash[t]"
     from ..formulas.latex import formula
-    from ..formulas.formula import formula_box
+    from ..formulas.layout import formula_box
     from ..formulas.commands import command_names
     style = Style(font_size=18)
 
@@ -2904,7 +2935,7 @@ def test_M_101():
         content.draw = lambda *args: drawn.append(args)
         box.draw(0, 0, None)
         assert drawn
-    assert formula('\\rlap{\\,/}').tex == '\\mathrlap{\\text{\\,/}}'
+    assert group_tex(formula('\\rlap{\\,/}')) == '\\mathrlap{\\text{\\,/}}'
     assert 'smash' in command_names()
     assert 'smash[t]' not in command_names()
 
@@ -2914,19 +2945,20 @@ def test_M_102():
     "back (LaTeX, TXL); with math in it, other lengths or [h][d] kept as "
     "LaTeX; the panel's Raise sets the lift (a length only)"
     from ..formulas.latex import formula
-    from ..formulas.formula import formula_box, points
+    from ..formulas.chars import points
+    from ..formulas.layout import formula_box
     from ..io.txlio import dumps, loads
     from ..textmodel.textmodel import TextModel
     from .test_code import frame_with
     from .guitest import close
     for source in ('\\raisebox{0.5em}{up}', '\\raisebox{-2pt}{a\\%b}'):
         texel = formula(source)
-        assert texel.tex == source
+        assert group_tex(texel) == source
         model = TextModel()
         model.texel = Group([texel, NL])
-        assert loads(dumps(model))[0].texel.childs[0].tex == source
+        assert group_tex(loads(dumps(model))[0].texel.childs[0]) == source
     for source in ('\\raisebox{1em}[2pt]{a}', '\\raisebox{\\height}{a}'):
-        assert formula(source).tex == source  # (a RawIcon)
+        assert group_tex(formula(source)) == source  # (a RawIcon)
     assert formula('\\raisebox{1em}{$x$}') is None  # (stays text)
     assert formula('\\text{$x$}') is None
     assert (points('0.5em', 10), points('72bp', 10), points('2px', 10)) \
@@ -2961,10 +2993,11 @@ def test_M_103():
     "M-103: \\mathstrut is \\vphantom{(} (as high and deep as a bracket, "
     "no width), written back as \\mathstrut"
     from ..formulas.latex import formula
-    from ..formulas.formula import formula_box, Enclose
+    from ..formulas.texels import Enclose
+    from ..formulas.layout import formula_box
     texel = formula('\\sqrt{\\mathstrut a}')
-    assert texel.tex == '\\sqrt{\\mathstrut a}'
-    assert formula('\\vphantom{(}').tex == '\\mathstrut'
+    assert group_tex(texel) == '\\sqrt{\\mathstrut a}'
+    assert group_tex(formula('\\vphantom{(}')) == '\\mathstrut'
     strut = formula('\\mathstrut')
     assert isinstance(strut.childs[1], Enclose)
     box = formula_box(strut, Style(font_size=18)).childs[1].items[0][0]
@@ -2978,17 +3011,18 @@ def test_M_104():
     "(LaTeX, TXL); glue (plus, minus) and other lengths kept as LaTeX; a "
     "space after a length before a letter"
     from ..formulas.latex import formula
-    from ..formulas.formula import Kern, SpaceBox, elements
+    from ..formulas.texels import Kern, elements
+    from ..formulas.boxes import SpaceBox
     from ..io.txlio import dumps, loads
     from ..textmodel.textmodel import TextModel
     for source in ('\\int\\!\\!\\int', 'a\\negmedspace b\\negthickspace c',
                    'a\\kern-3mu b', '\\mkern-4mu x', 'a\\hspace{1em}b',
                    'a\\hskip2pt b', 'a\\mskip3mu b'):
         texel = formula(source)
-        assert texel.tex == source, source
+        assert group_tex(texel) == source, source
         model = TextModel()
         model.texel = Group([texel, NL])
-        assert loads(dumps(model))[0].texel.childs[0].tex == source
+        assert group_tex(loads(dumps(model))[0].texel.childs[0]) == source
     for source in ('a\\hskip 1em plus 1fil b', 'a\\hskip2pt minus 1pt b',
                    'a\\kern\\fill b'):
         assert not any(isinstance(item, Kern)
@@ -3009,7 +3043,8 @@ def test_M_105():
     "the font's stylistic set 1), sans-serif italic (\\mathsfit), the bold "
     "forms (\\boldsymbol{\\mathfrak{...}}); \\bm and \\pmb as \\boldsymbol"
     from ..formulas.latex import formula
-    from ..formulas.formula import math_char, AtomBox, math_font
+    from ..formulas.chars import math_char, math_font
+    from ..formulas.boxes import AtomBox
     for char, variant, code in [
             ('A', 'bold-script', 0x1D4D0), ('A', 'bold-fraktur', 0x1D56C),
             ('x', 'bold-sans-serif', 0x1D605), ('1', 'bold-sans-serif',
@@ -3028,9 +3063,11 @@ def test_M_105():
     for source in ('\\mathcal{A}+\\mathscr{A}', '\\mathsfit{x}',
                    '\\boldsymbol{\\mathfrak{A}}', '\\boldsymbol{\\mathscr{L}}',
                    '\\boldsymbol{\\mathsfit{x}}'):
-        assert formula(source).tex == source, source
-    assert formula('\\bm{\\mathsf{x}}').tex == '\\boldsymbol{\\mathsf{x}}'
-    assert formula('\\pmb{x}').tex == '\\boldsymbol{x}'
-    assert formula('\\mathbf{\\mathfrak{A}}').tex == '\\mathfrak{A}'  # (LaTeX)
-    assert formula('\\boldsymbol{\\mathrm{x}}').tex == '\\mathbf{x}'
-    assert formula('\\bm{\\mathit{x}}').tex == '\\boldsymbol{x}'
+        assert group_tex(formula(source)) == source, source
+    assert group_tex(formula('\\bm{\\mathsf{x}}')) \
+        == '\\boldsymbol{\\mathsf{x}}'
+    assert group_tex(formula('\\pmb{x}')) == '\\boldsymbol{x}'
+    assert group_tex(formula('\\mathbf{\\mathfrak{A}}')) \
+        == '\\mathfrak{A}'  # (LaTeX)
+    assert group_tex(formula('\\boldsymbol{\\mathrm{x}}')) == '\\mathbf{x}'
+    assert group_tex(formula('\\bm{\\mathit{x}}')) == '\\boldsymbol{x}'

@@ -15,8 +15,9 @@ from ..texteditor.editor import Editor
 from ..textmodel.texeltree import length
 from ..layout.boxes import find_box_at
 from ..textmodel.utils import get_path
-from .formula import MathGroup, MATH, FormulaBox, ElementBox, ScriptBox, \
-    Fence, DisplayBox, place_at, FormulaPart
+from .texels import MathGroup, MATH, Fence
+from .boxes import FormulaBox, ElementBox, ScriptBox, DisplayBox, place_at, \
+    FormulaPart
 from .commands import container_at, step_index, ungroup, leave_group, \
     complete, replace_command, completions, group_value
 from .popup import CommandList

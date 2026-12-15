@@ -1,22 +1,338 @@
 """
-LaTeX to formulas, for Markdown's $...$ and $$...$$: what the export
-writes (formula.tex) and the symbols Tab completes (symbols.SYMBOLS).
-Other commands, environments, & and ~ become RawIcons (their source; the
-braces after a command stay groups), so the export writes them back.
-Anything else gives None: the source stays text.
+Formulas to LaTeX (tex, group_tex, element_tex) and LaTeX to formulas
+(formula, display_formula), for Markdown's $...$ and $$...$$. The import
+reads what the export writes and the symbols Tab completes
+(symbols.SYMBOLS). Other commands, environments, & and ~ become RawIcons
+(their source; the braces after a command stay groups), so the export
+writes them back. Anything else gives None: the source stays text.
 """
 
 import re
 import unicodedata
 from ..textmodel.texeltree import Text, grouped, length
 from ..textmodel.styles import set_properties
-from .formula import MathGroup, Fraction, Root, Fence, Accent, \
-    Enclose, ENCLOSURES, Delimiter, Matrix, DisplayFormula, NAMES, \
-    VARIANT_TEX, BOLD_VARIANTS, MATHSTYLES, DELIMITER_TEX, ACCENTS, \
-    ENVIRONMENTS, XARROWS, is_script, points, Kern, NEG_SPACES, KERNS
-from .symbols import SYMBOLS, DOTS_SPACES
-from ..mdelements.raw import RawIcon
+from .texels import MathGroup, Fraction, Root, Fence, Accent, Enclose, \
+    ENCLOSURES, Delimiter, Matrix, DisplayFormula, MATHSTYLES, ACCENTS, \
+    ACCENT_TEX, ENVIRONMENTS, is_script, Kern, NEG_SPACES, KERNS, runs, \
+    colored_runs, column_align, rules
+from .chars import OPS, XARROWS, points
+from .symbols import SYMBOLS, DOTS_SPACES, CHAR_TEX
+from ..mdelements.raw import Raw, RawIcon
 
+# names LaTeX has a command for
+NAMES = set('sin cos tan cot sec csc arcsin arccos arctan sinh cosh tanh '
+            'coth exp log ln lg lim liminf limsup max min sup inf det dim '
+            'ker deg gcd hom arg Pr'.split())
+# the LaTeX commands of the variants
+VARIANT_TEX = {'normal': 'mathrm', 'italic': 'mathit', 'bold': 'mathbf',
+               'bold-italic': 'boldsymbol', 'double-struck': 'mathbb',
+               'script': 'mathcal', 'roundhand': 'mathscr',
+               'fraktur': 'mathfrak', 'sans-serif': 'mathsf',
+               'sans-serif-italic': 'mathsfit', 'monospace': 'mathtt'}
+# the bold forms: LaTeX \boldsymbol{\mathfrak{...}} (its bold math fonts)
+BOLD_VARIANTS = {'bold-script': 'script', 'bold-roundhand': 'roundhand',
+                 'bold-fraktur': 'fraktur', 'bold-sans-serif': 'sans-serif',
+                 'sans-serif-bold-italic': 'sans-serif-italic'}
+SCRIPT_TEX = {'sup': '^', 'sub': '_', 'over': '^', 'under': '_',
+              'presup': '^', 'presub': '_'}
+# brackets: their LaTeX (others as characters, char_tex), none: '.'
+DELIMITER_TEX = {'': '.', '\u27e8': '\\langle',
+                 '\u27e9': '\\rangle', '\u2016': '\\|',
+                 '\u230a': '\\lfloor', '\u230b': '\\rfloor',
+                 '\u2308': '\\lceil', '\u2309': '\\rceil'}
+
+
+def group_tex(group):
+    """A group's content in LaTeX with its kind (\\sin,
+    \\operatorname{...}, \\text{...}), variant (\\mathbf{...}) and
+    mathstyle (\\displaystyle ...)."""
+    text = tex(group.childs[1])
+    if group.kind == 'text':
+        text = '\\text{%s}' % text
+    if group.kind == 'name' and text in NAMES:
+        text = '\\' + text
+    elif group.kind == 'name' and group.limits:
+        text = '\\operatorname*{%s}' % text
+    elif group.kind == 'name':
+        text = '\\operatorname{%s}' % text
+    if group.variant in BOLD_VARIANTS:
+        text = '\\boldsymbol{\\%s{%s}}' % (
+            VARIANT_TEX[BOLD_VARIANTS[group.variant]], text)
+    elif group.variant in VARIANT_TEX:
+        text = '\\%s{%s}' % (VARIANT_TEX[group.variant], text)
+    if group.limits is False:  # (after \mathbf{...}: else lost)
+        text += '\\nolimits'
+    if group.mathstyle in MATHSTYLES:
+        text = tex_join('\\%sstyle' % group.mathstyle, text)
+    return text
+
+
+def has_command(group):
+    """Is a group a command in LaTeX (else: in braces)?"""
+    if group.mathstyle in MATHSTYLES:
+        return False  # (\displaystyle: up to the closing brace)
+    if group.limits is False:
+        return True  # (\sum\nolimits: no braces, else no operator)
+    return group.kind in ('name', 'text') or group.variant in VARIANT_TEX \
+        or group.variant in BOLD_VARIANTS
+
+
+def char_tex(chars):
+    """chars in LaTeX: a large operator, dots or a space as its
+    command."""
+    if chars in OPS:
+        return '\\' + OPS[chars]
+    if chars in CHAR_TEX:
+        return '\\' + CHAR_TEX[chars]
+    return chars
+
+
+def tex(texel):
+    """texel (a formula's content) in LaTeX: x_{i}^{2}, x^{a^{b}},
+    \\sin x; limits: \\sum\\limits_{k} after an operator, else
+    \\overset{a}{x}; prescripts: {}_{a}^{b}x."""
+    result = ''
+    start = 0  # where the base begins in result
+    op = False  # is the base a large operator?
+    scripts = ''  # ^ and _ of the base so far
+    pre, pre_end = '', 0  # its prescripts' ^ and _, their end
+    arrow, labels = None, {}  # an arrow base (XARROWS), its over, under
+    for item in colored_runs(texel):
+        color = None
+        if isinstance(item, tuple):
+            item, color = item
+        if is_script(item):
+            script = SCRIPT_TEX[item.pos]
+            if item.pos in ('presup', 'presub'):
+                text = '%s{%s}' % (script, group_tex(item))
+                if not pre or script in pre:  # a new {}, left of the others
+                    text, pre, pre_end = '{}' + text, '', start
+                result = result[:pre_end] + text + result[pre_end:]
+                pre, pre_end = pre + script, pre_end + len(text)
+                continue
+            limit = item.pos in ('over', 'under')
+            if limit and arrow and item.pos not in labels:
+                labels[item.pos] = group_tex(item)  # \xrightarrow[u]{o}
+                text = '\\' + XARROWS[arrow]
+                if 'under' in labels:
+                    text += '[%s]' % labels['under']
+                over = labels.get('over', '')
+                result = result[:start] + text + '{%s}' % over
+                continue
+            if limit and not op:
+                text = '\\%sset{%s}{' % (item.pos, group_tex(item))
+                result = result[:start] + text + result[start:] + '}'
+                pre_end += len(text)
+                continue
+            if limit and not scripts:  # (once, before the scripts)
+                result += '\\limits'
+            if script in scripts:  # a second one: on an empty base
+                start, op, scripts = len(result), False, ''
+                pre, pre_end = '', start
+                result += '{}'
+            result += '%s{%s}' % (script, group_tex(item))
+            scripts += script
+            continue
+        if isinstance(item, MathGroup):
+            text = style_fraction_tex(item)  # (\dfrac ...)
+            if text is None and has_command(item):
+                text = group_tex(item)
+            elif text is None:
+                text = '{%s}' % group_tex(item)
+        elif isinstance(item, Fraction):
+            text = fraction_tex(item)
+        elif isinstance(item, Root) and item.degree is not None:
+            text = '\\sqrt[%s]{%s}' % (tex(item.degree), tex(item.radicand))
+        elif isinstance(item, Root):
+            text = '\\sqrt{%s}' % tex(item.radicand)
+        elif isinstance(item, Fence):
+            text = fence_tex(item)
+        elif isinstance(item, Accent):
+            text = accent_tex(item)
+        elif isinstance(item, Matrix):
+            text = matrix_tex(item)
+        elif isinstance(item, Enclose) and item.notation == 'raisebox':
+            text = '\\raisebox{%s}{%s}' % (item.lift, raisebox_text(item))
+        elif isinstance(item, Enclose):
+            text = '\\%s{%s}' % (item.notation, tex(item.childs[1]))
+            if text == '\\vphantom{(}':
+                text = '\\mathstrut'  # (its definition)
+        elif isinstance(item, Kern) and item.command in NEG_SPACES:
+            text = '\\' + item.command
+        elif isinstance(item, Kern) and item.command == 'hspace':
+            text = '\\hspace{%s}' % item.length
+        elif isinstance(item, Kern):
+            text = '\\%s%s' % (item.command, item.length)
+        elif isinstance(item, Delimiter):
+            text = '\\%s%s%s' % (item.size, item.side,
+                                 delimiter_tex(item.char))
+        elif isinstance(item, (RawIcon, Raw)):  # (LaTeX we don't know)
+            text = item.source
+        elif isinstance(item, str):
+            text = ''
+            for chars in re.findall('\u2003\u2003|.', item, re.S):
+                text = tex_join(text, char_tex(chars))
+            if color:  # (all of it the base)
+                text = '\\textcolor{%s}{%s}' % (color, text)
+        else:  # foreign
+            continue
+        base = text
+        op = isinstance(item, str) and item[-1] in OPS
+        arrow, labels = None, {}
+        if isinstance(item, str) and not color:  # (its last character)
+            base = char_tex(item[-1])
+            if item[-1] in XARROWS:
+                arrow = item[-1]
+        result, scripts = tex_join(result, text), ''
+        start = len(result) - len(base)
+        pre, pre_end = '', start
+    return result
+
+
+def raisebox_text(enclose):
+    """The content of \\raisebox{...}{...}: the text of the text group in
+    it (else as it is)."""
+    found = list(runs(enclose.childs[1]))
+    if len(found) == 1 and isinstance(found[0], MathGroup) \
+            and found[0].kind == 'text':
+        return tex(found[0].childs[1])
+    return tex(enclose.childs[1])
+
+
+def tex_join(a, b):
+    """a and b, a space between a command (or \\kern2pt) and a letter
+    (\\sin x)."""
+    if re.search(r'\\[a-zA-Z]+([-+.\d]+[a-z]{2})?$', a) and b[:1].isalpha():
+        return a + ' ' + b
+    return a + b
+
+
+def fraction_tex(fraction):
+    """\\frac{a}{b}; without the rule {a\\atop b}."""
+    numerator, denominator = tex(fraction.childs[1]), tex(fraction.childs[3])
+    if fraction.bar:
+        return '\\frac{%s}{%s}' % (numerator, denominator)
+    return '{%s}' % tex_join(numerator + '\\atop', denominator)
+
+
+def binomial(fence):
+    """The fraction without the rule alone in fence, ( ) of auto size
+    (\\binom), else None."""
+    found = list(runs(fence.childs[1]))
+    if (fence.left, fence.right, fence.size) == ('(', ')', 'auto') \
+            and len(found) == 1 and isinstance(found[0], Fraction) \
+            and not found[0].bar:
+        return found[0]
+    return None
+
+
+# a group's mathstyle around a fraction: the prefix of \dfrac, \tbinom ...
+STYLE_PREFIXES = {'display': 'd', 'text': 't'}
+
+
+def style_fraction_tex(group):
+    """\\dfrac{a}{b}, \\tbinom{a}{b} ... of a group of mathstyle display
+    or text around just a fraction (or a binomial coefficient), else
+    None."""
+    found = list(runs(group.childs[1]))
+    if group.mathstyle not in STYLE_PREFIXES or len(found) != 1 \
+            or group.pos or group.kind or group.variant:
+        return None
+    name, fraction = 'frac', found[0]
+    if isinstance(fraction, Fence):
+        name, fraction = 'binom', binomial(fraction)
+    if not isinstance(fraction, Fraction) \
+            or name == 'frac' and not fraction.bar:
+        return None
+    return '\\%s%s{%s}{%s}' % (STYLE_PREFIXES[group.mathstyle], name,
+                               tex(fraction.childs[1]),
+                               tex(fraction.childs[3]))
+
+
+def fence_tex(fence):
+    """\\left( ... \\right), ( ... ) or \\bigl( ... \\bigr); a
+    fraction without the rule alone in ( ): \\binom{a}{b}."""
+    left, right = fence.left, fence.right
+    found = list(runs(fence.childs[1]))
+    if fence.size == 'auto' and len(found) == 1 \
+            and isinstance(found[0], Matrix):
+        text = matrix_tex(found[0], (left, right))
+        if text:
+            return text
+    fraction = binomial(fence)
+    if fraction:
+        return '\\binom{%s}{%s}' % (tex(fraction.childs[1]),
+                                    tex(fraction.childs[3]))
+    content = tex(fence.childs[1])
+    if fence.size == 'normal':
+        return char_tex(left) + content + char_tex(right)
+    left, right = delimiter_tex(left), delimiter_tex(right)
+    before, after = '\\left', '\\right'
+    if fence.size != 'auto':
+        before, after = '\\%sl' % fence.size, '\\%sr' % fence.size
+    return tex_join(tex_join(before + left, content), after + right)
+
+
+def matrix_tex(matrix, brackets=None):
+    """\\begin{name}a & b \\\\ c & d\\end{name}: the environment of
+    its kind, align and brackets ((left, right) around it: pmatrix,
+    cases ...; None if none fits), else array."""
+    n = matrix.ncols
+    columns = ''.join(column_align(matrix, k) for k in range(n))
+    align = matrix.align
+    if matrix.kind == 'matrix':  # (all c: '', as in ENVIRONMENTS)
+        align = columns
+        if set(align) == {'c'}:
+            align = ''
+    names = [name for name, entry in ENVIRONMENTS.items()
+             if entry == (matrix.kind, align, brackets)
+             and not matrix.vlines]  # (lines between columns: array)
+    if not names and brackets is not None:
+        return None
+    vlines = rules(matrix.vlines, n)
+    name, spec = 'array', '{%s}' % ''.join(
+        [vlines[k].strip() + c for k, c in enumerate(columns)]
+        + [vlines[n].strip()])
+    if names:
+        name, spec = names[0], ''
+    cells = [tex(cell) for cell in matrix.childs[1::2]]
+    rows = [' & '.join(cells[k:k + n]) for k in range(0, len(cells), n)]
+    hlines = rules(matrix.hlines, len(rows))
+    rows = [HLINES.get(line, '') + row for line, row in zip(hlines, rows)]
+    if hlines[-1] in HLINES:  # (under the last row: after a \\)
+        rows.append(HLINES[hlines[-1]].strip())
+    return '\\begin{%s}%s%s\\end{%s}' % (name, spec, ' \\\\ '.join(rows),
+                                          name)
+
+
+# a Matrix's lines between rows: their LaTeX
+HLINES = {'-': '\\hline ', ':': '\\hdashline '}
+
+
+def delimiter_tex(char):
+    """A bracket after \\left, \\bigl ... in LaTeX."""
+    return DELIMITER_TEX.get(char, char_tex(char))
+
+
+def accent_tex(accent):
+    """\\hat{x} ...; a character LaTeX has no accent for: \\overset."""
+    content = tex(accent.childs[1])
+    name = ACCENT_TEX.get((accent.char, accent.side))
+    if name is None:
+        return '\\%sset{%s}{%s}' % (accent.side, accent.char, content)
+    return '\\%s{%s}' % (name, content)
+
+
+def element_tex(elem):
+    """A math element (alone in the text) in LaTeX, without the $."""
+    if isinstance(elem, MathGroup) and elem.pos is None:
+        return group_tex(elem)
+    if isinstance(elem, DisplayFormula):
+        return tex(elem.childs[1])
+    return tex(elem)
+
+
+# the import
 TOKEN = re.compile(r'\\[a-zA-Z]+|\\.|\s+|.', re.S)
 TAG = re.compile(r'\\tag\*?\{([^{}]*)\}')
 EQNO = re.compile(r'\\l?eqno\s*\(([^()\\]*)\)\s*$')  # (plain TeX's \tag)

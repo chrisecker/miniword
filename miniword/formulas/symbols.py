@@ -1,11 +1,18 @@
 """
 The commands Tab completes and Shift-Tab replaces in math
 (develnotes/math_group_concept.md): LaTeX names of characters; names of
-functions (formula.NAMES, set with the kind name); \\frac and \\sqrt
+functions (latex.NAMES, set with the kind name); \\frac and \\sqrt
 (commands.STRUCTURES).
 """
 
-from .formula import OPS, CHAR_TEX
+from .chars import OPS
+
+# characters the export writes as commands (as OPS): dots, spaces,
+# LaTeX's special characters
+CHAR_TEX = {'\u2026': 'ldots', '\u22ef': 'cdots', '\u22ee': 'vdots',
+            '\u22f1': 'ddots', '\u2009': ',', '\u205f': ':', '\u2004': ';',
+            '\u2003': 'quad', '\u2003\u2003': 'qquad',
+            '\\': 'backslash', **{char: char for char in '{}%#&$_'}}
 
 GREEK = {
     'alpha': 'α', 'beta': 'β', 'gamma': 'γ',
@@ -58,7 +65,7 @@ DELIMITER_SYMBOLS = {
     'lmoustache': '⎰', 'rmoustache': '⎱', 'arrowvert': '⏐',
     'Arrowvert': '‖', 'bracevert': '⎪'}
 
-# dots, spaces, special characters (formula.CHAR_TEX), \dots and the
+# dots, spaces, special characters (CHAR_TEX), \dots and the
 # spaces' names
 DOTS_SPACES = dict({name: chars for chars, name in CHAR_TEX.items()},
                    dots='…', thinspace='\u2009', medspace='\u205f',
