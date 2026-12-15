@@ -12,7 +12,7 @@ from ..mdelements.raw import RawIcon
 from .texels import UP, MathGroup, Fraction, Root, Fence, Enclose, Delimiter, \
     Kern, SIDE_CLASSES, Accent, WIDE, BRACES, STRETCHY, Matrix, column_align, \
     rules, is_modulus, GROUP_DEFAULTS, group_style, colored_runs, \
-    is_script, DISPLAY, MATHSTYLES
+    elements, is_script, DISPLAY, MATHSTYLES
 from .chars import C, math_font, const, OPS, INTEGRALS, SPACES, XARROWS, \
     char_class, fixed, gap, points
 from .boxes import AtomBox, SepBox, SpaceBox, RawBox, PlaceholderBox, \
@@ -58,6 +58,8 @@ def item_class(item, style=GROUP_DEFAULTS):
         return 'inner'
     if isinstance(item, Fence):
         return 'fence'  # (open to the left, close to the right)
+    if isinstance(item, Delimiter) and item.size == 'auto':
+        return 'middle'
     if isinstance(item, Delimiter):
         return SIDE_CLASSES[item.side]
     if isinstance(item, tuple):
@@ -125,13 +127,13 @@ def scale(level):
 
 
 def math_list(texel, style, device=None, level=0, foreign=None,
-              before=None):
+              before=None, middle=0):
     """The MathList of a formula's content texel at level (0: the
     formula, 1: an index ..., DISPLAY); style: the text style around the
     formula (its font_size); foreign(texel): the box of a texel that is
     no math element (None: a placeholder); before: the class of an atom
-    before it (aligned: x &= y). Above level 0 no medium and thick spaces
-    (TeX)."""
+    before it (aligned: x &= y); middle: the height of a \\middle|.
+    Above level 0 no medium and thick spaces (TeX)."""
     size = style['font_size'] * scale(level)
     atom_style = updated_style(style, {'font_size': size})
     mu = size / 18
@@ -211,7 +213,9 @@ def math_list(texel, style, device=None, level=0, foreign=None,
                     if stretched.width > box.width:
                         box = stretched
             elif isinstance(elem, Delimiter):
-                height = FENCE_SIZES[elem.size] * size
+                height = middle
+                if elem.size != 'auto':
+                    height = FENCE_SIZES[elem.size] * size
                 color = elem.style.get('color') \
                     or style.get('color', 'black')
                 sign = delimiter_sign(elem.char, height, size, device,
@@ -484,6 +488,10 @@ def fence_box(fence, style, device, level, foreign=None):
         height = FENCE_SIZES[fence.size] * size
     if fence.size == 'normal':
         height = 0
+    if any(isinstance(elem, Delimiter) and elem.size == 'auto'
+           for elem in elements(fence.childs[1])):  # (now as tall)
+        content = math_list(fence.childs[1], style, device, level, foreign,
+                            middle=height)
     left, right = [delimiter_sign(char, height, size, device,
                                   fence.size != 'normal',
                                   style.get('color', 'black'))
@@ -577,19 +585,28 @@ def enclose_box(enclose, style, device, level, foreign=None):
 
 
 def matrix_box(matrix, style, device, level, foreign=None):
-    """The cells in text style (aligned: display style); columns as wide
-    as their widest cell, 1 em between them (TeX: 2 \\arraycolsep;
-    aligned: none within a pair, 2 em between pairs); rows at least as
-    tall as TeX's strut (aligned: 0.3 em more between them, \\jot);
-    centred on the math axis (\\vcenter). Lines between columns in the
-    middle of the gap, outside 0.5 em off; as thick as a fraction's
-    rule."""
+    """The cells in text style (aligned, display: display style; small:
+    script style); columns as wide as their widest cell, 1 em between
+    them (TeX: 2 \\arraycolsep; aligned: none within a pair, 2 em between
+    pairs; small: 5 mu, 3 mu outside); rows at least as tall as TeX's
+    strut (aligned, display: 0.3 em more between them, \\jot; small:
+    0.6 em); centred on the math axis (\\vcenter). Lines between columns
+    in the middle of the gap, outside 0.5 em off; as thick as a
+    fraction's rule."""
     size = style['font_size'] * scale(level)
     n = matrix.ncols
     aligned = matrix.kind == 'aligned'
     inner = max(level, 0)  # (TeX: an array's cells in text style)
-    if aligned and level <= 0:
-        inner = DISPLAY
+    column_gap, row_gap, margin = size, 0, 0
+    strut = 0.84 * size, 0.36 * size
+    if matrix.kind in ('aligned', 'display'):
+        row_gap = 0.3 * size
+        if level <= 0:
+            inner = DISPLAY
+    elif matrix.kind == 'small':  # (amsmath's smallmatrix)
+        inner += 1
+        column_gap, row_gap, margin = 5 / 18 * size, 0.15 * size, size / 6
+        strut = 0.45 * size, 0
     boxes = []
     for k, cell in enumerate(matrix.childs[1::2]):
         before = 'ord' if aligned and k % n % 2 else None  # (x &= y)
@@ -599,21 +616,21 @@ def matrix_box(matrix, style, device, level, foreign=None):
               for c in range(n)]
     vlines = rules(matrix.vlines, n)
     hlines = rules(matrix.hlines, len(rows))
-    xs, x = [], 0.5 * size * (vlines[0] != ' ')
+    xs, x = [], margin + 0.5 * size * (vlines[0] != ' ')
     for c in range(n):
         xs.append(x)
-        gap = size
+        gap = column_gap
         if aligned:
             gap = 2 * size * (c % 2)
         x += widths[c] + gap
-    right = xs[-1] + widths[-1] + 0.5 * size * (vlines[-1] != ' ')
+    right = xs[-1] + widths[-1] + margin + 0.5 * size * (vlines[-1] != ' ')
     lines, bottoms, y = [], [], 0  # the rows' baselines, bottoms
     for row in rows:
-        if aligned and lines:
-            y += 0.3 * size
-        y += max([box.height for box in row] + [0.84 * size])
+        if lines:
+            y += row_gap
+        y += max([box.height for box in row] + [strut[0]])
         lines.append(y)
-        y += max([box.depth for box in row] + [0.36 * size])
+        y += max([box.depth for box in row] + [strut[1]])
         bottoms.append(y)
     top = const('AXIS_HEIGHT', size) + y / 2  # (above the baseline)
     part_size = style['font_size'] * scale(inner)

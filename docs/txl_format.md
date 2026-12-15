@@ -476,11 +476,12 @@ square root, or a root with a degree.
 
 **`DELIM("char", {size=…, side=…})`**: a bracket of a fixed height
 alone, without content, inside a formula: LaTeX `\big/` or the bar in
-`\bigl\{x \bigm| x>0\bigr\}`.
+`\bigl\{x \bigm| x>0\bigr\}`; or with the size `"auto"` as tall as the
+`Fence` it stands directly in: the bar in `\left(a \middle| b\right)`.
 
 | Parameter | Default | Description |
 | --------- | ------- | ----------- |
-| `size`    | `"big"` | `"big"`, `"Big"`, `"bigg"`, `"Bigg"` |
+| `size`    | `"big"` | `"big"`, `"Big"`, `"bigg"`, `"Bigg"`, `"auto"` (`\middle`) |
 | `side`    | `""`    | `""` (an ordinary character, `\big`), `"l"` opening (`\bigl`), `"r"` closing (`\bigr`), `"m"` a relation (`\bigm`); it sets the spacing |
 
 **`KERN("length", {command=…})`**: a space of a length, also negative,
@@ -518,7 +519,7 @@ columns, row by row, `ncols` cells a row (LaTeX `\begin{matrix}`,
 | --------- | ---------- | ----------- |
 | `ncols`   | `1`        | Cells in a row |
 | `align`   | `""`       | One letter per column: `l`, `c`, `r`; columns not given are centred (`aligned`: right and left by turns) |
-| `kind`    | `"matrix"` | `"matrix"`: a gap between the columns; `"aligned"`: pairs of columns without a gap inside the pair (`x &= y`), in display style |
+| `kind`    | `"matrix"` | `"matrix"`: a gap between the columns; `"aligned"`: pairs of columns without a gap inside the pair (`x &= y`), in display style; `"display"`: as `"matrix"`, the cells in display style (LaTeX `dcases`); `"small"`: the cells in the size of an index, close together (`smallmatrix`) |
 | `vlines`  | `""`       | The lines left of, between and right of the columns, one character each: space none, `\|` solid, `:` dashed (LaTeX `\begin{array}{\|c:c\|}`) |
 | `hlines`  | `""`       | The lines over, between and under the rows, likewise: space none, `-` solid (`\hline`), `:` dashed (`\hdashline`) |
 

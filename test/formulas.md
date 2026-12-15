@@ -54,6 +54,10 @@ Letter styles: $\mathcal{L}≠\mathscr{L},\ \boldsymbol{\mathfrak{g}},\ \boldsym
 
 Modulo: $a\bmod n=b,\ x^{a\bmod b}$ and $$a≡b\pmod{n}$$
 
+A bar in brackets: $$\left\{\frac{a}{b}\,\middle|\,b≠0\right\}$$ and a small matrix: $\left(\begin{smallmatrix}a & b \\ c & d\end{smallmatrix}\right)$
+
+Cases in display style: $$f=\begin{dcases}\frac{1}{x} & x≠0 \\ \sum_{k}a_{k} & x=0\end{dcases}$$
+
 - In a list: $\sqrt{2}$
 - And $a_{i}^{2}$
 

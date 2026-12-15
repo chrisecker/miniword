@@ -90,10 +90,11 @@ def char_tex(chars):
     return chars
 
 
-def tex(texel):
+def tex(texel, middle=False):
     """texel (a formula's content) in LaTeX: x_{i}^{2}, x^{a^{b}},
     \\sin x; limits: \\sum\\limits_{k} after an operator, else
-    \\overset{a}{x}; prescripts: {}_{a}^{b}x."""
+    \\overset{a}{x}; prescripts: {}_{a}^{b}x. middle: directly in \\left
+    ... \\right, the only place for \\middle."""
     result = ''
     start = 0  # where the base begins in result
     op = False  # is the base a large operator?
@@ -166,6 +167,10 @@ def tex(texel):
             text = '\\hspace{%s}' % item.length
         elif isinstance(item, Kern):
             text = '\\%s%s' % (item.command, item.length)
+        elif isinstance(item, Delimiter) and item.size == 'auto':
+            text = char_tex(item.char)
+            if middle:
+                text = '\\middle' + delimiter_tex(item.char)
         elif isinstance(item, Delimiter):
             text = '\\%s%s%s' % (item.size, item.side,
                                  delimiter_tex(item.char))
@@ -266,7 +271,7 @@ def fence_tex(fence):
     if fraction:
         return '\\binom{%s}{%s}' % (tex(fraction.childs[1]),
                                     tex(fraction.childs[3]))
-    content = tex(fence.childs[1])
+    content = tex(fence.childs[1], fence.size == 'auto')
     if is_modulus(fence) and content.startswith('\\bmod'):  # (no color)
         return '\\pmod{%s}' % content[len('\\bmod'):].lstrip()
     if fence.size == 'normal':
@@ -285,7 +290,7 @@ def matrix_tex(matrix, brackets=None):
     n = matrix.ncols
     columns = ''.join(column_align(matrix, k) for k in range(n))
     align = matrix.align
-    if matrix.kind == 'matrix':  # (all c: '', as in ENVIRONMENTS)
+    if matrix.kind != 'aligned':  # (all c: '', as in ENVIRONMENTS)
         align = columns
         if set(align) == {'c'}:
             align = ''
@@ -301,6 +306,9 @@ def matrix_tex(matrix, brackets=None):
     if names:
         name, spec = names[0], ''
     cells = [tex(cell) for cell in matrix.childs[1::2]]
+    if not names and matrix.kind in CELL_STYLES:
+        cells = [cell and tex_join(CELL_STYLES[matrix.kind], cell)
+                 for cell in cells]
     rows = [' & '.join(cells[k:k + n]) for k in range(0, len(cells), n)]
     hlines = rules(matrix.hlines, len(rows))
     rows = [HLINES.get(line, '') + row for line, row in zip(hlines, rows)]
@@ -310,6 +318,8 @@ def matrix_tex(matrix, brackets=None):
                                           name)
 
 
+# the style of the cells of a Matrix's kind, written in an array
+CELL_STYLES = {'display': '\\displaystyle', 'small': '\\scriptstyle'}
 # a Matrix's lines between rows: their LaTeX
 HLINES = {'-': '\\hline ', ':': '\\hdashline '}
 
@@ -742,6 +752,8 @@ def parse_list(tokens, ends, spaces=False):
             inner = parse_list(tokens, ('\\right',))
             take(tokens)
             add(Fence(content(inner), left, delimiter(tokens)))
+        elif token == '\\middle':
+            add(Delimiter(delimiter(tokens), 'auto'))
         elif token[1:] in SIZES or token[1:-1] in SIZES \
                 and token[-1] in 'lrm':
             size = token[1:].rstrip('lrm')

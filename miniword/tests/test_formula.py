@@ -3115,3 +3115,61 @@ def test_M_106():
     assert gaps('a\\bmod-n', 0) == [5, 5, 0]
     assert gaps('a\\pmod{n}', 0) == [8]
     assert gaps('a\\pmod{n}', DISPLAY) == [18]
+
+
+def test_M_107():
+    "M-107: \\middle| (Delimiter of size auto): as tall as the brackets it "
+    "stands directly in, elsewhere the plain character; dcases, drcases "
+    "(Matrix of kind display) and smallmatrix (small): the cells in "
+    "display and script style; all kept in the TXL file"
+    from ..formulas.latex import formula
+    from ..formulas.layout import math_list
+    from ..formulas.texels import Delimiter, Fence, Matrix
+    from ..io.txlio import dumps, loads
+    from ..textmodel.textmodel import TextModel
+    bar = Delimiter('|', 'auto')
+    small = '\\begin{smallmatrix}a & b \\\\ c & d\\end{smallmatrix}'
+    for texel, tex in [
+            (formula('\\left(\\frac{a}{b}\\middle|c\\right)'),
+             '\\left(\\frac{a}{b}\\middle|c\\right)'),
+            (formula('\\left\\{a\\middle\\rangle b\\middle/c\\right]'),
+             '\\left\\{a\\middle\\rangle b\\middle/c\\right]'),
+            (MathGroup(Group([Text('a'), bar, Text('b')])), 'a|b'),
+            (MathGroup(Fence(Group([Text('a'), bar]), size='big')),
+             '\\bigl(a|\\bigr)'),
+            (formula(small), small),
+            (formula('\\left(%s\\right)' % small),
+             '\\left(%s\\right)' % small),
+            (formula('\\begin{dcases}a&b\\end{dcases}'),
+             '\\begin{dcases}a & b\\end{dcases}'),
+            (formula('\\begin{drcases}a&b\\end{drcases}'),
+             '\\begin{drcases}a & b\\end{drcases}'),
+            (MathGroup(Matrix([Text('a'), None], 2, 'lr', 'display')),
+             '\\begin{array}{lr}\\displaystyle a & \\end{array}')]:
+        assert group_tex(texel) == tex, tex
+        model = TextModel()
+        model.texel = Group([texel, NL])
+        assert group_tex(loads(dumps(model))[0].texel.childs[0]) == tex
+
+    def boxes(source, level=0):
+        return math_list(formula(source).childs[1], Style(font_size=18),
+                         None, level).items
+    for content in ('\\frac{a}{b}', '\\frac{\\frac{a}{b}}{\\frac{c}{d}}'):
+        (fence, _, _), = boxes('\\left(%s\\middle|c\\right|' % content)
+        inner, _, _ = fence.items[1]
+        middle, _, _ = inner.items[1]
+        right, _, _ = fence.marks[1]
+        assert abs(middle.height + middle.depth
+                   - right.height - right.depth) < 1e-6
+        assert abs(middle.height - right.height) < 1e-6
+    minus = boxes('\\left(a\\middle|-b\\right)')[0][0].items[1][0].items
+    (bar, x1, _), (sign, x2, _), (b, x3, _) = minus[1:]
+    assert abs(x2 - x1 - bar.width) < 1e-6  # (a sign: no gaps)
+    assert abs(x3 - x2 - sign.width) < 1e-6
+
+    def size_of(name, text):  # of the first cell's letter
+        (box, _, _), = boxes('\\begin{%s}%s\\end{%s}' % (name, text, name))
+        return [b for b in all_atoms(box) if b.char == 'a'][0].size
+    assert size_of('matrix', 'a') == 18 > size_of('smallmatrix', 'a')
+    assert size_of('matrix', '\\frac{a}{b}') \
+        < size_of('dcases', '\\frac{a}{b}') == 18

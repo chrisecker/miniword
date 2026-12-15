@@ -133,7 +133,8 @@ ENCLOSURES = ('boxed', 'cancel', 'bcancel', 'xcancel', 'phantom',
 class Delimiter(Single):
     """A bracket of a fixed size (big ...) alone, no content: TeX's \\big/
     (side ''), \\bigl( (l), \\bigr) (r), \\bigm| (m); the side gives
-    its spacing."""
+    its spacing. Size auto: \\middle|, as tall as the Fence it stands
+    directly in (elsewhere the plain character)."""
     text = '\ufffc'
 
     def __init__(self, char='|', size='big', side='', style=None):
@@ -205,9 +206,10 @@ class Matrix(Container):
     """Cells in rows and columns (\\begin{matrix}, aligned ...): [NL,
     cell, NL, cell ... NL], row by row, ncols cells a row; align: l, c or
     r per column (see column_align); kind: matrix (a gap between the
-    columns) or aligned (pairs of columns, display style); vlines,
-    hlines: the lines at the boundaries of the columns, rows (see rules).
-    Brackets are a Fence around it."""
+    columns), display (the same, the cells in display style), small (in
+    an index's size, close together) or aligned (pairs of columns,
+    display style); vlines, hlines: the lines at the boundaries of the
+    columns, rows (see rules). Brackets are a Fence around it."""
 
     def __init__(self, cells=(None,), ncols=1, align='', kind='matrix',
                  vlines='', hlines=''):
@@ -249,6 +251,9 @@ ENVIRONMENTS = {'matrix': ('matrix', '', None),
                 'Vmatrix': ('matrix', '', ('\u2016', '\u2016')),
                 'cases': ('matrix', 'll', ('{', '')),
                 'rcases': ('matrix', 'll', ('', '}')),
+                'dcases': ('display', 'll', ('{', '')),
+                'drcases': ('display', 'll', ('', '}')),
+                'smallmatrix': ('small', '', None),
                 'aligned': ('aligned', '', None),
                 'split': ('aligned', '', None),  # (written as aligned)
                 'gathered': ('aligned', 'c', None)}
