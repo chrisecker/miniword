@@ -452,7 +452,7 @@ it a group, or with `pos` an index of the atom before it.
 | ----------- | ------- | ----------- |
 | `pos`       | —       | `"sup"`, `"sub"` (right), `"over"`, `"under"` (above, below), `"presup"`, `"presub"` (left) |
 | `kind`      | —       | `"variable"` (each character an atom), `"name"` (one operator, upright, e.g. `sin`), `"text"` (text in the text font, as LaTeX `\text`) |
-| `variant`   | —       | Letter style: `"normal"`, `"italic"`, `"bold"`, `"bold-italic"`, `"double-struck"`, `"script"`, `"fraktur"`, `"sans-serif"`, `"monospace"` |
+| `variant`   | —       | Letter style: `"normal"`, `"italic"`, `"bold"`, `"bold-italic"`, `"double-struck"`, `"script"` (LaTeX `\mathcal`), `"roundhand"` (`\mathscr`), `"fraktur"`, `"sans-serif"`, `"sans-serif-italic"`, `"monospace"`; bold: `"bold-script"`, `"bold-roundhand"`, `"bold-fraktur"`, `"bold-sans-serif"`, `"sans-serif-bold-italic"` (LaTeX `\boldsymbol{\mathfrak{…}}`) |
 | `mathstyle` | —       | Size level of the content, as LaTeX `\displaystyle` etc.: `"display"`, `"text"`, `"script"`, `"scriptscript"` |
 | `limits`    | —       | Where the indices after the group go in a displayed formula: `limits` (true) over and under it (LaTeX `\operatorname*`), `limits=False` beside it (`\nolimits`); not set: over and under names such as `lim`, else beside |
 

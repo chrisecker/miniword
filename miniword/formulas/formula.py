@@ -372,8 +372,13 @@ LIMIT_NAMES = set('lim liminf limsup max min sup inf det gcd Pr'.split())
 # the LaTeX commands of the variants
 VARIANT_TEX = {'normal': 'mathrm', 'italic': 'mathit', 'bold': 'mathbf',
                'bold-italic': 'boldsymbol', 'double-struck': 'mathbb',
-               'script': 'mathcal', 'fraktur': 'mathfrak',
-               'sans-serif': 'mathsf', 'monospace': 'mathtt'}
+               'script': 'mathcal', 'roundhand': 'mathscr',
+               'fraktur': 'mathfrak', 'sans-serif': 'mathsf',
+               'sans-serif-italic': 'mathsfit', 'monospace': 'mathtt'}
+# the bold forms: LaTeX \boldsymbol{\mathfrak{...}} (its bold math fonts)
+BOLD_VARIANTS = {'bold-script': 'script', 'bold-roundhand': 'roundhand',
+                 'bold-fraktur': 'fraktur', 'bold-sans-serif': 'sans-serif',
+                 'sans-serif-bold-italic': 'sans-serif-italic'}
 
 
 # large operators: their LaTeX commands
@@ -422,7 +427,10 @@ def group_tex(group):
         text = '\\operatorname*{%s}' % text
     elif group.kind == 'name':
         text = '\\operatorname{%s}' % text
-    if group.variant in VARIANT_TEX:
+    if group.variant in BOLD_VARIANTS:
+        text = '\\boldsymbol{\\%s{%s}}' % (
+            VARIANT_TEX[BOLD_VARIANTS[group.variant]], text)
+    elif group.variant in VARIANT_TEX:
         text = '\\%s{%s}' % (VARIANT_TEX[group.variant], text)
     if group.limits is False:  # (after \mathbf{...}: else lost)
         text += '\\nolimits'
@@ -437,7 +445,8 @@ def has_command(group):
         return False  # (\displaystyle: up to the closing brace)
     if group.limits is False:
         return True  # (\sum\nolimits: no braces, else no operator)
-    return group.kind in ('name', 'text') or group.variant in VARIANT_TEX
+    return group.kind in ('name', 'text') or group.variant in VARIANT_TEX \
+        or group.variant in BOLD_VARIANTS
 
 
 def char_tex(chars):
@@ -780,13 +789,23 @@ LATIN = {'bold': (0x1D400, 0x1D41A, 0x1D7CE),
          'italic': (0x1D434, 0x1D44E, None),
          'bold-italic': (0x1D468, 0x1D482, None),
          'script': (0x1D49C, 0x1D4B6, None),
+         'bold-script': (0x1D4D0, 0x1D4EA, None),
          'fraktur': (0x1D504, 0x1D51E, None),
          'double-struck': (0x1D538, 0x1D552, 0x1D7D8),
+         'bold-fraktur': (0x1D56C, 0x1D586, None),
          'sans-serif': (0x1D5A0, 0x1D5BA, 0x1D7E2),
+         'bold-sans-serif': (0x1D5D4, 0x1D5EE, 0x1D7EC),
+         'sans-serif-italic': (0x1D608, 0x1D622, None),
+         'sans-serif-bold-italic': (0x1D63C, 0x1D656, None),
          'monospace': (0x1D670, 0x1D68A, 0x1D7F6)}
 # ... Greek: Α, α ...
 GREEK = {'bold': (0x1D6A8, 0x1D6C2), 'italic': (0x1D6E2, 0x1D6FC),
-         'bold-italic': (0x1D71C, 0x1D736)}
+         'bold-italic': (0x1D71C, 0x1D736),
+         'bold-sans-serif': (0x1D756, 0x1D770),
+         'sans-serif-bold-italic': (0x1D790, 0x1D7AA)}
+# no characters of their own: script's in the math font's stylistic set 1
+# (STIX Two Math: its script is chancery, \mathcal; ss01 roundhand, \mathscr)
+ROUNDHAND = {'roundhand': 'script', 'bold-roundhand': 'bold-script'}
 # ... and the holes, in Letterlike Symbols
 HOLES = {('italic', 'h'): 0x210E}
 for variant, chars, codes in (
@@ -807,6 +826,7 @@ def math_char(char, variant='auto'):
     letters and small Greek ones italic, others upright (TeX). A hyphen
     is the minus sign."""
     c = ord(char)
+    variant = ROUNDHAND.get(variant, variant)
     if char == '-':
         return 0x2212
     small_greek = 0x3B1 <= c <= 0x3C9 or char in GREEK_SYMBOLS
@@ -830,6 +850,15 @@ def math_char(char, variant='auto'):
     if small and small_greek:
         return small + c - 0x3B1
     return c
+
+
+def stylistic_glyph(code):
+    """The glyph of a character in the math font's stylistic set 1."""
+    buffer = hb.Buffer()
+    buffer.add_codepoints([code])
+    buffer.guess_segment_properties()
+    hb.shape(math_font(), buffer, {'ss01': True})
+    return buffer.glyph_infos[0].codepoint
 
 
 class MathBox(SingleBox):
@@ -858,7 +887,10 @@ class AtomBox(MathBox):
             self.device = device
         font = math_font()
         self.char, self.cls, self.size, self.color = char, cls, size, color
-        self.gid = font.get_nominal_glyph(math_char(char, variant)) or 0
+        code = math_char(char, variant)
+        self.gid = font.get_nominal_glyph(code) or 0
+        if variant in ROUNDHAND and code != ord(char):
+            self.gid = stylistic_glyph(code)
         if char in OPS and large:  # the first variant tall enough (TeX)
             least = font.get_math_constant(C.DISPLAY_OPERATOR_MIN_HEIGHT)
             for found in font.get_math_glyph_variants(self.gid, 'TTB'):

@@ -3002,3 +3002,35 @@ def test_M_104():
     loose, _ = formula_box_of(formula('a\\kern2pt b'))  # (TeX's pt)
     assert abs(loose.width - box.width - 2 * 72 / 72.27
                - 3 / 18 * a.size) < 1e-6
+
+
+def test_M_105():
+    "M-105: more variants: roundhand (\\mathscr; the script characters in "
+    "the font's stylistic set 1), sans-serif italic (\\mathsfit), the bold "
+    "forms (\\boldsymbol{\\mathfrak{...}}); \\bm and \\pmb as \\boldsymbol"
+    from ..formulas.latex import formula
+    from ..formulas.formula import math_char, AtomBox, math_font
+    for char, variant, code in [
+            ('A', 'bold-script', 0x1D4D0), ('A', 'bold-fraktur', 0x1D56C),
+            ('x', 'bold-sans-serif', 0x1D605), ('1', 'bold-sans-serif',
+                                                0x1D7ED),
+            ('α', 'bold-sans-serif', 0x1D770), ('x', 'sans-serif-italic',
+                                                0x1D639),
+            ('α', 'sans-serif-bold-italic', 0x1D7AA),
+            ('B', 'roundhand', 0x212C)]:
+        assert math_char(char, variant) == code, (char, variant)
+    font = math_font()
+    for variant, alternate in [('script', False), ('roundhand', True),
+                               ('bold-roundhand', True)]:
+        name = font.glyph_to_string(AtomBox('A', 'ord', 10,
+                                            variant=variant).gid)
+        assert name.endswith('.ss01') == alternate, name
+    for source in ('\\mathcal{A}+\\mathscr{A}', '\\mathsfit{x}',
+                   '\\boldsymbol{\\mathfrak{A}}', '\\boldsymbol{\\mathscr{L}}',
+                   '\\boldsymbol{\\mathsfit{x}}'):
+        assert formula(source).tex == source, source
+    assert formula('\\bm{\\mathsf{x}}').tex == '\\boldsymbol{\\mathsf{x}}'
+    assert formula('\\pmb{x}').tex == '\\boldsymbol{x}'
+    assert formula('\\mathbf{\\mathfrak{A}}').tex == '\\mathfrak{A}'  # (LaTeX)
+    assert formula('\\boldsymbol{\\mathrm{x}}').tex == '\\mathbf{x}'
+    assert formula('\\bm{\\mathit{x}}').tex == '\\boldsymbol{x}'

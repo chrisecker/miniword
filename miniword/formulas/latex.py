@@ -12,8 +12,8 @@ from ..textmodel.texeltree import Text, grouped, length
 from ..textmodel.styles import set_properties
 from .formula import MathGroup, Fraction, Root, Fence, Accent, \
     Enclose, ENCLOSURES, Delimiter, Matrix, DisplayFormula, NAMES, \
-    VARIANT_TEX, MATHSTYLES, DELIMITER_TEX, ACCENTS, ENVIRONMENTS, XARROWS, \
-    is_script, points, Kern, NEG_SPACES, KERNS
+    VARIANT_TEX, BOLD_VARIANTS, MATHSTYLES, DELIMITER_TEX, ACCENTS, \
+    ENVIRONMENTS, XARROWS, is_script, points, Kern, NEG_SPACES, KERNS
 from .symbols import SYMBOLS, DOTS_SPACES
 from ..mdelements.raw import RawIcon
 
@@ -22,6 +22,10 @@ TAG = re.compile(r'\\tag\*?\{([^{}]*)\}')
 EQNO = re.compile(r'\\l?eqno\s*\(([^()\\]*)\)\s*$')  # (plain TeX's \tag)
 VARIANTS = {'\\' + command: variant for variant, command
             in VARIANT_TEX.items()}
+VARIANTS.update({'\\bm': 'bold-italic', '\\pmb': 'bold-italic'})
+# \boldsymbol{\mathfrak{...}}: the variant in it made bold
+BOLD_FORMS = {'normal': 'bold', 'italic': 'bold-italic',
+              **{variant: bold for bold, variant in BOLD_VARIANTS.items()}}
 STYLES = {'\\%sstyle' % name: name for name in MATHSTYLES}
 # plain TeX's fonts (up to the end of the group): their variant
 FONTS = {'\\rm': 'normal', '\\bf': 'bold', '\\it': 'italic',
@@ -499,7 +503,13 @@ def parse_list(tokens, ends, spaces=False):
         elif token[1:] in NAMES:
             add(MathGroup(Text(token[1:]), kind='name'))
         elif token in VARIANTS:
-            add(group(argument(tokens), variant=VARIANTS[token]))
+            arg = argument(tokens)
+            inner = arg[0] if len(arg) == 1 else None
+            if VARIANTS[token] == 'bold-italic' \
+                    and isinstance(inner, MathGroup) \
+                    and inner.variant in BOLD_FORMS:  # \bm{\mathfrak{A}}
+                inner.variant = BOLD_FORMS[inner.variant]
+            add(group(arg, variant=VARIANTS[token]))
         elif token[1:] in SYMBOLS:
             add(SYMBOLS[token[1:]])
         elif token in DELIMITERS and token != '.':  # \{, \langle ...
