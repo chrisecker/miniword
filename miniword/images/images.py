@@ -294,10 +294,6 @@ class ImageBox(Box):
     def draw(self, x, y, gc):
         self.device.draw_bitmap(self.bitmap, x, y, self.width, self.height, gc)
 
-    def draw_selection(self, i1, i2, x, y, gc):
-        if i1 < 1 and i2 > 0:
-            self.device.invert_rect(x, y, self.width, self.height, gc)
-
     def get_index(self, x, y):
         return 0
 
@@ -324,10 +320,6 @@ class ErrorPlaceholderBox(Box):
         if self.label:
             self.device.set_style(dict(font_size=8, color='#606060'), gc)
             self.device.draw_text(self.label, x + 4, y + 4, gc)
-
-    def draw_selection(self, i1, i2, x, y, gc):
-        if i1 < 1 and i2 > 0:
-            self.device.invert_rect(x, y, self.width, self.height, gc)
 
     def get_index(self, x, y):
         return 0

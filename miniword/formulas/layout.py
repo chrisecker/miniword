@@ -15,9 +15,10 @@ from .texels import UP, MathGroup, Fraction, Root, Fence, Enclose, Delimiter, \
     elements, is_script, DISPLAY, MATHSTYLES
 from .chars import C, math_font, const, OPS, INTEGRALS, SPACES, XARROWS, \
     char_class, fixed, gap, points
-from .boxes import AtomBox, SepBox, SpaceBox, RawBox, PlaceholderBox, \
-    MathList, IndexBox, FormulaBox, ScriptBox, BarBox, StrokeBox, SignBox, \
-    ElementBox, place_over, place_under, SignAtomBox, DisplayBox
+from .boxes import AtomBox, SepBox, SpaceBox, RawBox, NameBox, \
+    PlaceholderBox, MathList, IndexBox, FormulaBox, ScriptBox, BarBox, \
+    StrokeBox, SignBox, ElementBox, place_over, place_under, SignAtomBox, \
+    DisplayBox
 
 # those with limits in display style (LaTeX)
 LIMIT_NAMES = set('lim liminf limsup max min sup inf det gcd Pr'.split())
@@ -95,8 +96,8 @@ def atom_box(props, text, cls, style, device=None, large=False):
         return AtomBox(text, cls, size, device, variant, large, color)
     if variant == 'auto':
         variant = 'normal'
-    return HBox([AtomBox(char, cls, size, device, variant, color=color)
-                 for char in text], device)
+    return NameBox([AtomBox(char, cls, size, device, variant, color=color)
+                    for char in text], device)
 
 
 def foreign_box(texel, size, device=None, foreign=None):

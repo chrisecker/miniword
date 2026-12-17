@@ -104,6 +104,14 @@ class RawBox(MathBox):
         self.text.draw(x, y, gc)
 
 
+class NameBox(HBox):
+    """A name's characters (sin)."""
+
+    def selected_span(self, i1, i2):
+        widths = [box.width for box in self.childs]
+        return sum(widths[:max(0, i1)]), sum(widths[:i2])
+
+
 class PlaceholderBox(Box):
     """An empty place: a frame, no index."""
 
@@ -144,6 +152,15 @@ class MathList(Box):
             top = y + self.height - shift - box.height
             yield j, j + len(box), x + dx, top, box
             j += len(box)
+
+    def draw_selection(self, i1, i2, x, y, gc):
+        """A band as tall as the content, at least as the cursor."""
+        top, bottom = y, y + self.height + self.depth
+        for _, _, x1, y1, box in self.iter_boxes(0, x, y):
+            if isinstance(box, MathBox):
+                rect = box.get_cursorrect(0, x1, y1, None)
+                top, bottom = min(top, rect.y1), max(bottom, rect.y2)
+        self.draw_band(i1, i2, x, y, top, bottom, gc)
 
     def get_index(self, x, y):
         """The index in the box nearest to (x, y)."""
@@ -373,6 +390,9 @@ class ElementBox(MathList):
 
     def can_leftappend(self):
         return False
+
+    def draw_selection(self, i1, i2, x, y, gc):
+        Box.draw_selection(self, i1, i2, x, y, gc)  # (no band)
 
     def draw(self, x, y, gc):
         if not self.hidden:

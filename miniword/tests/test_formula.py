@@ -3244,3 +3244,35 @@ def test_M_110():
             ('\\underset{d}{}b', '\\underset{d}{}b')]:
         assert group_tex(formula(source)) == back, source
         assert group_tex(formula(back)) == back, back
+
+
+def test_M_111():
+    "M-111: the selection is one band, as tall as the line; inside a "
+    "formula as its content, with a root's sign, at least as the cursor"
+    from ..formulas.latex import formula
+    from ..formulas.layout import formula_box
+    from ..layout.boxes import Row, TextBox
+    from ..layout.testdevice import TESTDEVICE
+    rects = []
+
+    class Device(type(TESTDEVICE)):
+        def invert_rect(self, *args):
+            rects.append(args[:4])
+
+    device, style = Device(), Style(font_size=20)
+    box = formula_box(formula('a+\\sqrt{xy}'), style, device)
+    row = Row([TextBox('ab', style, device), box,
+               TextBox('cd', style, device)], device)
+    root, x, _ = box.childs[1].items[2]
+    letter = root.items[1][0].items[0][0]
+    cursor = letter.get_cursorrect(0, 0, 0, None)
+    for i1, i2, left, width, least in [
+            (1, len(row) - 1, 1, box.width + 2, row.height + row.depth),
+            (5, 5 + len(root), 2 + box.childs[0].width + x, root.width,
+             root.height + root.depth),
+            (6, 7, None, letter.width, cursor.y2 - cursor.y1)]:
+        rects.clear()
+        row.draw_selection(i1, i2, 0, 0, None)
+        (x1, _, w, h), = rects
+        assert left is None or abs(x1 - left) < 1e-6
+        assert abs(w - width) < 1e-6 and h > least - 1e-6

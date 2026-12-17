@@ -241,6 +241,27 @@ class Box:
             if i1 < j2 and j1< i2 and child.visible(x1, y1, dc):
                 child.draw_selection(i1-j1, i2-j1, x1, y1, dc)
 
+    def selected_span(self, i1, i2):
+        """(x1, x2) of the selection in the box; None: the box draws it."""
+        if i1 <= 0 and i2 >= len(self):
+            return 0, self.width
+        return None
+
+    def draw_band(self, i1, i2, x, y, top, bottom, dc):
+        """The selection in a line of boxes as one band, also over what has
+        no index (a root's sign)."""
+        edges = []
+        for j1, j2, x1, y1, child in self.iter_boxes(0, x, y):
+            if i1 < j2 and j1 < i2:
+                span = child.selected_span(i1 - j1, i2 - j1)
+                if span is None:
+                    child.draw_selection(i1 - j1, i2 - j1, x1, y1, dc)
+                else:
+                    edges += [x1 + span[0], x1 + span[1]]
+        if edges:
+            self.device.invert_rect(min(edges), top, max(edges) - min(edges),
+                                    bottom - top, dc)
+
     def draw_cursor(self, i, x0, y0, dc, style):
         """Draws the cursor."""
         child, j, x1, y1 = self.responding_child(i, x0, y0)
@@ -362,13 +383,10 @@ class _TextBoxBase(Box):
         self.device.set_style(self.style, dc)
         self.device.draw_text(self.text, x, y, dc)
 
-    def draw_selection(self, i1, i2, x, y, dc):
-        measure = self.measure
+    def selected_span(self, i1, i2):
         i1 = max(0, i1)
         i2 = min(len(self.text), i2)
-        x1 = x+measure(self.text[:i1])[0]
-        x2 = x+measure(self.text[:i2])[0]
-        self.device.invert_rect(x1, y, x2-x1, self.height+self.depth, dc)
+        return self.measure(self.text[:i1])[0], self.measure(self.text[:i2])[0]
 
     def get_rect(self, i, x0, y0):
         text = self.text
@@ -427,11 +445,10 @@ class NewlineBox(_TextBoxBase):
     def __repr__(self):
         return 'NL'
 
-    def draw_selection(self, i1, i2, x, y, dc):
+    def selected_span(self, i1, i2):
         # A selected paragraph end is marked a space wide; the newline
         # character itself may measure as a wide replacement glyph.
-        w = self.measure(' ')[0]
-        self.device.invert_rect(x, y, w, self.height + self.depth, dc)
+        return 0, self.measure(' ')[0]
 
     def get_index(self, x, y):
         # The _TextBoxBase would return index 1 for x>0 which does not
@@ -608,6 +625,9 @@ class Row(Box):
             x  += child.width
             j1  = j2
 
+    def draw_selection(self, i1, i2, x, y, dc):
+        self.draw_band(i1, i2, x, y, y, y + self.height + self.depth, dc)
+
     def set_marker(self, marker, offset, style):
         self.marker = marker
         self.offset = offset
@@ -699,11 +719,6 @@ class SingleBox(Box):
 
     def __len__(self):
         return 1
-
-    def draw_selection(self, i1, i2, x, y, gc):
-        if i1 < 1 and i2 > 0:
-            self.device.invert_rect(x, y, self.width,
-                                    self.height + self.depth, gc)
 
     def get_index(self, x, y):
         return 0 if x < self.width / 2 else 1
