@@ -141,6 +141,7 @@ def math_list(texel, style, device=None, level=0, foreign=None,
     end = 0  # the right edge so far
     prev = before  # the class of the atom before
     base, base_x = Box(), 0  # the atom before
+    left = 0  # where it and its prescripts and limits begin
     base_k = 0  # its place in items
     base_limits = False  # are its sup and sub over and under it?
     # its prescripts: the width of the columns before the last, of the
@@ -150,6 +151,15 @@ def math_list(texel, style, device=None, level=0, foreign=None,
     start = 0  # where its sup and sub begin
     stacked = False
     breaks = []  # (see MathList)
+
+    def move_base(delta):  # to the right, with all set at it so far
+        nonlocal base_x, start, end
+        items[base_k:] = [(b, x + delta, shift)
+                          for b, x, shift in items[base_k:]]
+        base_x += delta
+        start += delta
+        end += delta
+
     found = list(atoms(texel, style))
     atom_classes = iter(fixed([before] + [item_class(item, style)
                                           for item in found
@@ -230,7 +240,7 @@ def math_list(texel, style, device=None, level=0, foreign=None,
             base_k = len(items)
             items.append((box, x, 0))
             end, prev = x + box.width, cls
-            base, base_x = box, x
+            base, base_x, left = box, x, x
             base_limits = limits_of(elem, level)
             pre_used, pre_width, pre_last = 0, 0, None
             top, bottom = box.height, box.depth
@@ -244,12 +254,7 @@ def math_list(texel, style, device=None, level=0, foreign=None,
             if not stack:  # a new column, left of the others
                 pre_used, pre_width = pre_used + pre_width, 0
             if box.width > pre_width:  # (the base moves right)
-                delta = box.width - pre_width
-                items[base_k:] = [(b, x + delta, shift)
-                                  for b, x, shift in items[base_k:]]
-                base_x += delta
-                start += delta
-                end += delta
+                move_base(box.width - pre_width)
                 pre_width = box.width
             x = base_x - pre_used - box.width  # (right-aligned)
             shift = script_shift(base, up, size)
@@ -265,6 +270,9 @@ def math_list(texel, style, device=None, level=0, foreign=None,
             else:
                 x, shift = limit_place(base, base_x, box, up, size, bottom)
                 bottom = box.depth - shift
+            if x < left:  # (wider than the base: not into the one before)
+                move_base(left - x)
+                x = left
         else:
             last = items[-1][0] if items else None
             if isinstance(last, IndexBox) and {last.pos, elem.pos} \

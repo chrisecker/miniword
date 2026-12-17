@@ -3195,3 +3195,31 @@ def test_M_108():
     for source in ('a\\\\b', 'y\\\\b', 'f(x)\\\\g(x)'):
         (_, y1), (_, y2) = cells(source)
         assert abs(y1 - y2 - 1.2 * 20) < 1e-6, source
+
+
+def test_M_109():
+    "M-109: limits wider than their base (\\overset, \\underset, \\sum"
+    "\\limits, \\underbrace): the base moves right, they begin where it "
+    "would and count in the width; centred over each other"
+    from ..formulas.latex import formula
+    from ..formulas.layout import math_list
+    for source in ('\\underset{abcdef}{x}', '\\overset{abcdef}{x}',
+                   '\\overset{abc}{\\underset{abcdefgh}{x}}',
+                   '\\overset{abcdefgh}{\\underset{abc}{x}}',
+                   '\\sum\\limits_{abcdef}^{abcdefgh}',
+                   '\\underbrace{x}_{abcdef}', '\\underset{abcdef}{{}_{a}x}'):
+        line = math_list(formula('a%sb' % source).childs[1],
+                         Style(font_size=20))
+        (a, x, _), *inner, (b, end, _) = line.items
+        before = 0  # (3 mu between a and an operator)
+        if 'sum' in source:
+            before = 3 / 18 * 20
+        assert abs(min(x for _, x, _ in inner) - x - a.width
+                   - before) < 1e-6, source
+        assert max(x + box.width for box, x, _ in inner) < end + 1e-6, source
+    _, (base, x1, _), (under, x2, _), (over, x3, _), _ = math_list(
+        formula('a\\overset{abc}{\\underset{abcdefgh}{x}}b').childs[1],
+        Style(font_size=20)).items
+    centres = [x1 + base.width / 2, x2 + under.width / 2,
+               x3 + over.width / 2]
+    assert max(centres) - min(centres) < 1e-6
