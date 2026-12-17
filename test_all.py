@@ -96,6 +96,7 @@ modules = [
     "miniword.footnotes.footnotes",
 
     # ui
+    "miniword.ui.charpanel",
     "miniword.ui.stylemenu",
     "miniword.ui.unitentry",
     "miniword.ui.searchtool",
