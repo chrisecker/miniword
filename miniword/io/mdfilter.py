@@ -681,7 +681,12 @@ RAW_LANGS = ('html', 'markdown')
 
 def raw_md(raw):
     """The Markdown lines of Raw (Raw, RawIcon): its source if Markdown
-    writes its language (RAW_LANGS), else none."""
+    writes its language (RAW_LANGS), TeX as a formula, else none."""
+    from miniword.formulas.latex import split_math
+    if raw.lang == 'tex':
+        source, display = split_math(raw.source)
+        mark = '$$' if display else '$'
+        return (mark + source + mark).split('\n')
     if raw.lang in RAW_LANGS:
         return raw.source.split('\n')
     return []

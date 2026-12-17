@@ -236,9 +236,14 @@ def block_html(block, basestyles, notes):
 
 def raw_html(raw):
     """Raw (Raw, RawIcon) in HTML: as it is if its language is HTML,
-    else nothing."""
+    TeX as a formula, else nothing."""
+    from miniword.formulas.latex import split_math
     if raw.lang == 'html':
         return raw.source
+    if raw.lang == 'tex':
+        source, display = split_math(raw.source)
+        mark = '\\[%s\\]' if display else '\\(%s\\)'
+        return mark % escape(source, quote=False)
     return ''
 
 

@@ -2,20 +2,25 @@
 The commands of the Math panel: inserting formulas and their elements;
 raising and lowering (develnotes/math_group_concept.md) wrap the
 selection into a group or change a group's position (pos); ungrouping; a root's
-degree on and off; completing and replacing \\name (Tab, Shift-Tab).
+degree on and off; completing and replacing \\name (Tab, Shift-Tab);
+converting a formula to LaTeX and back (Ctrl+L).
 """
 
 import os
 import re
 from functools import partial
 from ..textmodel.utils import get_path
-from ..textmodel.texeltree import Text, NULL_TEXEL, length, grouped
+from ..textmodel.texeltree import Text, NewLine, NULL_TEXEL, length, grouped, \
+    get_text
 from .texels import MathGroup, Fraction, Root, Fence, Accent, Enclose, \
     ENCLOSURES, Delimiter, Matrix, DisplayFormula, MATH, MATHSTYLES, \
-    is_script, GROUP_DEFAULTS, ACCENTS, changed, column_align, rules
-from .latex import NAMES, VARIANT_TEX
+    is_script, GROUP_DEFAULTS, ACCENTS, changed, column_align, rules, elements
+from .latex import NAMES, VARIANT_TEX, math_source, split_math, formula, \
+    display_formula
 from .symbols import SYMBOLS
 from ..mdelements import texel_at
+from ..mdelements.code import code_at
+from ..mdelements.raw import Raw, any_raw_at
 
 
 def sorted_selection(editor):
@@ -569,3 +574,65 @@ def replace_command(editor):
             editor.insert_texel(MathGroup(Text(name, style), kind='name'))
             n = len(name) + 2
     editor.set_index(i + n)
+
+
+def formula_at(editor):
+    """(index, texel) of the outermost math element around the cursor or
+    the selection, or selected itself, or None."""
+    j1, j2 = sorted_selection(editor)
+    for i1, i2, node in get_path(editor.target.texel, j1):
+        if isinstance(node, MATH) and (i1 < j1 and j2 < i2
+                                       or (i1, i2) == (j1, j2)):
+            return i1, node
+    return None
+
+
+def math_of(source):
+    """The formula of the source of a Raw TeX, or None."""
+    source, display = split_math(source)
+    if display:
+        return display_formula(source)
+    return formula(source)
+
+
+def toggle_latex(editor):
+    """Ctrl+L: a formula becomes a Raw TeX, a Raw TeX or selected LaTeX a
+    formula; elsewhere insert an empty Raw TeX. The cursor goes to the end
+    of the content. False: not possible (LaTeX with an error)."""
+    j1, j2 = sorted_selection(editor)
+    found = formula_at(editor)
+    raw = any_raw_at(editor, editor.index)
+    if found:
+        new = Raw.from_text(math_source(found[1]), 'tex')
+    elif raw and raw[1].lang == 'tex' and j1 >= raw[0] \
+            and j2 <= raw[0] + length(raw[1]):
+        found = raw
+        new = math_of(raw[1].source)
+    elif code_at(editor, j1):
+        return False
+    elif j1 == j2:
+        new = Raw.from_text('$$', 'tex')
+    else:
+        content = selected_texel(editor)
+        if content is None or not all(isinstance(texel, (Text, NewLine))
+                                      for texel in elements(content)):
+            return False
+        source = get_text(content)
+        j2 -= len(source) - len(source.rstrip('\n'))  # (the paragraph stays)
+        new = math_of(source)
+    if new is None:
+        return False
+    if found:
+        j1, texel = found
+        editor.replace_texel(editor.abs_idx(j1), texel, new)
+    else:
+        with editor.atomic():
+            editor.remove_range(j1, j2)
+            editor.set_index(j1)
+            editor.insert_texel(new)
+    end = j1 + length(new) - 1
+    if isinstance(new, Raw):  # before the closing $ or $$
+        source = new.source
+        end -= 2 if source.startswith('$$') and len(source) > 2 else 1
+    editor.set_index(end)
+    return True

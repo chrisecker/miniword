@@ -3282,3 +3282,81 @@ def test_M_111():
         box.childs[1].draw_selection(0, len(box) - 2, 0, 0, None)
         (_, _, w, _), = rects
         assert abs(w - formula_box(formula('abc'), style, device).width) < 1e-6
+
+
+def math_editor(texel):
+    from ..texteditor.editor import Editor
+    from ..textmodel.textmodel import TextModel
+    model = TextModel()
+    model.texel = texel
+    return Editor(model)
+
+
+def test_M_112():
+    "M-112: Ctrl+L: a formula becomes a Raw TeX and back, also numbered, "
+    "in one undo step each; the cursor stays in it"
+    from ..formulas.commands import toggle_latex
+    from ..formulas.latex import formula, display_formula, math_source
+    from ..formulas.texels import MATH
+    from ..mdelements.raw import Raw
+    for texel in (formula('a+\\frac{b}{c}'), formula('\\foo x'), formula(''),
+                  display_formula('x^2'), display_formula('x\\tag{A}'),
+                  display_formula('x\\tag{}')):
+        editor = math_editor(Group([Text('a '), texel, Text(' b'), NL]))
+        editor.set_index(3)
+        before = math_source(texel)
+        assert toggle_latex(editor)
+        raw = editor.target.texel.childs[1]
+        assert isinstance(raw, Raw) and raw.lang == 'tex'
+        assert raw.source == before
+        n = 2 if before.startswith('$$') and len(before) > 2 else 1
+        assert editor.index == 2 + length(raw) - 1 - n
+        assert toggle_latex(editor)
+        math = editor.target.texel.childs[1]
+        assert isinstance(math, MATH) and math_source(math) == before
+        assert editor.index == 2 + length(math) - 1
+        editor.undo()
+        assert isinstance(editor.target.texel.childs[1], Raw)
+        editor.undo()
+        assert isinstance(editor.target.texel.childs[1], MATH)
+
+
+def test_M_113():
+    "M-113: Ctrl+L: selected LaTeX becomes a formula, the paragraph stays; "
+    "in the text an empty Raw TeX; with an error or in code nothing changes"
+    from ..formulas.commands import toggle_latex
+    from ..formulas.latex import math_source
+    from ..mdelements.code import Code
+    from ..mdelements.raw import Raw
+    for source in ('\\frac{a}{b}', '$\\frac{a}{b}$', '\\(\\frac{a}{b}\\)'):
+        editor = math_editor(Group([Text(source), NL, Text('b'), NL]))
+        editor.set_index(len(source) + 1)
+        editor.selection = 0, len(source) + 1
+        assert toggle_latex(editor)
+        assert math_source(editor.target.texel.childs[0]) \
+            == '$\\frac{a}{b}$'
+        assert editor.target.get_text().endswith('\nb\n')
+    editor = math_editor(Group([Text('ab'), NL]))
+    editor.set_index(1)
+    assert toggle_latex(editor)
+    editor.insert_text('x_1')
+    assert editor.target.texel.childs[1].source == '$x_1$'
+    for texel in (Raw.from_text('$\\frac{a}$', 'tex'), Code.from_text('x')):
+        editor = math_editor(Group([texel, NL]))
+        editor.set_index(2)
+        assert not toggle_latex(editor)
+        assert editor.target.texel.childs[0] is texel
+
+
+def test_M_114():
+    "M-114: Markdown and HTML write a Raw TeX as a formula"
+    from ..io.mdfilter import raw_md
+    from ..io.htmlexport import raw_html
+    from ..mdelements.raw import RawIcon
+    for source, md, html in (
+            ('a<b', '$a<b$', '\\(a&lt;b\\)'),
+            ('$a$', '$a$', '\\(a\\)'),
+            ('$$a\\tag{1}$$', '$$a\\tag{1}$$', '\\[a\\tag{1}\\]')):
+        raw = RawIcon(source, 'tex')
+        assert raw_md(raw) == [md]
+        assert raw_html(raw) == html

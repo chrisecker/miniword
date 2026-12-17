@@ -347,6 +347,29 @@ def element_tex(elem):
     return tex(elem)
 
 
+def math_source(elem):
+    """A math element as the source of a Raw TeX: with its $ or $$, its
+    number as \\tag (counted: empty)."""
+    source = element_tex(elem)
+    if not isinstance(elem, DisplayFormula):
+        return '$%s$' % source
+    if elem.number is not None:
+        source += '\\tag{%s}' % elem.number
+    return '$$%s$$' % source
+
+
+def split_math(source):
+    """(LaTeX, displayed) of the source of a Raw TeX: without its $, $$,
+    \\(...\\) or \\[...\\]; without any it is a formula in the text."""
+    source = source.strip()
+    for left, right, display in (('$$', '$$', True), ('\\[', '\\]', True),
+                                 ('$', '$', False), ('\\(', '\\)', False)):
+        if source.startswith(left) and source.endswith(right) \
+                and len(source) >= len(left + right):
+            return source[len(left):-len(right)], display
+    return source, False
+
+
 # the import
 TOKEN = re.compile(r'\\[a-zA-Z]+|\\.|\s+|.', re.S)
 TAG = re.compile(r'\\tag\*?\{([^{}]*)\}')

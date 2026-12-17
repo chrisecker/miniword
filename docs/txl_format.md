@@ -288,6 +288,10 @@ rendered; written back unchanged by the export of that format, left out by the
 others. Alone in its paragraph or in the text (Markdown: an HTML block or inline
 HTML, e.g. `<kbd>`). Expanded see `C("raw", …)`.
 
+With `lang="tex"` the source is a formula, `$…$` or `$$…$$` (without either: in
+the text); Ctrl+L converts it to a formula and back. Markdown and HTML write it
+as a formula.
+
 **`HR`** / **`HR({prop=val, ...})`**
 
 Horizontal rule, alone in its paragraph (Markdown `---`). The paragraph's
