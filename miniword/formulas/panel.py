@@ -1,9 +1,10 @@
 """
-The Math panel (develnotes/math_gui_concept.md): a card inserting
-elements - the search, below it a button for each kind or what the
-search found - and a card with the settings of the element at the cursor:
-its name, the elements around it (a click selects one's content), the
-tiles it can become (settings.py) and its rows.
+The Math panel (develnotes/math_gui_concept.md): the button TeX (the
+formula as LaTeX, and back); a card inserting elements - the search, below
+it a button for each kind or what the search found - and a card with the
+settings of the element at the cursor: its name, the elements around it (a
+click selects one's content), the tiles it can become (settings.py) and
+its rows.
 """
 
 import wx
@@ -20,11 +21,13 @@ from .settings import settings_at, path_at, change, POSITION_NAMES, \
 from .texels import MathGroup, Fence, Enclose, Delimiter, Kern, Matrix, \
     Root, DisplayFormula, MATH, KERNS, is_script
 from .chars import points
+from ..mdelements.code import code_at
 from .commands import container_at, sorted_selection, set_pos, \
     insert_formula, insert_display, insert_latex, matrix_cell, insert_row, \
     delete_row, insert_column, delete_column, set_column_align, aligns, \
     cell_lines, toggle_line, set_degree, set_attributes, make_group, \
-    ungroup, group_value, set_group, content_selected, selected_texel
+    ungroup, group_value, set_group, content_selected, selected_texel, \
+    tex_at, math_of, toggle_latex
 
 WIDTH = 268  # (of a card's content)
 
@@ -50,6 +53,9 @@ TRAYS = {
              ("Modulo", [tiles.MODULO]),
              ("Brackets", [tiles.SINGLE_BRACKETS]),
              ("Invisible", [tiles.ALL_INVISIBLE])]}
+HINT = "Click into a formula to change\nits parts here."
+TEX_HINT = "Tab completes a command, Ctrl+L\nconverts this to a formula."
+TEX_ERROR = "Incomplete or unknown LaTeX: can't be\nconverted to a formula."
 LISTED, SHOWN = 6, 48  # hits: with their names (or 3 more), in all
 
 # the rows with a choice: label, the class of the element, its attribute,
@@ -181,7 +187,10 @@ class MathPanel(SidePanel):
 
     def create(self):
         dip = self.FromDIP
-        content = make_panel(self, "MATH")
+        self.tex = Segments(self, [
+            ('tex', "TeX", "The formula as LaTeX, and back (Ctrl+L)")],
+            lambda key: self.insert(toggle_latex), 48)
+        content = make_panel(self, "MATH", self.tex)
         self.body = ScrolledPanel(self)
         colours.set(self.body, 'BackgroundColour', 'BTNFACE')
         content.Add(self.body, 1, wx.EXPAND)
@@ -249,8 +258,7 @@ class MathPanel(SidePanel):
         card.sizer.Add(self.trail, 0, wx.EXPAND)
         self.crumbs = []  # (separator, button), reused
         self.spans = []  # (i1, i2) of the elements in the path
-        self.hint = wx.StaticText(card, label="Click into a formula to "
-                                  "change\nits parts here.")
+        self.hint = wx.StaticText(card)
         colours.set(self.hint, 'ForegroundColour', 'GRAYTEXT')
         card.sizer.Add(self.hint, 0, wx.ALL, dip(4))
         self.rows = {}  # key: (label, control)
@@ -401,6 +409,7 @@ class MathPanel(SidePanel):
         self.found = found = settings_at(editor)
         path = path_at(editor, found)
         self.show_path(path)
+        self.show_tex()
         self.hint.Show(not path)
         shown = rows_of(editor, found, path)
         for key, (label, control) in self.rows.items():
@@ -413,6 +422,23 @@ class MathPanel(SidePanel):
         if found:
             self.show_values(found[1])
         self.layout_body()
+
+    def show_tex(self):
+        """The TeX button; the hint if no formula is at the cursor: can the
+        LaTeX be converted?"""
+        raw, in_code, hint = None, False, HINT
+        if self.found is None:
+            raw = tex_at(self.editor)
+            in_code = code_at(self.editor, self.editor.index) is not None
+        if raw:
+            self.title.SetLabelText("LaTeX")
+            hint = TEX_HINT
+            if math_of(raw[1].source) is None:
+                hint = TEX_ERROR
+        self.hint.SetLabel(hint)
+        self.tex.choose(['tex'] if raw else [],
+                        ['tex'] if in_code and not raw else [])
+        self.new.choose(disabled=['formula', 'display'] if in_code else [])
 
     def show_values(self, elem):
         """Show the values of the rows of elem (those shown)."""

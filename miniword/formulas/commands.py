@@ -342,12 +342,55 @@ def empty_places(texel, i=0):
     return places
 
 
+def tex_at(editor):
+    """(index, texel) of the expanded Raw TeX holding the cursor and the
+    selection, or None."""
+    found = container_at(editor, Raw, *sorted_selection(editor))
+    if found is None or found[1].lang != 'tex':
+        return None
+    return found
+
+
+# an empty place in a tile's LaTeX: {} (not the base of a prescript),
+# before \right, & of the first cell, \atop, the end of {\textstyle }
+PLACE = re.compile(r'(?<=.\{)(?=\})|(?=\\right(?![a-z]))|(?<=\})(?=&)'
+                   r'|(?=\\atop)|(?<= )(?=\})')
+
+
+def insert_source(editor, latex):
+    """Insert a tile's LaTeX as text in a Raw TeX; cursor and selection as
+    insert_latex."""
+    latex = re.sub(r'(?<![\\A-Za-z])x', '', latex)
+    places = [found.start() for found in PLACE.finditer(latex)]
+    j1, j2 = sorted_selection(editor)
+    with editor.atomic():
+        if not places:
+            if latex[-1].isalpha():
+                latex += ' '  # (the command ends here)
+            editor.remove()
+            editor.insert_text(latex)
+            return
+        k = places[0]
+        editor.set_index(j2)
+        editor.insert_text(latex[k:])
+        editor.set_index(j1)
+        editor.insert_text(latex[:k])
+    if j1 < j2 and len(places) > 1:
+        k = places[1]
+    editor.set_index(j2 + k)
+
+
 def insert_latex(editor, latex):
     """Insert the element of a tile (tiles.py; outside math as
     insert_math): the selection goes into its first empty place (a root:
     the radicand), the cursor into the next one, else after the
     selection; without an empty place after the element, in brackets to
-    their end."""
+    their end. In a Raw TeX its LaTeX, in other code nothing."""
+    if tex_at(editor):
+        insert_source(editor, latex)
+        return
+    if code_at(editor, editor.index):
+        return
     selected = selected_texel(editor)
     if selected is None:
         return  # (across container borders)

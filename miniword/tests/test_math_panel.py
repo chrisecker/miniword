@@ -227,3 +227,78 @@ def test_05():
         assert path_names(panel) == ['Formula', 'Subscript']
     finally:
         close(frame)
+
+
+def test_06():
+    "the TeX button converts the formula to LaTeX and back, in the text it "
+    "inserts an empty Raw TeX; the card says if the LaTeX can be converted"
+    from ..mdelements.code import Code
+    from ..mdelements.raw import Raw
+    frame = frame_with(Group([Text('t '), formula('a'), Text(' u'), NL,
+                              Code.from_text('cc'), NL]))
+    try:
+        editor, model = frame.editor, frame.document.textmodel
+        panel = frame.math_panel
+
+        def state():
+            panel.update()
+            return (panel.tex.chosen, panel.tex.disabled,
+                    len(panel.new.disabled), panel.title.GetLabel())
+
+        editor.set_index(model.get_text().index('t ') + 4)
+        assert state() == ([], [], 0, 'Formula')
+        press(panel.tex, 'tex')
+        assert '$a$' in model.get_text()
+        assert state() == (['tex'], [], 2, 'LaTeX')
+        assert 'converts' in panel.hint.GetLabel()
+        editor.insert_text('\\frac{')
+        state()
+        assert "can't" in panel.hint.GetLabel()
+        press(panel.tex, 'tex')  # (stays)
+        assert state()[0] == ['tex']
+        editor.insert_text('b}{c}')
+        press(panel.tex, 'tex')
+        assert formulas_in(model) == ['a\\frac{b}{c}']
+        editor.set_index(model.get_text().index(' u') + 1)
+        assert state() == ([], [], 0, 'No formula here')
+        press(panel.tex, 'tex')
+        assert state()[0] == ['tex'] and '$$' in model.get_text()
+        editor.set_index(model.get_text().index('cc') + 1)
+        assert state()[:3] == ([], ['tex'], 2)
+        panel.on_tile('\\alpha')
+        assert 'cc' in model.get_text()  # (nothing in code)
+    finally:
+        close(frame)
+
+
+def test_07():
+    "in a Raw TeX a tile inserts its LaTeX as text, the selection into its "
+    "first place, the cursor (|) into the next one; one undo step"
+    from ..mdelements.raw import Raw
+    for latex, selected, expected in (
+            ('\\frac{}{}', False, '$a\\frac{|}{}b$'),
+            ('\\frac{}{}', True, '$\\frac{ab}{|}$'),
+            ('\\sqrt{}', True, '$\\sqrt{ab|}$'),
+            ('x^{}', False, '$a^{|}b$'),
+            ('\\left(\\right)', True, '$\\left(ab|\\right)$'),
+            ('\\begin{matrix}&\\\\&\\end{matrix}', False,
+             '$a\\begin{matrix}|&\\\\&\\end{matrix}b$'),
+            ('\\alpha', False, '$a\\alpha |b$'),
+            ('\\alpha', True, '$\\alpha |$')):
+        frame = frame_with(Group([Text('t '), Raw.from_text('$ab$', 'tex'),
+                                  NL]))
+        try:
+            editor, model = frame.editor, frame.document.textmodel
+            i = model.get_text().index('$')
+            editor.set_index(i + 2)
+            if selected:
+                select(editor, i + 1, i + 3)
+            frame.math_panel.on_tile(latex)
+            assert model.get_text()[i:].startswith(
+                expected.replace('|', '') + '\n'), latex
+            assert editor.index == i + expected.index('|'), latex
+            assert not editor.has_selection()
+            editor.undo()
+            assert '$ab$' in model.get_text()
+        finally:
+            close(frame)
