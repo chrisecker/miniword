@@ -400,6 +400,15 @@ STYLED_FRACTIONS = {'dfrac': ('display', False), 'tfrac': ('text', False),
 RULES = {'\\hline': '-', '\\hdashline': ':'}  # (in a matrix)
 PLAIN_MATRICES = {'\\matrix': 'matrix', '\\pmatrix': 'pmatrix'}
 SIZES = ('big', 'Big', 'bigg', 'Bigg')
+# what the import knows beyond the commands of math (for the completion
+# in a Raw TeX; without plain TeX's forms)
+LATEX_NAMES = {'begin', 'end', 'left', 'right', 'middle', 'limits',
+               'nolimits', 'overset', 'underset', 'binom', 'not', 'bmod',
+               'pmod', 'color', 'textcolor', 'raisebox', 'mathstrut', 'hline',
+               'hdashline', 'tag', *STYLED_FRACTIONS, *XARROW_CHARS, *KERNS,
+               *(size + side for size in SIZES for side in ('', 'l', 'r'))}
+LATEX_NAMES |= {command[1:] for command in DELIMITERS
+                if command[1:].isalpha()}
 SPECIAL = set('&#%~$')  # (alignment, macros ...: not ours)
 RAW = set('&~')  # (in the list: kept as RawIcons)
 ATTRIBUTES = ('pos', 'kind', 'variant', 'mathstyle', 'limits')

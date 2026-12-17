@@ -19,8 +19,8 @@ from .texels import MathGroup, MATH, Fence
 from .boxes import FormulaBox, ElementBox, ScriptBox, DisplayBox, place_at, \
     FormulaPart
 from .commands import container_at, step_index, ungroup, leave_group, \
-    complete, replace_command, completions, group_value
-from .popup import CommandList
+    replace_command, group_value
+from .popup import tab_complete
 from ..mdelements.code import code_at
 
 # the boxes of math elements in a row
@@ -82,14 +82,9 @@ class FormulaController(ElementController):
             leave_group(self.editor)
         elif event.ShiftDown():
             replace_command(self.editor)
-        elif not complete(self.editor):
-            self.show_completions()
+        else:
+            tab_complete(self.editor)
         return True
-
-    def show_completions(self):
-        names = completions(self.editor)
-        if names and self.editor.canvas is not None:
-            CommandList(self.editor.canvas, names).popup()
 
     def handle_action(self, action, shift):
         if action == 'insert_newline':

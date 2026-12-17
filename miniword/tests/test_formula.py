@@ -1776,11 +1776,11 @@ def test_M_70():
     "M-70: Shift-Tab on \\mathbf, \\mathbb ... \\text, \\operatorname: an "
     "empty group with that variant or kind, the cursor in it; Tab "
     "completes these names too"
-    from ..formulas.commands import matching
+    from ..formulas.commands import command_names
     from .test_code import frame_with
     from .guitest import close
     assert {'mathbf', 'mathbb', 'text', 'operatorname'} \
-        <= set(matching(''))
+        <= set(command_names())
     assert tab('\\mathb')[1] == 'x\\mathb'  # mathbb, mathbf
     for command, latex in (('\\mathbf', '\\mathbf{v}'),
                            ('\\mathbb', '\\mathbb{v}'),
@@ -3360,3 +3360,54 @@ def test_M_114():
         raw = RawIcon(source, 'tex')
         assert raw_md(raw) == [md]
         assert raw_html(raw) == html
+
+
+def test_M_115():
+    "M-115: Tab in a Raw TeX completes \\name, also commands a formula "
+    "does not complete (\\begin); after \\\\ or without \\name, or in "
+    "other languages, it is a tab character"
+    from .test_code import frame_with
+    from .guitest import close
+    from ..mdelements.raw import Raw
+    for source, lang, handled, result in (
+            ('\\overs', 'tex', True, '\\overset'),
+            ('\\beg', 'tex', True, '\\begin'),
+            ('\\alp', 'tex', True, '\\alpha'),
+            ('\\in', 'tex', True, '\\in'),  # (several: the list)
+            ('a', 'tex', False, 'a'), ('a\\\\', 'tex', False, 'a\\\\'),
+            ('\\alp', 'html', False, '\\alp')):
+        raw = Raw.from_text(source, lang)
+        frame = frame_with(Group([Text('t '), raw, NL]))
+        try:
+            editor, model = frame.editor, frame.document.textmodel
+            i = model.get_text().index(source)
+            editor.set_index(i + len(source))
+            assert press(editor, wx.WXK_TAB) == handled
+            assert model.get_text()[i:].startswith(result + '\n')
+        finally:
+            close(frame)
+    assert tab('\\overs')[1] == 'x\\overs'  # (in a formula: not)
+
+
+def test_M_116():
+    "M-116: the import knows the commands Tab completes in a Raw TeX"
+    from ..formulas.latex import formula, LATEX_NAMES
+    from ..formulas.texels import elements
+    from ..mdelements.raw import RawIcon
+    sources = {'begin': '\\begin{matrix}a\\end{matrix}',
+               'left': '\\left(a\\right)',
+               'hline': '\\begin{matrix}\\hline a\\end{matrix}',
+               'hdashline': '\\begin{matrix}\\hdashline a\\end{matrix}',
+               'nolimits': 'a\\nolimits', 'not': '\\not=',
+               'color': '\\color{red}a', 'raisebox': '\\raisebox{1em}{a}',
+               'kern': '\\kern 1em', 'mkern': '\\mkern 1mu',
+               'hskip': '\\hskip 1em', 'mskip': '\\mskip 1mu',
+               'hspace': '\\hspace{1em}'}
+    for name in LATEX_NAMES - {'end', 'right', 'tag'}:
+        source = sources.get(name, '\\%s{a}{b}' % name)
+        if name.rstrip('lr') in ('big', 'Big', 'bigg', 'Bigg', 'middle'):
+            source = '\\%s(' % name
+        math = formula(source)
+        assert math is not None, name
+        assert not any(isinstance(texel, RawIcon)
+                       for texel in elements(math.childs[1])), name

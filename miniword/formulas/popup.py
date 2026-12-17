@@ -1,11 +1,12 @@
 """
-The list of commands matching \\name before the cursor, below it (Tab
-in math, develnotes/math_group_concept.md): for display only - it does
-not take the focus; any key, a click, scrolling or the text losing the
-focus close it.
+Tab in math and in a Raw TeX; the list of commands matching \\name
+before the cursor, below it (develnotes/math_group_concept.md): for
+display only - it does not take the focus; any key, a click, scrolling
+or the text losing the focus close it.
 """
 
 import wx
+from .commands import command_before, complete, completions
 from .symbols import SYMBOLS
 
 MAX_ROWS = 20
@@ -64,3 +65,15 @@ class CommandList(wx.PopupWindow):
             self.canvas.Unbind(event, handler=self.on_closing)
         self.Hide()
         self.DestroyLater()
+
+
+def tab_complete(editor):
+    """Tab: complete \\name before the cursor or list the matching
+    commands. False: there is no \\name."""
+    if command_before(editor) is None or editor.has_selection():
+        return False
+    if not complete(editor):
+        names = completions(editor)
+        if names and editor.canvas is not None:
+            CommandList(editor.canvas, names).popup()
+    return True

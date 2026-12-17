@@ -15,8 +15,8 @@ from ..textmodel.texeltree import Text, NewLine, NULL_TEXEL, length, grouped, \
 from .texels import MathGroup, Fraction, Root, Fence, Accent, Enclose, \
     ENCLOSURES, Delimiter, Matrix, DisplayFormula, MATH, MATHSTYLES, \
     is_script, GROUP_DEFAULTS, ACCENTS, changed, column_align, rules, elements
-from .latex import NAMES, VARIANT_TEX, math_source, split_math, formula, \
-    display_formula
+from .latex import NAMES, VARIANT_TEX, LATEX_NAMES, math_source, \
+    split_math, formula, display_formula
 from .symbols import SYMBOLS
 from ..mdelements import texel_at
 from ..mdelements.code import code_at
@@ -504,14 +504,20 @@ def command_before(editor):
     """(index, name) of \\name directly before the cursor, or None."""
     j = editor.index
     text = editor.target.get_text(max(0, j - 30), j)
-    found = re.search(r'\\([A-Za-z]*)$', text)
+    # (an even number of \ before: \\ ends a row)
+    found = re.search(r'(?<!\\)(?:\\\\)*\\([A-Za-z]*)$', text)
     if found is None:
         return None
-    return j - len(found.group(0)), found.group(1)
+    return j - len(found.group(1)) - 1, found.group(1)
 
 
-def matching(prefix):
-    return [name for name in command_names() if name.startswith(prefix)]
+def matching(editor, prefix):
+    """The commands starting with prefix; in a Raw TeX all of LaTeX the
+    import knows."""
+    names = command_names()
+    if code_at(editor, editor.index):
+        names = sorted(LATEX_NAMES.union(names))
+    return [name for name in names if name.startswith(prefix)]
 
 
 def complete(editor):
@@ -521,7 +527,7 @@ def complete(editor):
     if found is None or editor.has_selection():
         return False
     prefix = found[1]
-    common = os.path.commonprefix(matching(prefix))
+    common = os.path.commonprefix(matching(editor, prefix))
     if len(common) <= len(prefix):
         return False
     editor.insert_text(common[len(prefix):])
@@ -535,7 +541,7 @@ def completions(editor):
     if found is None or editor.has_selection():
         return []
     prefix = found[1]
-    names = matching(prefix)
+    names = matching(editor, prefix)
     if len(names) < 2 or os.path.commonprefix(names) != prefix:
         return []
     return names
@@ -551,7 +557,7 @@ def replace_command(editor):
     if found is None or editor.has_selection():
         return
     i, name = found
-    names = matching(name)
+    names = matching(editor, name)
     if name not in names:
         if len(names) != 1:
             return

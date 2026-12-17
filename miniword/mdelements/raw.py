@@ -10,6 +10,7 @@ toggles it. Texels, box, controller, insert command.
 """
 
 from copy import copy as shallow_copy
+import wx
 from ..textmodel.texeltree import Single, length
 from ..layout.boxes import SingleBox
 from ..texteditor.editor import Editor
@@ -143,7 +144,8 @@ def insert_raw(editor):
 
 class RawController(CodeController):
     """The cursor at Raw: a double click on its icon collapses or
-    expands it; expanded, it indents as code."""
+    expands it; expanded, it indents as code, and in TeX Tab completes
+    \\name."""
 
     @classmethod
     def match(cls, editor, path):
@@ -152,6 +154,13 @@ class RawController(CodeController):
             return None
         i, texel = found
         return cls(editor, texel, i, i + length(texel), len(path) - 1)
+
+    def on_key(self, key, event):
+        from ..formulas.popup import tab_complete
+        if key != wx.WXK_TAB or event.ControlDown() or event.ShiftDown() \
+                or not isinstance(self.texel, Raw) or self.texel.lang != 'tex':
+            return False
+        return tab_complete(self.editor)  # (else a tab character)
 
     def on_leftdclick(self, event):
         canvas = self.editor.canvas
