@@ -6,7 +6,8 @@ or the text losing the focus close it.
 """
 
 import wx
-from .commands import command_before, complete, completions
+from .commands import command_before, complete, completions, \
+    complete_environment
 from .symbols import SYMBOLS
 
 MAX_ROWS = 20
@@ -68,12 +69,17 @@ class CommandList(wx.PopupWindow):
 
 
 def tab_complete(editor):
-    """Tab: complete \\name before the cursor or list the matching
-    commands. False: there is no \\name."""
-    if command_before(editor) is None or editor.has_selection():
+    """Tab: complete \\name (or an environment's name) before the cursor
+    or list the matching ones. False: there is none."""
+    if editor.has_selection():
         return False
-    if not complete(editor):
-        names = completions(editor)
-        if names and editor.canvas is not None:
-            CommandList(editor.canvas, names).popup()
+    names = complete_environment(editor)
+    if names is None:
+        if command_before(editor) is None:
+            return False
+        names = []
+        if not complete(editor):
+            names = completions(editor)
+    if names and editor.canvas is not None:
+        CommandList(editor.canvas, names).popup()
     return True

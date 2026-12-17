@@ -13,8 +13,9 @@ from ..textmodel.utils import get_path
 from ..textmodel.texeltree import Text, NewLine, NULL_TEXEL, length, grouped, \
     get_text
 from .texels import MathGroup, Fraction, Root, Fence, Accent, Enclose, \
-    ENCLOSURES, Delimiter, Matrix, DisplayFormula, MATH, MATHSTYLES, \
-    is_script, GROUP_DEFAULTS, ACCENTS, changed, column_align, rules, elements
+    ENCLOSURES, ENVIRONMENTS, Delimiter, Matrix, DisplayFormula, MATH, \
+    MATHSTYLES, is_script, GROUP_DEFAULTS, ACCENTS, changed, column_align, \
+    rules, elements
 from .latex import NAMES, VARIANT_TEX, LATEX_NAMES, math_source, \
     split_math, formula, display_formula
 from .symbols import SYMBOLS
@@ -543,6 +544,36 @@ def completions(editor):
     prefix = found[1]
     names = matching(editor, prefix)
     if len(names) < 2 or os.path.commonprefix(names) != prefix:
+        return []
+    return names
+
+
+def complete_environment(editor):
+    """Tab after \\begin{name or \\end{name in a Raw TeX: complete the name
+    as far as unique; a whole one is closed, \\begin with its \\end, the
+    cursor before it (array: in its columns). The names to list, or None:
+    not there."""
+    j = editor.index
+    found = re.search(r'(?<!\\)(?:\\\\)*\\(begin|end)\{([A-Za-z]*)$',
+                      editor.target.get_text(max(0, j - 30), j))
+    if found is None or code_at(editor, j) is None:
+        return None
+    command, prefix = found.groups()
+    names = [name for name in sorted([*ENVIRONMENTS, 'array'])
+             if name.startswith(prefix)]
+    common = os.path.commonprefix(names)
+    text, n = common[len(prefix):], len(common) - len(prefix)
+    if len(names) == 1 and editor.target.get_text(j, j + 1) != '}':
+        text, n = text + '}', n + 1
+        if command == 'begin':
+            if common == 'array':
+                text, n = text + '{}', n + 1
+            text += '\\end{%s}' % common
+    if text:
+        editor.insert_text(text)
+        editor.set_index(j + n)
+        return []
+    if len(names) < 2:
         return []
     return names
 

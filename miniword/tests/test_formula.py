@@ -3411,3 +3411,33 @@ def test_M_116():
         assert math is not None, name
         assert not any(isinstance(texel, RawIcon)
                        for texel in elements(math.childs[1])), name
+
+
+def test_M_117():
+    "M-117: Tab in a Raw TeX completes an environment's name and closes it, "
+    "\\begin with its \\end; | is the cursor"
+    from .test_code import frame_with
+    from .guitest import close
+    from ..formulas.commands import complete_environment
+    from ..mdelements.raw import Raw
+    for before, after, names in (
+            ('\\begin{pm|', '\\begin{pmatrix}|\\end{pmatrix}', []),
+            ('\\begin{cases|', '\\begin{cases}|\\end{cases}', []),
+            ('\\begin{ar|', '\\begin{array}{|}\\end{array}', []),
+            ('\\begin{pm|}', '\\begin{pmatrix|}', []),  # (closed already)
+            ('\\end{pm|', '\\end{pmatrix}|', []),
+            ('\\begin{d|', '\\begin{d|', ['dcases', 'drcases']),
+            ('\\begin{x|', '\\begin{x|', []),
+            ('\\\\begin{pm|', '\\\\begin{pm|', None)):  # (a row's end)
+        raw = Raw.from_text(before.replace('|', ''), 'tex')
+        frame = frame_with(Group([Text('t '), raw, NL]))
+        try:
+            editor, model = frame.editor, frame.document.textmodel
+            i = model.get_text().index('\\')
+            editor.set_index(i + before.index('|'))
+            assert complete_environment(editor) == names
+            assert model.get_text()[i:].startswith(after.replace('|', '')
+                                                   + '\n')
+            assert editor.index == i + after.index('|')
+        finally:
+            close(frame)
