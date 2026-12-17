@@ -856,13 +856,14 @@ def md_text_to_fragment(text, target_doc):
     style for adopt that style's name (see _adopt_existing_styles); any
     other roles get the standard MD styles registered as a fallback (see
     _register_styles(..., overwrite=False)). Embedded images carry their
-    data in the Image texels. No new Document is created.
+    data in the Image texels. No new Document is created. Also
+    \\(...\\) and \\[...\\] are formulas (see latex_math).
     """
     from types import SimpleNamespace
     from miniword.textmodel.textmodel import TextModel
 
     shim = SimpleNamespace(textmodel=TextModel(''))
-    _build_mistune(shim, text)
+    _build_mistune(shim, text, [latex_math])
 
     covered = _adopt_existing_styles(shim.textmodel, target_doc)
     _register_styles(target_doc, overwrite=False, skip=covered)
@@ -923,9 +924,10 @@ _YAML = re.compile(r'---[ \t]*\n(?![ \t]*\n).*?\n(?:---|\.\.\.)[ \t]*$',
                    re.S | re.M)
 
 
-def _build_mistune(doc, text):
+def _build_mistune(doc, text, plugins=()):
     """Parse text as Markdown and build it into doc.textmodel; doc only
-    needs that attribute (paste: a stand-in, see md_text_to_fragment)."""
+    needs that attribute (paste: a stand-in, see md_text_to_fragment).
+    plugins: more mistune plugins."""
     import mistune
     header = []
     m = _YAML.match(text)
@@ -936,7 +938,7 @@ def _build_mistune(doc, text):
         renderer='ast',
         plugins=['footnotes', 'strikethrough', 'table',
                  'superscript', 'subscript', 'task_lists',
-                 math_as_text])(text)
+                 math_as_text, *plugins])(text)
     _build_blocks(doc, header + _md_blocks(nodes))
     count_tags(doc.textmodel.texel)
 
@@ -953,6 +955,31 @@ def math_as_text(md):
                       parser('block_math'), before='list')
     md.inline.register('inline_math', INLINE_MATH_PATTERN,
                        parser('inline_math'), before='codespan')
+
+
+def latex_math(md):
+    """mistune plugin: also \\(...\\) and \\[...\\] are math, as many
+    programs write it; as tokens with $ and $$. Only for pasting: in
+    Markdown they are escaped brackets."""
+    def parser(kind):
+        def parse(_parser, m, state):
+            source = m.group().strip()
+            if getattr(state, 'in_link', False):  # (our export escapes [])
+                state.append_token({'type': 'text', 'raw': source[1]})
+                return m.start() + 2
+            mark = '$$' if source.startswith('\\[') else '$'
+            state.append_token({'type': kind,
+                                'raw': mark + source[2:-2] + mark})
+            return m.end()
+        return parse
+    # (no blank line in it: that ends a paragraph)
+    display = r'\\\[(?:(?!\n[ \t]*\n)[^\\]|\\[^\]])+?\\\]'
+    md.block.register('latex_block',
+                      r'^ {0,3}' + display + r'[ \t]*(?:\n|$)',
+                      parser('block_math'), before='list')
+    md.inline.register('latex_inline',
+                       r'\\\((?:[^\\]|\\[^)])+?\\\)|' + display,
+                       parser('inline_math'), before='escape')
 
 
 def math_texel(source):
@@ -2343,3 +2370,27 @@ def test_62():
     assert note.get_style(17).get('bold') is True
     assert not note.get_style(0).get('italic')
     assert _doc_to_md(doc).endswith(md), _doc_to_md(doc)
+
+
+def test_63():
+    "pasting: \\(...\\) and \\[...\\] are formulas, unknown LaTeX stays; not "
+    "in code, a link's text, after \\\\ or in a Markdown file"
+    from miniword.core.document import Document
+    from miniword.textmodel.textmodel import TextModel
+    for md, expected in (
+            ('a \\(x_1\\) und \\( y \\)', 'a $x_{1}$ und $y$\n'),
+            ('Text:\n\\[\na\n- b\n= c \\tag{1}\n\\]\nmehr',
+             'Text:\n\n$$a-b=c\\tag{1}$$\n\nmehr\n'),
+            ('- a:\n  \\[\n  x\n  \\]\n- b', '- a: $$x$$\n- b\n'),
+            ('\\[\\begin{matrix}1\\\\2\\end{matrix}\\]',
+             '$$\\begin{matrix}1 \\\\ 2\\end{matrix}$$\n'),
+            ('\\(\\frac{a}\\) b', '$\\frac{a}$ b\n'),
+            ('`\\(a\\)` \\\\(a\\\\)', '`\\(a\\)` \\\\(a\\\\)\n'),
+            ('[\\[1\\]](http://a.b) c', '[\\[1\\]](http://a.b) c\n'),
+            ('\\[a\n\nb\\] \\(', '[a\n\nb] (\n')):
+        document, model = Document(), TextModel()
+        model.texel = md_text_to_fragment(md, document)
+        result = fragment_to_md(model, document)
+        assert result == expected, md
+    document = _load_mistune('a \\(b\\) \\[c\\]\n')
+    assert document.textmodel.get_text() == 'a (b) [c]\n'
