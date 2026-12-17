@@ -394,6 +394,13 @@ class ElementBox(MathList):
     def draw_selection(self, i1, i2, x, y, gc):
         Box.draw_selection(self, i1, i2, x, y, gc)  # (no band)
 
+    def selected_span(self, i1, i2):
+        if i1 > 0 or i2 < len(self):
+            return None
+        # (\mathrlap: wider than its width)
+        return min([0] + [x for _, x, _ in self.items]), \
+            max([self.width] + [x + box.width for box, x, _ in self.items])
+
     def draw(self, x, y, gc):
         if not self.hidden:
             MathList.draw(self, x, y, gc)

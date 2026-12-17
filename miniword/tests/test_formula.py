@@ -3276,3 +3276,9 @@ def test_M_111():
         (x1, _, w, h), = rects
         assert left is None or abs(x1 - left) < 1e-6
         assert abs(w - width) < 1e-6 and h > least - 1e-6
+    for source in ('\\mathrlap{abc}', '\\mathllap{abc}'):  # (of width 0)
+        rects.clear()
+        box = formula_box(formula(source), style, device)
+        box.childs[1].draw_selection(0, len(box) - 2, 0, 0, None)
+        (_, _, w, _), = rects
+        assert abs(w - formula_box(formula('abc'), style, device).width) < 1e-6
