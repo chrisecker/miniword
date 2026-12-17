@@ -3173,3 +3173,25 @@ def test_M_107():
     assert size_of('matrix', 'a') == 18 > size_of('smallmatrix', 'a')
     assert size_of('matrix', '\\frac{a}{b}') \
         < size_of('dcases', '\\frac{a}{b}') == 18
+
+
+def test_M_108():
+    "M-108: tall rows of a matrix (cases ...) don't touch: at least 0.2 em "
+    "between them; others stay as tall as the strut"
+    from ..formulas.latex import formula
+    from ..formulas.layout import math_list
+
+    def cells(source):
+        (box, _, _), = math_list(
+            formula('\\begin{matrix}%s\\end{matrix}' % source).childs[1],
+            Style(font_size=20)).items
+        return [(cell, shift) for cell, _, shift in box.items[1::2]]
+
+    for source, least in [('\\frac{1}{x}\\\\\\sum_k a_k', 4),
+                          ('\\frac{1}{x}\\\\\\frac{1}{x}', 4)]:
+        (upper, y1), (lower, y2) = cells(source)
+        space = y1 - upper.depth - y2 - lower.height
+        assert abs(space - least) < 1e-6, space
+    for source in ('a\\\\b', 'y\\\\b', 'f(x)\\\\g(x)'):
+        (_, y1), (_, y2) = cells(source)
+        assert abs(y1 - y2 - 1.2 * 20) < 1e-6, source

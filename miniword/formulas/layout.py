@@ -590,9 +590,10 @@ def matrix_box(matrix, style, device, level, foreign=None):
     them (TeX: 2 \\arraycolsep; aligned: none within a pair, 2 em between
     pairs; small: 5 mu, 3 mu outside); rows at least as tall as TeX's
     strut (aligned, display: 0.3 em more between them, \\jot; small:
-    0.6 em); centred on the math axis (\\vcenter). Lines between columns
-    in the middle of the gap, outside 0.5 em off; as thick as a
-    fraction's rule."""
+    0.6 em), tall ones at least 0.2 em apart (of the cells' size);
+    centred on the math axis (\\vcenter). Lines between columns in the
+    middle of the gap, outside 0.5 em off; as thick as a fraction's
+    rule."""
     size = style['font_size'] * scale(level)
     n = matrix.ncols
     aligned = matrix.kind == 'aligned'
@@ -624,16 +625,22 @@ def matrix_box(matrix, style, device, level, foreign=None):
             gap = 2 * size * (c % 2)
         x += widths[c] + gap
     right = xs[-1] + widths[-1] + margin + 0.5 * size * (vlines[-1] != ' ')
+    part_size = style['font_size'] * scale(inner)
     lines, bottoms, y = [], [], 0  # the rows' baselines, bottoms
+    depth = 0  # of the row before
     for row in rows:
-        if lines:
-            y += row_gap
-        y += max([box.height for box in row] + [strut[0]])
+        height = max(box.height for box in row)
+        if lines:  # (tall rows don't touch: TeX's \lineskip)
+            free = max(strut[0] - height, 0) + max(strut[1] - depth, 0)
+            space = max(row_gap, 0.2 * part_size - free)
+            bottoms[-1] += space / 2  # (a line in the middle)
+            y += space
+        y += max(height, strut[0])
         lines.append(y)
-        y += max([box.depth for box in row] + [strut[1]])
+        depth = max(box.depth for box in row)
+        y += max(depth, strut[1])
         bottoms.append(y)
     top = const('AXIS_HEIGHT', size) + y / 2  # (above the baseline)
-    part_size = style['font_size'] * scale(inner)
     slots = []
     for k, box in enumerate(boxes):
         r, c = divmod(k, n)
