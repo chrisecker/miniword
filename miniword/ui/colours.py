@@ -96,6 +96,24 @@ def mix(a, b, t):
 colours.define('IconGrey',             lambda: mix(
     wx.SystemSettings.GetColour(wx.SYS_COLOUR_WINDOWTEXT),
     wx.SystemSettings.GetColour(wx.SYS_COLOUR_BTNFACE), 0.65))
+
+
+def accent():
+    """The theme's accent colour, on a dark ground lighter."""
+    colour = wx.SystemSettings.GetColour(wx.SYS_COLOUR_HIGHLIGHT)
+    if colours.get('BTNFACE').GetLuminance() < 0.5:
+        return mix(colour, wx.Colour(255, 255, 255), 0.55)
+    return colour
+
+
+# tiles and joined buttons (tilegrid.py, segments.py)
+colours.define('Accent', accent)
+colours.define('Chosen',               lambda: mix(
+    colours.get('Accent'), colours.get('ButtonNormal'), 0.16))
+colours.define('TileHover',            lambda: mix(
+    colours.get('WINDOWTEXT'), colours.get('ButtonNormal'), 0.07))
+colours.define('Caption',              lambda: mix(
+    colours.get('WINDOWTEXT'), colours.get('BTNFACE'), 0.62))
 colours.define('CanvasBg',             lambda: wx.SystemSettings.GetColour(wx.SYS_COLOUR_BTNFACE).ChangeLightness(93))
 
 

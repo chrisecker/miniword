@@ -161,6 +161,9 @@ class Kern(Single):
         Single.__init__(self, style)
         self.length, self.command = length, command
 
+    def set_length(self, length):  # (for editor.set_texel_attributes)
+        return changed(self, 'length', length)
+
 
 NEG_SPACES = {'!': '-3mu', 'negmedspace': '-4mu', 'negthickspace': '-5mu'}
 KERNS = ('kern', 'mkern', 'hskip', 'mskip', 'hspace')  # (with a length)
@@ -178,6 +181,13 @@ class Accent(Container):
         self.childs = [NL, content or NULL_TEXEL, NL]
         self.char, self.side = char, side
         self.compute_weights()
+
+    # (for editor.set_texel_attributes)
+    def set_char(self, char):
+        return changed(self, 'char', char)
+
+    def set_side(self, side):
+        return changed(self, 'side', side)
 
 
 # the LaTeX accents over the content: their character

@@ -19,6 +19,7 @@ from .texels import MathGroup, Fraction, Root, Fence, Accent, Enclose, \
 from .latex import NAMES, VARIANT_TEX, LATEX_NAMES, math_source, \
     split_math, formula, display_formula, parse
 from .symbols import SYMBOLS
+from .chars import XARROWS
 from ..mdelements import texel_at
 from ..mdelements.code import code_at
 from ..mdelements.raw import Raw, any_raw_at
@@ -135,7 +136,8 @@ def set_group(editor, key, value):
         found = container_at(editor, MathGroup, j1, j2)
         if found:
             i, group = found
-            replace(editor, i, group, changed(group, key, value))
+            with editor.atomic():
+                replace(editor, i, group, changed(group, key, value))
             editor.set_index(j1)
         return
     found = index_target(editor)  # (the group whose content is selected)
@@ -272,15 +274,6 @@ def insert_formula(editor):
     editor.set_index(i + 1)
 
 
-def insert_integral(editor):
-    """Insert an integral with empty limits (outside math in a new
-    formula: the sign alone would be a plain character); the cursor goes
-    into the lower limit."""
-    texel = grouped([Text('\u222b'), MathGroup(None, 'sub'),
-                     MathGroup(None, 'sup')])
-    insert_math(editor, texel, 2)
-
-
 def insert_fraction(editor):
     """Insert a fraction (outside math alone in the text): the selection
     becomes its numerator, the cursor goes into the denominator; without
@@ -317,9 +310,6 @@ def insert_around(editor, make):
     insert_math(editor, make(content if n else None), 1 + n)
 
 
-insert_fence = partial(insert_around, make=Fence)
-
-
 def insert_template(editor, source, offset):
     """Insert the LaTeX source as an element, the cursor at offset in it."""
     insert_math(editor, parse(source), offset)
@@ -338,15 +328,55 @@ def insert_environment(editor, name):
     insert_math(editor, texel, offset)
 
 
-def insert_matrix(editor):
-    """Insert a 2x2 matrix (outside math in a new formula): the selection
-    becomes its first cell, the cursor goes after it."""
-    content = selected_texel(editor)
-    if content is None:
+def empty_places(texel, i=0):
+    """The indices of the empty places in texel (at i): the empty
+    contents of its elements."""
+    childs = getattr(texel, 'childs', None) or ()
+    places = []
+    for k, child in enumerate(childs):
+        if length(child) == 0 and k % 2 and not texel.is_group:
+            places.append(i)
+        else:
+            places += empty_places(child, i)
+        i += length(child)
+    return places
+
+
+def insert_latex(editor, latex):
+    """Insert the element of a tile (tiles.py; outside math as
+    insert_math): the selection goes into its first empty place (a root:
+    the radicand), the cursor into the next one, else after the
+    selection; without an empty place after the element, in brackets to
+    their end."""
+    selected = selected_texel(editor)
+    if selected is None:
         return  # (across container borders)
-    n = length(content)
-    insert_math(editor, Matrix([content if n else None, None, None, None],
-                               2), 1 + n)
+    # (x: the base of an index, only in the tile's picture)
+    texel = grouped([elem for elem in elements(parse(latex))
+                     if not (elem.is_text and elem.text == 'x')])
+    if texel.is_text and texel.text in XARROWS and latex.endswith('{}'):
+        # (the import drops the empty label of \xrightarrow{})
+        texel = grouped([texel, MathGroup(None, 'over')])
+    if latex == r'\sqrt[{}]{}':
+        texel = Root(degree=NULL_TEXEL)  # (the import: a group in it)
+    places = empty_places(texel)
+    if isinstance(texel, Root):
+        places.reverse()
+    if not places and isinstance(texel, Fence):  # (\pmod{})
+        places = [length(texel) - 1]
+    elif not places:
+        places = [length(texel)]
+        selected = NULL_TEXEL  # (replaced, as by a typed character)
+    n = length(selected)
+    with editor.atomic():
+        insert_math(editor, texel, places[0])
+        if n:
+            editor.insert_texel(selected)
+    if n and len(places) > 1:
+        j = editor.index - n + places[1] - places[0]
+        if places[1] > places[0]:
+            j += n
+        editor.set_index(j)
 
 
 def matrix_cell(editor):
@@ -464,6 +494,32 @@ def set_column_align(editor, align):
     columns[k % matrix.ncols] = align
     replace_matrix(editor, i, matrix, matrix.childs[1::2], matrix.ncols,
                    columns, k)
+
+
+def cell_lines(matrix, k):
+    """{side: (its list of lines, the line's index there)} of cell k of
+    matrix."""
+    r, c = divmod(k, matrix.ncols)
+    vlines = rules(matrix.vlines, matrix.ncols)
+    hlines = rules(matrix.hlines, len(matrix.childs) // 2 // matrix.ncols)
+    return {'left': (vlines, c), 'right': (vlines, c + 1),
+            'top': (hlines, r), 'bottom': (hlines, r + 1)}
+
+
+def toggle_line(editor, side):
+    """The line at a side of the cursor's cell - along its whole column
+    or row - on (solid) or off."""
+    found = matrix_cell(editor)
+    if found is None:
+        return
+    i, matrix, k = found
+    lines, at = cell_lines(matrix, k)[side]
+    key, line = 'vlines', '|'
+    if side in ('top', 'bottom'):
+        key, line = 'hlines', '-'
+    lines[at] = line if lines[at] == ' ' else ' '
+    replace_matrix(editor, i, matrix, matrix.childs[1::2], matrix.ncols,
+                   aligns(matrix), k, **{key: lines})
 
 
 def set_attributes(editor, cls, **attributes):

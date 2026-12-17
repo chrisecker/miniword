@@ -307,8 +307,11 @@ def test_M_13():
 
 
 def path_names(panel):
-    """The names in the Math panel's path."""
-    return [button.label for _, button in panel.crumbs if button.IsShown()]
+    """The names in the Math panel's path: the links, the title."""
+    names = [button.label for _, button in panel.crumbs if button.IsShown()]
+    if panel.spans:
+        names.append(panel.title.GetLabelText())
+    return names
 
 
 def rows_shown(panel):
@@ -318,8 +321,7 @@ def rows_shown(panel):
 
 def pressed(panel):
     """The Position buttons pressed."""
-    return [key for key, button in panel.position.buttons.items()
-            if button.GetValue()]
+    return [key for key in panel.segments['position'].chosen if key]
 
 
 def test_M_14():
@@ -327,7 +329,7 @@ def test_M_14():
     "innermost element, none outside math; Position sets the group's "
     "pos, released: the baseline; ^ typed is a character"
     from .test_code import frame_with
-    from .guitest import close, click_button, click
+    from .guitest import close, press
     frame = frame_with(Group([Text('a '), NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -336,25 +338,24 @@ def test_M_14():
         panel.update()
         assert path_names(panel) == [] and rows_shown(panel) == []
         assert panel.hint.IsShown()
-        click_button(panel.buttons['formula'])
+        press(panel.new, 'formula')
         editor.insert_text('x')
         panel.update()
         assert path_names(panel) == ['Formula']
-        assert rows_shown(panel) == ['position', 'kind', 'variant',
-                                     'mathstyle', 'ungroup']
-        assert pressed(panel) == []
+        assert rows_shown(panel) == ['mathstyle']
+        assert panel.change.chosen == 'default'  # (the letters)
         editor.controller.handle_action('move_par_up', False)  # (new)
         editor.insert_text('2')
         assert formulas_in(model) == ['x^{2}']
         panel.update()
         assert path_names(panel) == ['Formula', 'Superscript']
         assert pressed(panel) == ['sup']
-        click(panel.position.buttons['sup'], False)  # released
+        press(panel.segments['position'], 'sup')  # released
         assert formulas_in(model) == ['x{2}']  # a group
         assert pressed(panel) == []
         editor.insert_text('^')
         assert formulas_in(model) == ['x{2^}']  # (after the selection)
-        click(panel.position.buttons['sub'], True)
+        press(panel.segments['position'], 'sub')
         assert formulas_in(model) == ['x_{2^}']
     finally:
         close(frame)
@@ -515,7 +516,7 @@ def test_M_22():
     "M-22: the Math panel: Variant on the selection makes it a group in "
     "that variant; Markdown export without a reported loss"
     from .test_code import frame_with
-    from .guitest import close, choose
+    from .guitest import close, pick
     from ..io.mdfilter import _check_md
     frame = frame_with(MathGroup.from_text('xR'))
     try:
@@ -525,8 +526,8 @@ def test_M_22():
         editor.set_index(j + 1)
         editor.set_index(j + 2, extend=True)
         panel.update()
-        assert panel.choices['variant'].GetStringSelection() == 'Auto'
-        choose(panel.choices['variant'], 'Double-struck')
+        assert panel.change.chosen == 'default'
+        pick(panel.change, r'\mathbb{}')
         assert formulas_in(model) == ['x\\mathbb{R}']
         assert _check_md(frame.document) == []
     finally:
@@ -632,13 +633,13 @@ def test_M_27():
     "limits (outside a formula: in a new one), the cursor in the lower "
     "one"
     from .test_code import frame_with
-    from .guitest import close, click_button
+    from .guitest import close, pick
     frame = frame_with(Group([Text('a '), NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
         model = frame.document.textmodel
         editor.set_index(model.get_text().index('a ') + 2)
-        click_button(panel.buttons['integral'])
+        pick(panel.buttons, r'\int_{}^{}')
         editor.insert_text('0')
         assert formulas_in(model) == ['\\int_{0}^{}']
     finally:
@@ -745,7 +746,7 @@ def test_M_33():
     "numerator, the cursor goes into the denominator; without one the "
     "cursor goes into the numerator; outside math: alone in the text"
     from .test_code import frame_with
-    from .guitest import close, click_button
+    from .guitest import close, pick
     frame = frame_with(Group([Text('a '), MathGroup.from_text('xy'), NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -753,11 +754,11 @@ def test_M_33():
         j = model.get_text().index('xy')
         editor.set_index(j + 1)
         editor.set_index(j + 2, extend=True)  # y
-        click_button(panel.buttons['fraction'])
+        pick(panel.buttons, r'\frac{}{}')
         editor.insert_text('2')
         assert formulas_in(model) == ['x\\frac{y}{2}']
         editor.set_index(model.get_text().index('a ') + 1)
-        click_button(panel.buttons['fraction'])
+        pick(panel.buttons, r'\frac{}{}')
         editor.insert_text('1')
         assert formulas_in(model) == ['\\frac{1}{}', 'x\\frac{y}{2}']
         from ..formulas.texels import Fraction, elements
@@ -765,7 +766,8 @@ def test_M_33():
                    for t in elements(model.texel))
         panel.update()
         assert path_names(panel) == ['Fraction']
-        assert rows_shown(panel) == ['bar']
+        assert rows_shown(panel) == []
+        assert panel.change.chosen == r'\frac{}{}'
     finally:
         close(frame)
 
@@ -775,7 +777,7 @@ def test_M_34():
     "(no error)"
     from ..formulas.commands import step_index
     from .test_code import frame_with
-    from .guitest import close, click_button
+    from .guitest import close, pick
     frame = frame_with(index_formula('x', ('sup', '2')))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -784,7 +786,7 @@ def test_M_34():
         editor.set_index(text.index('x'))
         editor.set_index(text.index('2') + 1, extend=True)
         step_index(editor, 1)
-        click_button(panel.buttons['fraction'])
+        pick(panel.buttons, r'\frac{}{}')
         assert formulas_in(model) == ['x^{2}']
     finally:
         close(frame)
@@ -889,7 +891,7 @@ def test_M_40():
     "the switch Degree adds the degree (the cursor in it) and removes "
     "it with its content (undo brings it back)"
     from .test_code import frame_with
-    from .guitest import close, click_button, click
+    from .guitest import close, click, pick
     frame = frame_with(MathGroup.from_text('2x'))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -897,7 +899,7 @@ def test_M_40():
         j = model.get_text().index('2x')
         editor.set_index(j + 1)
         editor.set_index(j + 2, extend=True)  # x
-        click_button(panel.buttons['root'])
+        pick(panel.buttons, r'\sqrt{}')
         assert formulas_in(model) == ['2\\sqrt{x}']
         panel.update()
         assert path_names(panel) == ['Formula', 'Root']
@@ -1128,7 +1130,7 @@ def test_M_51():
     from ..formulas.texels import Root
     from ..formulas.controller import FormulaController
     from .test_code import frame_with
-    from .guitest import close, click_button
+    from .guitest import close, pick
     frame = frame_with(Group([Text('a '), Root(Text('xy')), Text(' b'),
                               NL]))
     try:
@@ -1139,15 +1141,15 @@ def test_M_51():
         editor.set_index(j + 2, extend=True)  # y
         panel.update()
         assert path_names(panel) == ['Root']
-        assert rows_shown(panel) == ['degree']
+        assert rows_shown(panel) == ['degree', 'group']
         assert isinstance(editor.controller, FormulaController)
         editor.controller.handle_action('move_par_up', False)
         assert formulas_in(model) == ['\\sqrt{x^{y}}']
         editor.set_index(model.get_text().index(' b') + 2)
-        click_button(panel.buttons['integral'])
-        click_button(panel.buttons['root'])  # in the formula
+        pick(panel.buttons, r'\int_{}^{}')
+        pick(panel.buttons, r'\sqrt{}')  # in the formula
         editor.set_index(0)
-        click_button(panel.buttons['root'])  # alone
+        pick(panel.buttons, r'\sqrt{}')  # alone
         assert formulas_in(model) == ['\\sqrt{}', '\\sqrt{x^{y}}',
                                       '\\int_{\\sqrt{}}^{}']
     finally:
@@ -1235,7 +1237,7 @@ def test_M_55():
     "content becomes text"
     from ..textmodel.texeltree import grouped
     from .test_code import frame_with
-    from .guitest import close, click_button
+    from .guitest import close, press
     formula = MathGroup(grouped([Text('x+'), MathGroup(Text('ab')),
                                MathGroup(None, 'sup')]))
     frame = frame_with(Group([Text('a '), formula, NL]))
@@ -1246,7 +1248,7 @@ def test_M_55():
         editor.set_index(j)
         editor.set_index(j + 2, extend=True)
         panel.update()
-        click_button(panel.ungroup)
+        press(panel.segments['group'], 'ungroup')
         assert formulas_in(model) == ['x+ab^{}']
         editor.undo()
         editor.set_index(j)  # at the group's start
@@ -1293,7 +1295,7 @@ def test_M_56():
             panel.update()
             assert path_names(panel) == names
             assert ('degree' in rows_shown(panel)) == (names[-1:] == ['Root'])
-            assert not panel.ungroup.IsEnabled()
+            assert 'ungroup' in panel.segments['group'].disabled
     finally:
         close(frame)
 
@@ -1626,10 +1628,9 @@ def test_M_66():
     "Element: Brackets with Left, Right, Height (only there), changing "
     "the brackets in one undo step, the cursor kept; any bracket on "
     "either side, another character: no choice"
-    from ..formulas.panel import FENCE_CHOICES
     from ..formulas.commands import set_attributes
     from .test_code import frame_with
-    from .guitest import close, click_button
+    from .guitest import close, choose, pick
     from ..formulas.texels import Fence, elements
     frame = frame_with(Group([Text('a '), MathGroup(Text('2x+1')), NL]))
     try:
@@ -1638,17 +1639,15 @@ def test_M_66():
         j = model.get_text().index('x+1')
         editor.set_index(j)
         editor.set_index(j + 3, extend=True)
-        click_button(panel.buttons['brackets'])
+        pick(panel.buttons, r'\left(\right)')
         assert formulas_in(model) == ['2\\left(x+1\\right)']
         editor.insert_text('y')
         assert formulas_in(model) == ['2\\left(x+1y\\right)']
         panel.update()
         assert path_names(panel) == ['Formula', 'Brackets']
         assert rows_shown(panel) == ['left', 'right', 'size']
-        for key, value in (('left', '['), ('right', ''), ('size', 'Big')):
-            choice = panel.fence_choices[key]
-            choice.SetSelection(FENCE_CHOICES[key][1].index(value))
-            panel.on_fence(key)
+        for key, value in (('left', '['), ('right', 'None'), ('size', 'Big')):
+            choose(panel.choices[key], value)
         assert formulas_in(model) == ['2\\Bigl[x+1y\\Bigr.']
         editor.insert_text('z')  # (the cursor kept in the content)
         assert formulas_in(model) == ['2\\Bigl[x+1yz\\Bigr.']
@@ -1656,9 +1655,8 @@ def test_M_66():
         editor.undo()  # the height
         assert formulas_in(model) == ['2\\left[x+1y\\right.']
         editor.set_index(model.get_text().index('x+1y'))
-        choice = panel.fence_choices['right']
-        choice.SetSelection(FENCE_CHOICES['right'][1].index('['))
-        panel.on_fence('right')  # (an opening one on the right)
+        choice = panel.choices['right']
+        choose(choice, '[')  # (an opening one on the right)
         assert formulas_in(model) == ['2\\left[x+1y\\right[']
         set_attributes(editor, Fence, right='/')
         panel.update()
@@ -1666,7 +1664,7 @@ def test_M_66():
         editor.set_index(model.get_text().index('a '))
         panel.update()
         assert rows_shown(panel) == []
-        click_button(panel.buttons['brackets'])  # alone in the text
+        pick(panel.buttons, r'\left(\right)')  # alone in the text
         editor.insert_text('t')
         assert any(isinstance(t, Fence) for t in elements(model.texel))
         assert formulas_in(model)[0] == '\\left(t\\right)'
@@ -1746,7 +1744,7 @@ def test_M_69():
     "box at the cursor (the formula, or the group around the cursor); a "
     "selection that is a group's content: that group"
     from .test_code import frame_with
-    from .guitest import close, choose
+    from .guitest import close, choose, pick
     formula = MathGroup(Group([Text('x+'), MathGroup(Text('R'))]))
     frame = frame_with(Group([Text('t '), formula, NL]))
     try:
@@ -1754,18 +1752,17 @@ def test_M_69():
         model = frame.document.textmodel
         editor.set_index(model.get_text().index('R'))
         panel.update()
-        choose(panel.choices['variant'], 'Double-struck')
+        pick(panel.change, r'\mathbb{}')
         assert formulas_in(model) == ['x+\\mathbb{R}']
         editor.set_index(model.get_text().index('x'))
         panel.update()
-        choose(panel.choices['variant'], 'Bold')
+        pick(panel.change, r'\mathbf{}')
         assert formulas_in(model) == ['\\mathbf{x+\\mathbb{R}}']
         j = model.get_text().index('R')
         editor.set_index(j)
         editor.set_index(j + 1, extend=True)  # the group's content
         panel.update()
-        assert panel.choices['variant'].GetStringSelection() \
-            == 'Double-struck'
+        assert panel.change.chosen == r'\mathbb{}'
         choose(panel.choices['kind'], 'Text')
         assert formulas_in(model) == ['\\mathbf{x+\\mathbb{\\text{R}}}']
     finally:
@@ -1803,7 +1800,7 @@ def test_M_71():
     "M-71: the button Group: the selection becomes a new group, still "
     "selected (when enabled: M-72)"
     from .test_code import frame_with
-    from .guitest import close, click_button
+    from .guitest import close, press
     frame = frame_with(Group([Text('t '), MathGroup(Text('a+b+c')), NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -1812,7 +1809,7 @@ def test_M_71():
         editor.set_index(j)
         editor.set_index(j + 3, extend=True)
         panel.update()
-        click_button(panel.buttons['group'])
+        press(panel.segments['group'], 'group')
         assert formulas_in(model) == ['{a+b}+c']
         assert sorted(editor.selection) == [j + 1, j + 4]
     finally:
@@ -1840,7 +1837,10 @@ def test_M_72():
             editor.set_index(j2)
             editor.selection = j1, j2
             panel.update()
-            return panel.buttons['group'].IsEnabled(), panel.ungroup.IsEnabled()
+            return tuple(
+                'group' in rows_shown(panel)
+                and key not in panel.segments['group'].disabled
+                for key in ('group', 'ungroup'))
         assert states(j + 1, j + 1) == (False, False)  # a cursor
         assert states(j, j + 1) == (True, False)  # a part of 'ab'
         assert states(j, j + 2) == (False, True)  # all of 'ab'
@@ -1861,7 +1861,7 @@ def test_M_73():
     from ..textmodel.texeltree import grouped
     from ..formulas.texels import Root
     from .test_code import frame_with
-    from .guitest import close, click, click_button, choose
+    from .guitest import close, choose, click_button, press
     formula = MathGroup(grouped([Text('x'),
                                  MathGroup(Root(Text('r')), 'sup')]))
     frame = frame_with(Group([Text('a '), formula, NL]))
@@ -1873,15 +1873,15 @@ def test_M_73():
         assert path_names(panel) == ['Formula', 'Superscript', 'Root']
         click_button(panel.crumbs[1][1])
         assert path_names(panel) == ['Formula', 'Superscript']
-        assert rows_shown(panel) == ['position', 'kind', 'variant',
-                                     'mathstyle', 'ungroup']
-        assert panel.ungroup.IsEnabled()
-        click_button(panel.ungroup)
+        assert rows_shown(panel) == ['position', 'kind', 'mathstyle',
+                                     'group']
+        assert 'ungroup' not in panel.segments['group'].disabled
+        press(panel.segments['group'], 'ungroup')
         assert formulas_in(model) == ['x\\sqrt{r}']
         j = model.get_text().index('x')
         editor.set_index(j)
         editor.set_index(j + 1, extend=True)
-        click(panel.position.buttons['sub'], True)
+        press(panel.segments['position'], 'sub')
         assert formulas_in(model) == ['_{x}\\sqrt{r}']
         choose(panel.choices['kind'], 'Name')
         editor.controller.handle_action('move_par_up', False)
@@ -1897,7 +1897,7 @@ def test_M_74():
     "a space after an operator before a letter (\\sum x)"
     from ..textmodel.texeltree import grouped
     from .test_code import frame_with
-    from .guitest import close, click
+    from .guitest import close, press
     formula = MathGroup(grouped([Text('\u2211x'), MathGroup(Text('k'),
                                                          'sub')]))
     frame = frame_with(Group([Text('a '), formula, NL]))
@@ -1906,7 +1906,7 @@ def test_M_74():
         model = frame.document.textmodel
         editor.set_index(model.get_text().index('k'))
         panel.update()
-        click(panel.position.buttons['under'], True)
+        press(panel.segments['position'], 'under')
         assert formulas_in(model) == ['\\sum \\underset{k}{x}']
         assert path_names(panel) == ['Formula', 'Under']
         assert pressed(panel) == ['under']
@@ -1914,7 +1914,7 @@ def test_M_74():
         assert formulas_in(model) == ['\\sum \\underset{k}{x}']
         editor.controller.handle_action('move_par_up', False)
         assert formulas_in(model) == ['\\sum x{k}']
-        click(panel.position.buttons['over'], True)
+        press(panel.segments['position'], 'over')
         assert formulas_in(model) == ['\\sum \\overset{k}{x}']
         editor.controller.handle_action('move_par_down', False)
         assert formulas_in(model) == ['\\sum x{k}']
@@ -1929,7 +1929,7 @@ def test_M_75():
     "presup) puts it on the baseline"
     from ..textmodel.texeltree import grouped
     from .test_code import frame_with
-    from .guitest import close, click
+    from .guitest import close, press
     assert group_tex(index_formula('x', ('presub', 'a'), ('presup', 'b'))) \
         == '{}_{a}^{b}x'
     assert group_tex(index_formula('x', ('sup', '2'), ('presup', '14'))) \
@@ -1951,7 +1951,7 @@ def test_M_75():
         model = frame.document.textmodel
         editor.set_index(model.get_text().index('6'))
         panel.update()
-        click(panel.position.buttons['presub'], True)
+        press(panel.segments['position'], 'presub')
         assert formulas_in(model) == ['{}_{6}C']
         assert path_names(panel) == ['Formula', 'Presubscript']
         editor.controller.handle_action('move_par_down', False)
@@ -2016,7 +2016,7 @@ def test_M_77():
     "M-77: the Math panel: Display makes the selection a displayed "
     "formula (outside math only), the path names it"
     from .test_code import frame_with
-    from .guitest import close, click_button
+    from .guitest import close, press
     frame = frame_with(Group([Text('a x+1 b'), NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -2024,12 +2024,12 @@ def test_M_77():
         j = model.get_text().index('x')
         editor.set_index(j)
         editor.set_index(j + 3, extend=True)
-        click_button(panel.buttons['display'])
+        press(panel.new, 'display')
         assert formulas_in(model) == ['x+1']
         assert editor.index == j + 4  # (its end)
         panel.update()
         assert path_names(panel) == ['Display']
-        click_button(panel.buttons['display'])  # (in math: nothing)
+        press(panel.new, 'display')  # (in math: nothing)
         assert formulas_in(model) == ['x+1']
     finally:
         close(frame)
@@ -2379,7 +2379,7 @@ def test_M_87():
     "the rows Bracket, Height, Role; a change in one undo step, the "
     "cursor kept; another character: no choice"
     from .test_code import frame_with
-    from .guitest import close
+    from .guitest import close, choose
     from ..formulas.latex import formula
     from ..formulas.texels import Delimiter
     from ..formulas.commands import set_attributes
@@ -2393,9 +2393,9 @@ def test_M_87():
         assert path_names(panel) == ['Formula', 'Bracket']
         assert rows_shown(panel) == ['delimiter_char', 'delimiter_size',
                                      'delimiter_side']
-        for key, k in (('side', 3), ('size', 1), ('char', 0)):
-            panel.delimiter_choices[key].SetSelection(k)
-            panel.on_delimiter(key)
+        for key, value in (('side', 'Relation'), ('size', 'Big'),
+                           ('char', '(')):
+            choose(panel.choices['delimiter_' + key], value)
         assert formulas_in(model) == ['x\\Bigm(y']
         assert editor.index == j
         editor.undo()
@@ -2409,8 +2409,10 @@ def test_M_87():
         set_attributes(editor, Delimiter, char='⟮')
         panel.update()
         assert formulas_in(model) == ['x\\Bigm⟮y']
-        assert panel.delimiter_choices['char'].GetSelection() == wx.NOT_FOUND
-        assert panel.delimiter_choices['side'].GetSelection() == 3
+        assert panel.choices['delimiter_char'].GetSelection() \
+            == wx.NOT_FOUND
+        assert panel.choices['delimiter_side'].GetStringSelection() \
+            == 'Relation'
     finally:
         close(frame)
 
@@ -2420,14 +2422,14 @@ def test_M_88():
     "\\brace, \\brack (all of the group before it the numerator, a style "
     "switch only in its part) and \\binom - LaTeX (\\frac, {a\\atop b}, "
     "\\binom) and TXL come back; set with TeX's stack gap, no rule; the "
-    "panel's Bar switches it in one undo step"
+    "panel's tiles switch it in one undo step"
     from ..formulas.latex import formula
-    from ..formulas.texels import Fraction, elements
+    from ..formulas.texels import Fraction
     from ..formulas.layout import fraction_box
     from ..io.txlio import dumps, loads
     from ..textmodel.textmodel import TextModel
     from .test_code import frame_with
-    from .guitest import close
+    from .guitest import close, pick
     for source, back in (('{a+1\\over b}c', '\\frac{a+1}{b}c'),
                          ('n\\choose k', '\\binom{n}{k}'),
                          ('{n\\brack k}', '\\left[{n\\atop k}\\right]'),
@@ -2450,10 +2452,8 @@ def test_M_88():
         model = frame.document.textmodel
         editor.set_index(model.get_text().index('x'))
         panel.update()
-        assert 'bar' in rows_shown(panel) and panel.bar.GetValue()
-        panel.bar.SetValue(False)
-        panel.bar.ProcessEvent(wx.CommandEvent(wx.wxEVT_CHECKBOX,
-                                               panel.bar.GetId()))
+        assert panel.change.chosen == r'\frac{}{}'
+        pick(panel.change, r'{\atop}')
         assert formulas_in(model) == ['{x\\atop y}']
         editor.undo()
         assert formulas_in(model) == ['\\frac{x}{y}']
@@ -2465,7 +2465,7 @@ def test_M_89():
     "M-89: no selection yet (just loaded): the Math panel shows the "
     "element at the cursor, its commands work"
     from .test_code import frame_with
-    from .guitest import close, click_button
+    from .guitest import close, pick
     frame = frame_with(Group([Text('a '), MathGroup(Text('x')), NL]))
     try:
         panel, editor = frame.math_panel, frame.editor
@@ -2474,7 +2474,7 @@ def test_M_89():
         editor.selection = None
         panel.update()
         assert path_names(panel) == ['Formula']
-        click_button(panel.buttons['fraction'])
+        pick(panel.buttons, r'\frac{}{}')
         assert formulas_in(model) == ['\\frac{}{}x']
     finally:
         close(frame)
@@ -2495,7 +2495,7 @@ def test_M_90():
     from ..textmodel.textmodel import TextModel
     from ..mdelements.raw import RawIcon
     from .test_code import frame_with
-    from .guitest import close, click_button
+    from .guitest import close, pick
     for source, back in (
             ('\\begin{pmatrix}1&0\\\\0&1\\end{pmatrix}',
              '\\begin{pmatrix}1 & 0 \\\\ 0 & 1\\end{pmatrix}'),
@@ -2543,10 +2543,10 @@ def test_M_90():
         j = model.get_text().index('z')
         editor.set_index(j)
         editor.set_index(j + 1, extend=True)
-        click_button(panel.buttons['matrix'])
+        pick(panel.buttons, r'\begin{matrix}&\\&\end{matrix}')
         editor.insert_text('1')
         assert formulas_in(model) == [
-            '\\begin{matrix}z1 &  \\\\  & \\end{matrix}']
+            '\\begin{matrix}z & 1 \\\\  & \\end{matrix}']
         panel.update()
         assert path_names(panel) == ['Formula', 'Matrix']
     finally:
@@ -2560,7 +2560,7 @@ def test_M_91():
     "column's Align, Kind - each in one undo step, the cursor in the "
     "cell (a new one: in it)"
     from .test_code import frame_with
-    from .guitest import close, click_button
+    from .guitest import close, choose, press
     from ..formulas.latex import formula
     frame = frame_with(Group([Text('a '), formula(
         '\\begin{matrix}a&b\\\\c&d\\end{matrix}'), NL]))
@@ -2571,37 +2571,35 @@ def test_M_91():
         panel.update()
         assert path_names(panel) == ['Formula', 'Matrix']
         assert rows_shown(panel) == ['matrix_row', 'matrix_column',
-                                     'matrix_align', 'matrix_kind']
-        insert_row, delete_row = panel.matrix_buttons['row']
-        insert_column, delete_column = panel.matrix_buttons['column']
-        click_button(insert_row)
+                                     'matrix_align', 'matrix_lines',
+                                     'matrix_kind']
+        row, column = (panel.segments['matrix_' + key]
+                       for key in ('row', 'column'))
+        press(row, 'insert')
         editor.insert_text('x')  # (in the new cell)
         assert formulas_in(model) == [
             '\\begin{matrix}a & b \\\\  & x \\\\ c & d\\end{matrix}']
-        click_button(insert_column)
+        press(column, 'insert')
         assert formulas_in(model) == [
             '\\begin{matrix}a & b &  \\\\  & x &  \\\\ c & d & '
             '\\end{matrix}']
-        panel.matrix_align.SetSelection(0)  # (Left)
-        panel.matrix_align.ProcessEvent(wx.CommandEvent(
-            wx.wxEVT_CHOICE, panel.matrix_align.GetId()))
+        press(panel.segments['matrix_align'], 'l')
         assert formulas_in(model)[0].startswith('\\begin{array}{ccl}')
         editor.undo()
         # (undo puts the cursor after it) into the new column, x's row
         editor.set_index(model.get_text().index('x') + 2)
-        click_button(delete_column)
-        click_button(delete_row)
+        press(column, 'delete')
+        press(row, 'delete')
         assert formulas_in(model) == [
             '\\begin{matrix}a & b \\\\ c & d\\end{matrix}']
-        panel.matrix_kind.SetSelection(1)  # (Aligned)
-        panel.matrix_kind.ProcessEvent(wx.CommandEvent(
-            wx.wxEVT_CHOICE, panel.matrix_kind.GetId()))
+        choose(panel.choices['matrix_kind'], 'Aligned')
         assert formulas_in(model) == [
             '\\begin{aligned}a & b \\\\ c & d\\end{aligned}']
-        assert panel.matrix_align.GetSelection() == 0  # (b: left)
-        click_button(delete_column)
+        assert panel.segments['matrix_align'].chosen == ['l']  # (b)
+        assert 'matrix_lines' not in rows_shown(panel)
+        press(column, 'delete')
         assert formulas_in(model) == ['\\begin{aligned}a \\\\ c\\end{aligned}']
-        assert not delete_column.IsEnabled()
+        assert column.disabled == ['delete']
         editor.undo()
         assert formulas_in(model) == [
             '\\begin{aligned}a & b \\\\ c & d\\end{aligned}']
@@ -2731,7 +2729,7 @@ def test_M_96():
     from ..io.txlio import dumps, loads
     from ..textmodel.textmodel import TextModel
     from .test_code import frame_with
-    from .guitest import close
+    from .guitest import close, pick
     for name in ENCLOSURES:
         source = '\\%s{x+1}' % name
         texel = formula(source)
@@ -2759,10 +2757,8 @@ def test_M_96():
         model = frame.document.textmodel
         editor.set_index(model.get_text().index('x'))
         panel.update()
-        assert path_names(panel) == ['Formula', 'Enclosure']
-        panel.notation.SetSelection(3)  # (Strike X)
-        panel.notation.ProcessEvent(wx.CommandEvent(
-            wx.wxEVT_CHOICE, panel.notation.GetId()))
+        assert path_names(panel) == ['Formula', 'Frame']
+        pick(panel.change, r'\xcancel{}')
         assert formulas_in(model) == ['\\xcancel{x}']
     finally:
         close(frame)
@@ -2848,7 +2844,7 @@ def test_M_99():
     from ..io.txlio import dumps, loads
     from ..textmodel.textmodel import TextModel
     from .test_code import frame_with
-    from .guitest import close
+    from .guitest import close, choose
     for source, under in (('\\operatorname*{argmax}_{x}', True),
                           ('\\operatorname{argmax}_{x}', False),
                           ('\\lim\\nolimits_{x}', False),
@@ -2875,14 +2871,12 @@ def test_M_99():
         model = frame.document.textmodel
         editor.set_index(model.get_text().index('m'))
         panel.update()
-        assert panel.limits.IsShown()
-        panel.limits.SetSelection(2)  # (Beside)
-        panel.limits.ProcessEvent(wx.CommandEvent(
-            wx.wxEVT_CHOICE, panel.limits.GetId()))
+        assert 'limits' in rows_shown(panel)
+        choose(panel.choices['limits'], 'Beside')
         assert formulas_in(model) == ['\\lim\\nolimits_{x}', '{ab}_{x}']
         editor.set_index(model.get_text().index('b'))
         panel.update()
-        assert not panel.limits.IsShown()  # (not a name)
+        assert 'limits' not in rows_shown(panel)  # (not a name)
     finally:
         close(frame)
 
@@ -2975,7 +2969,7 @@ def test_M_102():
         model = frame.document.textmodel
         editor.set_index(model.get_text().index('p'))
         panel.update()
-        assert path_names(panel) == ['Formula', 'Enclosure', 'Group']
+        assert path_names(panel) == ['Formula', 'Frame', 'Group']
         panel.on_crumb(1)  # (the text in it: its path)
         panel.update()
         assert panel.lift.IsShown() and panel.lift.GetValue() == '1ex'

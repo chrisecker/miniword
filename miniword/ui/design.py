@@ -121,6 +121,20 @@ class Card(wx.Panel):
         dc.DrawRectangle(wx.Rect(self.GetClientSize()))
 
 
+class RoundCard(Card):
+    """A Card with round corners."""
+
+    def on_paint(self, event):
+        dc = wx.PaintDC(self)
+        dc.SetBackground(wx.Brush(colours.get('BTNFACE')))
+        dc.Clear()
+        gc = wx.GraphicsContext.Create(dc)
+        gc.SetPen(wx.Pen(colours.get('ButtonBorder')))
+        gc.SetBrush(wx.Brush(colours.get('ButtonNormal')))
+        w, h = self.GetClientSize()
+        gc.DrawRoundedRectangle(1, 1, w - 2.5, h - 2.5, self.FromDIP(7))
+
+
 def flat_button(parent, label, size):
     return FlatButton(parent, label, size, bordered=True)
 

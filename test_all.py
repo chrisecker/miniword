@@ -71,6 +71,9 @@ modules = [
     "miniword.tests.test_listcont",
     "miniword.tests.test_quotelevel",
     "miniword.tests.test_formula",
+    "miniword.tests.test_math_panel",
+    "miniword.formulas.tiles",
+    "miniword.formulas.tilegrid",
     "miniword.tests.test_parstyle_editing",
     "miniword.layout.rect",
     "miniword.layout.cache",
@@ -97,6 +100,7 @@ modules = [
 
     # ui
     "miniword.ui.charpanel",
+    "miniword.ui.segments",
     "miniword.ui.stylemenu",
     "miniword.ui.unitentry",
     "miniword.ui.searchtool",
