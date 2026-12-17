@@ -3386,7 +3386,7 @@ def test_M_115():
             assert model.get_text()[i:].startswith(result + '\n')
         finally:
             close(frame)
-    assert tab('\\overs')[1] == 'x\\overs'  # (in a formula: not)
+    assert tab('\\hli')[1] == 'x\\hli'  # (in a formula: not)
 
 
 def test_M_116():
@@ -3394,8 +3394,7 @@ def test_M_116():
     from ..formulas.latex import formula, LATEX_NAMES
     from ..formulas.texels import elements
     from ..mdelements.raw import RawIcon
-    sources = {'begin': '\\begin{matrix}a\\end{matrix}',
-               'left': '\\left(a\\right)',
+    sources = {'left': '\\left(a\\right)',
                'hline': '\\begin{matrix}\\hline a\\end{matrix}',
                'hdashline': '\\begin{matrix}\\hdashline a\\end{matrix}',
                'nolimits': 'a\\nolimits', 'not': '\\not=',
@@ -3441,3 +3440,38 @@ def test_M_117():
             assert editor.index == i + after.index('|')
         finally:
             close(frame)
+
+
+def test_M_118():
+    "M-118: Shift-Tab replaces \\binom, \\dfrac, \\overset, \\pmod ... and "
+    "\\begin{name (also closed) by the empty element, the cursor in its "
+    "first place; one undo step"
+    from .test_code import frame_with
+    from .guitest import close
+    for command, latex in (
+            ('\\binom', '\\binom{v}{}'), ('\\dfr', '\\dfrac{v}{}'),
+            ('\\tbinom', '\\tbinom{v}{}'), ('\\dbinom', '\\dbinom{v}{}'),
+            ('\\tfrac', '\\tfrac{v}{}'), ('\\overset', '\\overset{}{{v}}'),
+            ('\\underset', '\\underset{}{{v}}'), ('\\pmod', '\\pmod{v}'),
+            ('\\bmod', '\\bmod v'),
+            ('\\begin{pm', '\\begin{pmatrix}v &  \\\\  & \\end{pmatrix}'),
+            ('\\begin{cases}', '\\begin{cases}v &  \\\\  & \\end{cases}'),
+            ('\\begin{array}', '\\begin{matrix}v &  \\\\  & \\end{matrix}'),
+            ('\\begin{ga', '\\begin{gathered}v \\\\ \\end{gathered}')):
+        frame = frame_with(Group([Text('t '), MathGroup(Text('x')), NL]))
+        try:
+            editor, model = frame.editor, frame.document.textmodel
+            editor.set_index(model.get_text().index('x') + 1)
+            editor.insert_text(command)
+            before = model.get_text()
+            press(editor, wx.WXK_TAB, True)
+            editor.insert_text('v')
+            assert formulas_in(model) == ['x' + latex], command
+            editor.undo()
+            editor.undo()
+            assert model.get_text() == before
+        finally:
+            close(frame)
+    assert tab('\\begin{pm')[1] == 'x\\begin{pmatrix'
+    for command in ('\\begin', '\\begin{d', '\\end{pmatrix'):  # (nothing)
+        assert tab(command, shift=True)[1] == 'x' + command

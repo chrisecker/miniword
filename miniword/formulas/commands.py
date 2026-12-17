@@ -17,7 +17,7 @@ from .texels import MathGroup, Fraction, Root, Fence, Accent, Enclose, \
     MATHSTYLES, is_script, GROUP_DEFAULTS, ACCENTS, changed, column_align, \
     rules, elements
 from .latex import NAMES, VARIANT_TEX, LATEX_NAMES, math_source, \
-    split_math, formula, display_formula
+    split_math, formula, display_formula, parse
 from .symbols import SYMBOLS
 from ..mdelements import texel_at
 from ..mdelements.code import code_at
@@ -320,6 +320,24 @@ def insert_around(editor, make):
 insert_fence = partial(insert_around, make=Fence)
 
 
+def insert_template(editor, source, offset):
+    """Insert the LaTeX source as an element, the cursor at offset in it."""
+    insert_math(editor, parse(source), offset)
+
+
+def insert_environment(editor, name):
+    """Insert the empty matrix (two rows) of \\begin{name}, the cursor in
+    its first cell."""
+    if name == 'array':
+        name = 'matrix'
+    kind, align, brackets = ENVIRONMENTS[name]
+    ncols = 1 if align == 'c' else 2
+    texel, offset = Matrix([None] * 2 * ncols, ncols, align, kind), 1
+    if brackets:
+        texel, offset = Fence(texel, *brackets), offset + 1
+    insert_math(editor, texel, offset)
+
+
 def insert_matrix(editor):
     """Insert a 2x2 matrix (outside math in a new formula): the selection
     becomes its first cell, the cursor goes after it."""
@@ -488,6 +506,14 @@ STRUCTURES.update((name, partial(insert_around, make=partial(
     Accent, char=char, side=side))) for name, (char, side) in ACCENTS.items())
 STRUCTURES.update((name, partial(insert_around, make=partial(
     Enclose, notation=name))) for name in ENCLOSURES if name.isalpha())
+# (the cursor in the first place; \overset: in the base)
+STRUCTURES.update((name, partial(insert_template, source=source,
+                                 offset=offset)) for name, source, offset in (
+    ('dfrac', '\\dfrac{}{}', 2), ('tfrac', '\\tfrac{}{}', 2),
+    ('binom', '\\binom{}{}', 2), ('dbinom', '\\dbinom{}{}', 3),
+    ('tbinom', '\\tbinom{}{}', 3), ('overset', '\\overset{}{{}}', 1),
+    ('underset', '\\underset{}{{}}', 1), ('bmod', '\\bmod', 5),
+    ('pmod', '\\pmod{}', 6)))
 
 # commands inserting an empty group with an attribute: key, value
 GROUPS = {command: ('variant', variant)
@@ -498,7 +524,8 @@ GROUPS.update(('%sstyle' % style, ('mathstyle', style))
 
 
 def command_names():
-    return sorted(set(SYMBOLS) | NAMES | set(STRUCTURES) | set(GROUPS))
+    return sorted(set(SYMBOLS) | NAMES | set(STRUCTURES) | set(GROUPS)
+                  | {'begin'})
 
 
 def command_before(editor):
@@ -548,22 +575,35 @@ def completions(editor):
     return names
 
 
-def complete_environment(editor):
-    """Tab after \\begin{name or \\end{name in a Raw TeX: complete the name
-    as far as unique; a whole one is closed, \\begin with its \\end, the
-    cursor before it (array: in its columns). The names to list, or None:
-    not there."""
+def environment_before(editor):
+    """(command, name, brace, names) of \\begin{name or \\end{name before
+    the cursor, brace: its '}' or '', names: the environments starting
+    with name; or None."""
     j = editor.index
-    found = re.search(r'(?<!\\)(?:\\\\)*\\(begin|end)\{([A-Za-z]*)$',
+    found = re.search(r'(?<!\\)(?:\\\\)*\\(begin|end)\{([A-Za-z]*)(\}?)$',
                       editor.target.get_text(max(0, j - 30), j))
-    if found is None or code_at(editor, j) is None:
+    if found is None:
         return None
-    command, prefix = found.groups()
+    command, prefix, brace = found.groups()
     names = [name for name in sorted([*ENVIRONMENTS, 'array'])
              if name.startswith(prefix)]
+    return command, prefix, brace, names
+
+
+def complete_environment(editor):
+    """Tab after \\begin{name or \\end{name: complete the name as far as
+    unique; in a Raw TeX a whole one is closed, \\begin with its \\end,
+    the cursor before it (array: in its columns). The names to list, or
+    None: not there."""
+    found = environment_before(editor)
+    if found is None or found[2]:
+        return None
+    j = editor.index
+    command, prefix, _, names = found
     common = os.path.commonprefix(names)
     text, n = common[len(prefix):], len(common) - len(prefix)
-    if len(names) == 1 and editor.target.get_text(j, j + 1) != '}':
+    if len(names) == 1 and code_at(editor, j) \
+            and editor.target.get_text(j, j + 1) != '}':
         text, n = text + '}', n + 1
         if command == 'begin':
             if common == 'array':
@@ -581,11 +621,23 @@ def complete_environment(editor):
 def replace_command(editor):
     """Shift-Tab: replace \\name before the cursor - a command or the
     start of only one - by its character (in the name's style), a
-    function name (a group of the kind name), a fraction or a root, an
-    empty group with a variant or kind (\\mathbf, \\text: the cursor in
-    it)."""
+    function name (a group of the kind name), an element (a fraction,
+    a root ...), an empty group with a variant or kind (\\mathbf, \\text:
+    the cursor in it); \\begin{name by an empty matrix."""
+    if editor.has_selection():
+        return
+    found = environment_before(editor)
+    if found:
+        command, name, brace, names = found
+        if command == 'begin' and len(names) == 1:
+            i = editor.index - len('\\begin{' + name + brace)
+            with editor.atomic():
+                editor.remove_range(i, editor.index)
+                editor.set_index(i)
+                insert_environment(editor, names[0])
+        return
     found = command_before(editor)
-    if found is None or editor.has_selection():
+    if found is None:
         return
     i, name = found
     names = matching(editor, name)
@@ -593,6 +645,8 @@ def replace_command(editor):
         if len(names) != 1:
             return
         name = names[0]
+    if name == 'begin':  # (without an environment)
+        return
     style = editor.target.get_style(i)
     with editor.atomic():
         editor.remove_range(i, editor.index)
