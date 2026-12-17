@@ -9,12 +9,12 @@ writes them back. Anything else gives None: the source stays text.
 
 import re
 import unicodedata
-from ..textmodel.texeltree import Text, grouped, length
+from ..textmodel.texeltree import Text, NULL_TEXEL, grouped, length
 from ..textmodel.styles import set_properties
 from .texels import MathGroup, Fraction, Root, Fence, Accent, Enclose, \
     ENCLOSURES, Delimiter, Matrix, DisplayFormula, MATHSTYLES, ACCENTS, \
     ACCENT_TEX, ENVIRONMENTS, is_script, Kern, NEG_SPACES, KERNS, runs, \
-    colored_runs, column_align, rules, is_modulus
+    colored_runs, column_align, rules, is_modulus, elements
 from .chars import OPS, XARROWS, points
 from .symbols import SYMBOLS, DOTS_SPACES, CHAR_TEX
 from ..mdelements.raw import Raw, RawIcon
@@ -449,6 +449,17 @@ def content(items):
     return grouped(texels)
 
 
+def count_bases(items):
+    """How many atoms items have, indices not counted."""
+    count = 0
+    for elem in elements(content(items) or NULL_TEXEL):
+        if elem.is_text:
+            count += len(elem.text)
+        elif not is_script(elem):
+            count += 1
+    return count
+
+
 def group(items, **attributes):
     """A MathGroup of items; a group alone in them takes the attributes
     itself, its own first (\\mathbf{\\sin} is one group)."""
@@ -744,9 +755,20 @@ def parse_list(tokens, ends, spaces=False):
                 take(tokens, ']')
             add(Root(content(argument(tokens)), degree))
         elif token in ('\\overset', '\\underset'):
-            limit = argument(tokens)
-            items.extend(argument(tokens))  # (its base and indices)
+            limit, base = argument(tokens), argument(tokens)
+            if count_bases(base) > 1:  # (over all of them)
+                base = [MathGroup(content(base))]
+            if base:  # (waiting prescripts: before its limits)
+                k = 0
+                while k < len(base) and not (is_script(base[k]) and
+                                             base[k].pos in ('over', 'under')):
+                    k += 1
+                for column in columns:
+                    base[k:k] = column
+                columns.clear()
+            items.extend(base)
             items.append(group(limit, pos=token[1:-3]))
+            limits = after_script = after_raw = False
         elif token == '\\left':
             left = delimiter(tokens)
             inner = parse_list(tokens, ('\\right',))

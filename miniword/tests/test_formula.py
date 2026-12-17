@@ -3223,3 +3223,24 @@ def test_M_109():
     centres = [x1 + base.width / 2, x2 + under.width / 2,
                x3 + over.width / 2]
     assert max(centres) - min(centres) < 1e-6
+
+
+def test_M_110():
+    "M-110: import of \\overset, \\underset: a prescript before belongs to "
+    "their base, not to the next atom; over or under several atoms: these "
+    "a group; a {}_{c} after it is a prescript of the next"
+    from ..formulas.latex import formula
+    for source, back in [
+            ('a{}_{c}\\underset{d}{x}b', 'a\\underset{d}{{}_{c}x}b'),
+            ('{}_{c}^{e}\\overset{d}{x_1}b',
+             '\\overset{d}{{}_{c}^{e}x_{1}}b'),
+            ('{}_{c}\\overset{a}{\\underset{b}{x}}y',
+             '\\overset{a}{\\underset{b}{{}_{c}x}}y'),
+            ('x_1\\underset{d}{y}{}_{c}b', 'x_{1}\\underset{d}{y}{}_{c}b'),
+            ('\\underset{d}{xy}', '\\underset{d}{{xy}}'),
+            ('\\overset{d}{\\textcolor{red}{xy}}z',
+             '\\overset{d}{{\\textcolor{red}{xy}}}z'),
+            ('\\overset{!}{=}', '\\overset{!}{=}'),
+            ('\\underset{d}{}b', '\\underset{d}{}b')]:
+        assert group_tex(formula(source)) == back, source
+        assert group_tex(formula(back)) == back, back
