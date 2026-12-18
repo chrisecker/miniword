@@ -246,10 +246,10 @@ def test_06():
                     len(panel.new.disabled), panel.title.GetLabel())
 
         editor.set_index(model.get_text().index('t ') + 4)
-        assert state() == ([], [], 0, 'Formula')
+        assert state() == ([], [], 0, 'Edit formula')
         press(panel.tex, 'tex')
         assert '$a$' in model.get_text()
-        assert state() == (['tex'], [], 2, 'LaTeX')
+        assert state() == (['tex'], [], 2, 'Edit LaTeX')
         assert 'converts' in panel.hint.GetLabel()
         editor.insert_text('\\frac{')
         state()
@@ -300,5 +300,20 @@ def test_07():
             assert not editor.has_selection()
             editor.undo()
             assert '$ab$' in model.get_text()
+        finally:
+            close(frame)
+
+
+def test_08():
+    "the card's title: what is edited, also for names that don't fit there"
+    for latex, title in (('\\begin{matrix}a\\end{matrix}', 'Edit matrix'),
+                         ('b\\limits_{a}', 'Edit limit below'),
+                         ('\\sqrt{a}', 'Edit root')):
+        frame = frame_with(Group([Text('t '), formula(latex), NL]))
+        try:
+            text = frame.document.textmodel.get_text()
+            frame.editor.set_index(text.rindex('a') + 1)
+            frame.math_panel.update()
+            assert frame.math_panel.title.GetLabelText() == title
         finally:
             close(frame)

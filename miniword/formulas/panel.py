@@ -53,6 +53,12 @@ TRAYS = {
              ("Modulo", [tiles.MODULO]),
              ("Brackets", [tiles.SINGLE_BRACKETS]),
              ("Invisible", [tiles.ALL_INVISIBLE])]}
+# after "Edit": the names that don't fit there (else in lower case)
+TITLES = {"Over": "limit above", "Under": "limit below",
+          "Display": "displayed formula", "Or": "or operator",
+          "And": "and operator", "Maps to": "maps-to arrow",
+          "No height": "zero height", "No height above": "zero height above",
+          "No depth": "zero depth"}
 HINT = "Click into a formula to change\nits parts here."
 TEX_HINT = "Tab completes a command, Ctrl+L\nconverts this to a formula."
 TEX_ERROR = "Incomplete or unknown LaTeX: can't be\nconverted to a formula."
@@ -196,7 +202,7 @@ class MathPanel(SidePanel):
         content.Add(self.body, 1, wx.EXPAND)
         sizer = wx.BoxSizer(wx.VERTICAL)
         row = wx.BoxSizer(wx.HORIZONTAL)
-        row.Add(section_label("New formula", self.body), 1,
+        row.Add(section_label("Insert formula", self.body), 1,
                 wx.ALIGN_CENTRE_VERTICAL | wx.LEFT, dip(4))
         self.new = Segments(self.body, [
             ('formula', "In the text", "A formula in the line"),
@@ -230,7 +236,7 @@ class MathPanel(SidePanel):
 
     def create_insert(self, card):
         dip = self.FromDIP
-        _, self.insert_note = self.add_heading(card, "Insert")
+        _, self.insert_note = self.add_heading(card, "Insert element")
         self.find = wx.SearchCtrl(card, style=wx.TE_PROCESS_ENTER)
         self.find.ShowCancelButton(True)
         self.find.SetDescriptiveText("Search, e.g. integral or \\vec")
@@ -253,7 +259,6 @@ class MathPanel(SidePanel):
     def create_settings(self, card):
         dip = self.FromDIP
         self.title, self.card_note = self.add_heading(card, "")
-        self.title.SetFont(self.title.GetFont().Scaled(1.1))
         self.trail = wx.WrapSizer(wx.HORIZONTAL, 0)  # (not stretched)
         card.sizer.Add(self.trail, 0, wx.EXPAND)
         self.crumbs = []  # (separator, button), reused
@@ -431,7 +436,7 @@ class MathPanel(SidePanel):
             raw = tex_at(self.editor)
             in_code = code_at(self.editor, self.editor.index) is not None
         if raw:
-            self.title.SetLabelText("LaTeX")
+            self.title.SetLabelText("Edit LaTeX")
             hint = TEX_HINT
             if math_of(raw[1].source) is None:
                 hint = TEX_ERROR
@@ -487,11 +492,12 @@ class MathPanel(SidePanel):
              if lines[at] != ' '])
 
     def show_path(self, path):
-        """The innermost element's name as the title, those around it as
-        links below."""
+        """The innermost element as the title (Edit matrix), those around
+        it as links below."""
         title = "No formula here"
         if path:
-            title = path[-1][2]
+            name = path[-1][2]
+            title = "Edit " + TITLES.get(name, name.lower())
         self.title.SetLabelText(title)
         self.spans = [(i1, i2) for i1, i2, _ in path]
         around = path[:-1]

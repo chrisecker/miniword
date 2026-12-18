@@ -307,10 +307,12 @@ def test_M_13():
 
 
 def path_names(panel):
-    """The names in the Math panel's path: the links, the title."""
-    names = [button.label for _, button in panel.crumbs if button.IsShown()]
-    if panel.spans:
-        names.append(panel.title.GetLabelText())
+    """The names in the Math panel's path: the links, the element of the
+    title."""
+    from ..formulas.settings import path_at
+    names = [name for *_, name in path_at(panel.editor, panel.found)]
+    assert names[:-1] == [button.label for _, button in panel.crumbs
+                          if button.IsShown()]
     return names
 
 
