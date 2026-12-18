@@ -403,7 +403,7 @@ SIZES = ('big', 'Big', 'bigg', 'Bigg')
 # what the import knows beyond the commands of math (for the completion
 # in a Raw TeX; without plain TeX's forms)
 LATEX_NAMES = {'end', 'left', 'right', 'middle', 'limits', 'nolimits', 'not',
-               'color', 'textcolor', 'raisebox', 'mathstrut', 'hline',
+               'color', 'textcolor', 'raisebox', 'mathstrut', 'strut', 'hline',
                'hdashline', 'tag', *XARROW_CHARS, *KERNS,
                *(size + side for size in SIZES for side in ('', 'l', 'r'))}
 LATEX_NAMES |= {command[1:] for command in DELIMITERS
@@ -557,10 +557,10 @@ def text_argument(tokens):
     text, k = '', len(tokens) - 2
     while k >= 0 and tokens[k] != '}':
         token = tokens[k]
-        if token[1:] in DOTS_SPACES:
-            token = DOTS_SPACES[token[1:]]
-        elif token == '\\ ':
+        if token == '\\ ':
             token = ' '
+        elif token[1:] in DOTS_SPACES:
+            token = DOTS_SPACES[token[1:]]
         elif token.startswith('\\') or token in SPECIAL or token == '{':
             return None  # (\text{$x$}: math in it)
         text += token
@@ -861,7 +861,8 @@ def parse_list(tokens, ends, spaces=False):
                 add(RawIcon(token, 'tex'))
             else:
                 add(Kern(length, token[1:]))
-        elif token == '\\mathstrut':  # (LaTeX: \vphantom{(})
+        elif token in ('\\mathstrut', '\\strut'):  # (\vphantom{(}; \strut
+            # is a little taller, written back as \mathstrut)
             add(Enclose(Text('('), 'vphantom'))
         elif token[1:] in ENCLOSURES:  # \boxed, \cancel ...
             add(Enclose(content(argument(tokens)), token[1:]))

@@ -187,7 +187,8 @@ FRAMES = "Frame", 'wide', [
     (r'\xcancel{}', "Cross out", 'cancel')]
 SPACES = "Space", 'word', [
     (r'\,', "Thin space", 'gap'), (r'\:', "Medium space", 'gap'),
-    (r'\;', "Thick space", 'gap'), (r'\quad', "Quad", 'space gap em'),
+    (r'\;', "Thick space", 'gap'), (r'\ ', "Word space", 'gap blank'),
+    (r'\quad', "Quad", 'space gap em'),
     (r'\!', "Negative thin", 'space closer'),
     (r'\negmedspace', "Negative medium", 'space closer'),
     (r'\negthickspace', "Negative thick", 'space closer'),

@@ -11,7 +11,7 @@ from .chars import OPS
 # LaTeX's special characters
 CHAR_TEX = {'\u2026': 'ldots', '\u22ef': 'cdots', '\u22ee': 'vdots',
             '\u22f1': 'ddots', '\u2009': ',', '\u205f': ':', '\u2004': ';',
-            '\u2003': 'quad', '\u2003\u2003': 'qquad',
+            '\u2003': 'quad', '\u2003\u2003': 'qquad', '\u2005': ' ',
             '\\': 'backslash', **{char: char for char in '{}%#&$_'}}
 
 GREEK = {

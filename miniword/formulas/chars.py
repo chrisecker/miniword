@@ -65,7 +65,7 @@ INTEGRALS = set('\u222b\u222c\u222d\u222e')  # (their indices beside)
 # spaces: their width in em (TeX: \, 3mu, \: 4mu, \; 5mu, \quad 1em);
 # no atoms: the space between their neighbours stays
 SPACES = {'\u2009': 3 / 18, '\u205f': 4 / 18, '\u2004': 5 / 18,
-          '\u2003': 1}
+          '\u2005': 6 / 18, '\u2003': 1}  # (\u2005: '\ ', a word space)
 # arrows stretched under and over their labels: LaTeX's \xrightarrow ...
 XARROWS = {'\u2192': 'xrightarrow', '\u2190': 'xleftarrow',
            '\u2194': 'xleftrightarrow', '\u21d2': 'xRightarrow',

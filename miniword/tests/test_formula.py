@@ -3483,3 +3483,16 @@ def test_M_119():
                            ('1\\\\ [2pt]2', '1 \\\\ [2pt]2')):
         texel = formula('\\begin{matrix}%s\\end{matrix}' % rows)
         assert group_tex(texel) == '\\begin{matrix}%s\\end{matrix}' % expected
+
+
+def test_M_120():
+    "M-120: import of \\  (a word space, also in \\mathrm; in \\text a "
+    "blank) and \\strut (as \\mathstrut)"
+    from ..formulas.latex import formula
+    for source, expected in (
+            ('a\\ b', 'a\\ b'),
+            ('\\mathrm{\\ wenn\\ }n', '\\mathrm{\\ wenn\\ }n'),
+            ('\\text{a\\ b}', '\\text{a b}'),
+            ('\\frac{\\strut1}{2}', '\\frac{\\mathstrut1}{2}')):
+        assert group_tex(formula(source)) == expected
+    assert formula_box('a\u2005b')[0].width > formula_box('ab')[0].width
