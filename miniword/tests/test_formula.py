@@ -3469,3 +3469,15 @@ def test_M_118():
     assert tab('\\begin{pm')[1] == 'x\\begin{pmatrix'
     for command in ('\\begin', '\\begin{d', '\\end{pmatrix'):  # (nothing)
         assert tab(command, shift=True)[1] == 'x' + command
+
+
+def test_M_119():
+    "M-119: import of a matrix: the space after a row (\\\\[2pt]) is left out; "
+    "other brackets, also after a blank, are content"
+    from ..formulas.latex import formula
+    for rows, expected in (('1\\\\[2pt]2', '1 \\\\ 2'),
+                           ('1\\\\[-0.5em]\\hline 2', '1 \\\\ \\hline 2'),
+                           ('1\\\\[2pt]', '1'), ('1\\\\[a]2', '1 \\\\ [a]2'),
+                           ('1\\\\ [2pt]2', '1 \\\\ [2pt]2')):
+        texel = formula('\\begin{matrix}%s\\end{matrix}' % rows)
+        assert group_tex(texel) == '\\begin{matrix}%s\\end{matrix}' % expected

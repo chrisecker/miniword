@@ -617,6 +617,15 @@ def negated(token):
     return None
 
 
+def skip_row_space(tokens):
+    """Drop [2pt] directly after \\\\ (a Matrix has no space between
+    rows); other brackets are content."""
+    found = re.match(r'\[([^\[\]]*)\]', ''.join(tokens[:-12:-1]))
+    if found and points(found.group(1).strip(), 1) is not None:
+        while tokens.pop() != ']':
+            pass
+
+
 def matrix(token, tokens):
     """The Matrix (in its brackets a Fence) of \\begin{name} ...
     \\end{name} (token \\begin, taken) or plain TeX's \\matrix{...},
@@ -651,6 +660,8 @@ def matrix(token, tokens):
             hlines += line
         row.append(content(parse_list(tokens, ('&', '\\\\', '\\cr', end))))
         token = take(tokens)
+        if token == '\\\\':
+            skip_row_space(tokens)
         if token != '&':
             rows.append(row)
             row = []
