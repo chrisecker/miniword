@@ -3524,10 +3524,10 @@ def test_M_121():
 
 
 def test_M_122():
-    "M-122: after a character an index is shifted by the font's constants "
-    "alone, not by the character's height or depth (TeX rule 18a, "
-    "KaTeX): g_i as low as x_i, )^2 as high as a^2; after a box (a "
-    "fraction) by its height"
+    "M-122: an index after a character, also in a group, by the font's "
+    "constants alone (TeX rule 18a): g_i, {g}_i, \\mathbf{g}_i as low as "
+    "x_i, )^2 as high as a^2; after a box (\\frac, {gg}) also by its "
+    "height or depth"
     from ..formulas.latex import formula
 
     def shifts(source):
@@ -3538,7 +3538,9 @@ def test_M_122():
         return [pos[a][1] + a.height - box.height for a in atoms]
     assert shifts('g_i') == shifts('x_i')
     assert shifts('(a)^2')[-1] == shifts('a^2')[-1]
+    assert shifts('{g}_i') == shifts('\\mathbf{g}_i') == shifts('x_i')
     assert shifts('\\frac{a}{b}^2')[-1] < shifts('a^2')[-1] - 1
+    assert shifts('{gg}_i')[-1] > shifts('x_i')[-1] + 1
 
 
 def test_M_123():

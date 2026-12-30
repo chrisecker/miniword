@@ -369,22 +369,33 @@ def limit_place(base, base_x, box, up, size, edge):
     return x - ic, place_under(box, edge, gap, least)
 
 
+def is_character(box):
+    """Is box one character, also in groups ({x}, \\mathbf{v})? A large
+    operator is none (TeX rule 13: a box; KaTeX: isCharacterBox)."""
+    while isinstance(box, FormulaBox):
+        items = box.childs[1].items
+        if len(items) != 1:
+            return False
+        box = items[0][0]
+    return isinstance(box, AtomBox) and box.char not in OPS
+
+
 def script_shift(base, up, size):
     """How far an index of base is raised (up) or lowered (negative),
-    size: the base's size (TeX, the font's MATH constants). After a
-    character by the constants alone, not by its height or depth: the
-    2 of (a+b)^2 as high as that of a^2 (TeX rule 18a, KaTeX); a large
-    operator counts as a box (TeX rule 13)."""
-    char = isinstance(base, AtomBox) and base.char not in OPS
+    size: the base's size (TeX, the font's MATH constants); after a
+    character not by its height or depth (TeX rule 18a): the 2 of (a+b)^2
+    as high as that of a^2."""
     if up:
-        drop = 0
-        if not char:
-            drop = base.height - const('SUPERSCRIPT_BASELINE_DROP_MAX', size)
-        return max(const('SUPERSCRIPT_SHIFT_UP', size), drop)
-    drop = 0
-    if not char:
-        drop = base.depth + const('SUBSCRIPT_BASELINE_DROP_MIN', size)
-    return -max(const('SUBSCRIPT_SHIFT_DOWN', size), drop)
+        least = const('SUPERSCRIPT_SHIFT_UP', size)
+        by_base = base.height - const('SUPERSCRIPT_BASELINE_DROP_MAX', size)
+    else:
+        least = const('SUBSCRIPT_SHIFT_DOWN', size)
+        by_base = base.depth + const('SUBSCRIPT_BASELINE_DROP_MIN', size)
+    if is_character(base):
+        by_base = 0
+    if up:
+        return max(least, by_base)
+    return -max(least, by_base)
 
 
 def index_box(index, style, device, level, foreign=None):
