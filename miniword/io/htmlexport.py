@@ -11,7 +11,7 @@ import base64
 from html import escape
 from itertools import groupby
 
-from miniword.io.importexport import register_copy
+from miniword.io.importexport import register_copy, register_copy_as
 from miniword.textmodel.styles import EMPTYSTYLE
 from miniword.textmodel.texeltree import NewLine, get_text
 from miniword.textmodel.utils import iter_leafes
@@ -362,6 +362,8 @@ def fragment_to_html(textmodel, basestyles):
 
 
 register_copy('html', fragment_to_html)
+register_copy_as('&HTML', lambda model, doc: fragment_to_html(
+    model, doc.basestyles))
 
 
 # ---------------------------------------------------------------------------

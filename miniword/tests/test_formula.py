@@ -3635,3 +3635,31 @@ def test_M_126():
     assert formula_box_of(formula('\\lvert-x\\rvert'))[0].width \
         < formula_box_of(formula('|-x|'))[0].width
     assert group_tex(formula('\\lvert x')) == '|x'
+
+
+def test_M_127():
+    "M-127: a formula as an image (Copy as > Image): as printed, without "
+    "placeholders; transparent around; displayed in display style; an "
+    "element alone as in the text"
+    import io
+    from ..formulas.latex import formula, display_formula
+    from ..formulas.layout import formula_png
+    from ..layout.cairodevice import CairoDevice
+    from .guitest import app
+    app()
+    device = CairoDevice()
+    style = Style(font_size=12, font_family='Arial', color='#000000')
+
+    def image(elem):
+        data = formula_png(elem, style, device)
+        return wx.Image(io.BytesIO(data), wx.BITMAP_TYPE_PNG)
+    def ink(image):
+        return sum(1 for a in bytes(image.GetAlphaBuffer()) if a)
+    plain, empty = image(formula('x')), image(formula('x{}'))
+    assert abs(ink(plain) - ink(empty)) < 20  # (no line of {}: ~60)
+    assert plain.GetAlpha(0, 0) == 0
+    inline = image(formula('\\sum_{i}i'))
+    shown = image(display_formula('\\sum_{i}i'))
+    assert shown.GetHeight() > inline.GetHeight()
+    frac = formula('\\frac{a}{b}')
+    assert image(frac.childs[1]).GetSize() == image(frac).GetSize()

@@ -739,3 +739,32 @@ def display_box(formula, style, width, number=None, device=None,
     box.depth = max(box.depth, top + box.number.height + box.number.depth
                     - box.height)
     return box
+
+
+def formula_png(elem, style, device, scale=4):
+    """PNG data of a math element alone in the text as printed (without
+    placeholders), on a transparent ground; scale: pixels per point."""
+    import io
+    import cairocffi as cairo
+    from ..textmodel.texeltree import grouped
+    from .texels import DisplayFormula
+    if isinstance(elem, DisplayFormula):
+        elem = MathGroup(elem.childs[1], mathstyle='display')
+    elif not isinstance(elem, MathGroup) or elem.pos:
+        elem = MathGroup(grouped([elem]))
+    box = formula_box(elem, style, device)
+    margin = 1  # (ink may stand out a little)
+    width = box.width + 2 * margin
+    height = box.height + box.depth + 2 * margin
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, round(width * scale),
+                                 round(height * scale))
+    ctx = cairo.Context(surface)
+    ctx.scale(scale, scale)
+    Box.printing = True
+    try:
+        box.draw(margin, margin, ctx)
+    finally:
+        Box.printing = False
+    stream = io.BytesIO()
+    surface.write_to_png(stream)
+    return stream.getvalue()

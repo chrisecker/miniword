@@ -428,18 +428,24 @@ class MainFrame(wx.Frame, ViewBase):
         from ..io.importexport import paste_as_handlers, copy_as_handlers
         bar = self.GetMenuBar()
         edit = bar.GetMenu(bar.FindMenu('Edit'))
-        k = [i.GetId() for i in edit.GetMenuItems()].index(wx.ID_COPY) + 1
-        for label, handler in copy_as_handlers():  # 'Copy as ...'
-            item = edit.Insert(k, wx.ID_ANY, label)
+        copy_menu, paste_menu = wx.Menu(), wx.Menu()
+        for label, handler in copy_as_handlers():
+            item = copy_menu.Append(wx.ID_ANY, label)
             self.Bind(wx.EVT_MENU, lambda e, h=handler: self.copy_as(h),
                       item)
-            k += 1
-        k = [i.GetId() for i in edit.GetMenuItems()].index(wx.ID_PASTE) + 1
-        for label, handler in paste_as_handlers():  # 'Paste from ...'
-            item = edit.Insert(k, wx.ID_ANY, label)
+        item = copy_menu.Append(wx.ID_ANY, "&Image")
+        self.Bind(wx.EVT_MENU, lambda e: self.copy_as_image(), item)
+        self.Bind(wx.EVT_UPDATE_UI, lambda e: e.Enable(
+            self.selected_picture() is not None), item)
+        for label, handler in paste_as_handlers():
+            item = paste_menu.Append(wx.ID_ANY, label)
             self.Bind(wx.EVT_MENU, lambda e, h=handler: self.paste_as(h),
                       item)
-            k += 1
+        ids = [i.GetId() for i in edit.GetMenuItems()]
+        edit.Insert(ids.index(wx.ID_PASTE) + 1, wx.ID_ANY, "Paste &from",
+                    paste_menu)
+        edit.Insert(ids.index(wx.ID_COPY) + 1, wx.ID_ANY, "Copy &as",
+                    copy_menu)
         if self._plugin_tools:
             tools_menu = wx.Menu()
             bar.Insert(bar.GetMenuCount() - 1, tools_menu, "&Tools")
@@ -1160,6 +1166,40 @@ class MainFrame(wx.Frame, ViewBase):
             s1, s2 = editor.selected_ranges()[0]
             editor.canvas.text_to_clipboard(
                 handler(editor.target[s1:s2], self.document))
+
+    def selected_picture(self):
+        """The selection if it is one image or math element (a formula),
+        else None."""
+        from ..images.images import Image
+        from ..formulas.texels import MATH
+        editor = self.editor
+        if not editor.has_selection():
+            return None
+        s1, s2 = editor.selected_ranges()[0]
+        texel = editor.target[s1:s2].texel
+        if isinstance(texel, (Image, *MATH)):
+            return texel
+        return None
+
+    def copy_as_image(self):
+        """'Copy as > Image': the selected image or formula as a bitmap
+        alone (with more, programs may take the text)."""
+        from ..images.images import Image
+        from ..images.imageio import png_of
+        from ..formulas.layout import formula_png
+        from ..textmodel.texeltree import EMPTYSTYLE
+        texel = self.selected_picture()
+        if isinstance(texel, Image):
+            png = png_of(texel)
+        elif texel is not None:
+            s1 = self.editor.selected_ranges()[0][0]
+            parstyle = self.editor.target.get_parstyle(s1)
+            style = self.document.basestyles.mk_style(parstyle, EMPTYSTYLE)
+            png = formula_png(texel, style, CairoDevice())
+        else:
+            png = None
+        if png:
+            self.editor.canvas.image_to_clipboard(png)
 
     def paste_as(self, handler):
         """'Paste from ...': the clipboard's plain text, e.g. as Markdown

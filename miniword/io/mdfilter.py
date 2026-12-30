@@ -1293,8 +1293,8 @@ def _check_md(doc):
 
 
 register_import("Markdown", ["md", "markdown"], _load, lossless=False)
-register_paste_as("Paste from &Markdown", md_text_to_fragment)
-register_copy_as("Copy as &Markdown", fragment_to_md)
+register_paste_as("&Markdown", md_text_to_fragment)
+register_copy_as("&Markdown", fragment_to_md)
 register_export("Markdown", ["md", "markdown"], _save,
                 lossless=False, check_fn=_check_md)
 

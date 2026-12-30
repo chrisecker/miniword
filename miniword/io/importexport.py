@@ -35,14 +35,16 @@ def register_paste(flavor, handler):
 
 
 def register_paste_as(label, handler):
-    """An explicit 'Paste from ...' (Edit menu) of the clipboard's plain
-    text: handler(text, document) gives a texel to insert."""
+    """An entry in 'Paste from' (Edit menu), label: the format, for the
+    clipboard's plain text: handler(text, document) gives a texel to
+    insert."""
     _paste_as_handlers.append((label, handler))
 
 
 def register_copy_as(label, handler):
-    """An explicit 'Copy as ...' (Edit menu) of the selection as plain
-    text: handler(textmodel, document) gives the text."""
+    """An entry in 'Copy as' (Edit menu), label: the format, for the
+    selection as plain text: handler(textmodel, document) gives the
+    text."""
     _copy_as_handlers.append((label, handler))
 
 
@@ -243,6 +245,12 @@ def plain_text(texel):
     return texel.text
 
 
+def text_fragment(text, doc):
+    """Plain text as a texel to insert, without formatting."""
+    from ..textmodel.textmodel import TextModel
+    return TextModel(text).texel
+
+
 def _check_txt(doc):
     from ..textmodel.utils import iter_paragraphs
     from ..textmodel.texeltree import NewLine
@@ -268,6 +276,8 @@ def _check_txt(doc):
 
 register_import("Plain Text", ["txt"], _load_txt, lossless=False)
 register_export("Plain Text", ["txt"], _save_txt, lossless=False, check_fn=_check_txt)
+register_copy_as("Plain &Text", lambda model, doc: plain_text(model.texel))
+register_paste_as("Plain &Text\tCtrl+Shift+V", text_fragment)
 
 
 FORMATS = ['htmlexport', 'htmlfilter', 'mdfilter']

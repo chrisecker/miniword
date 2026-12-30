@@ -287,25 +287,89 @@ def test_PASTE_11():
         close(frame)
 
 
+def submenu(frame, label, after):
+    """The submenu label of the Edit menu (it follows the entry after)
+    and its entries' labels."""
+    bar = frame.GetMenuBar()
+    edit = bar.GetMenu(bar.FindMenu('Edit'))
+    texts = entries(edit)
+    assert texts.index(label) == texts.index(after) + 1, texts
+    menu = edit.FindItemByPosition(texts.index(label)).GetSubMenu()
+    return menu, entries(menu)
+
+
+def entries(menu):
+    return [item.GetItemLabel() for item in menu.GetMenuItems()]
+
+
+def choose(frame, menu, label):
+    item = menu.FindItemByPosition(entries(menu).index(label))
+    frame.ProcessEvent(wx.CommandEvent(wx.wxEVT_MENU, item.GetId()))
+
+
 def test_PASTE_12():
-    "PASTE-12: plugins register 'Paste from ...'; the Edit menu lists it"
-    from ..io.importexport import paste_as_handlers
+    "PASTE-12: 'Paste from' after Paste: Plain Text (Ctrl+Shift+V), and "
+    "what plugins register (Markdown, HTML)"
     frame = main_frame()
     try:
-        labels = [label for label, _ in paste_as_handlers()]
-        assert 'Paste from &Markdown' in labels
-        bar = frame.GetMenuBar()
-        edit = bar.GetMenu(bar.FindMenu('Edit'))
-        texts = [item.GetItemLabel() for item in edit.GetMenuItems()]
-        assert 'Paste from &Markdown' in texts
-        assert texts.index('Paste from &Markdown') == \
-            texts.index('&Paste\tCtrl+V') + 1
-        FakeClipboard(text='# Titel\n').install(frame.editor.canvas)
-        item = edit.FindItemByPosition(texts.index('Paste from &Markdown'))
-        frame.ProcessEvent(wx.CommandEvent(wx.wxEVT_MENU, item.GetId()))
+        menu, labels = submenu(frame, 'Paste &from', '&Paste\tCtrl+V')
+        assert labels[0] == 'Plain &Text\tCtrl+Shift+V'
+        assert {'&Markdown', '&HTML'} <= set(labels), labels
         model = frame.document.textmodel
+        FakeClipboard(text='# Titel\n').install(frame.editor.canvas)
+        choose(frame, menu, '&Markdown')
         assert model.get_text() == 'Titel\n'
         assert model.get_parstyle(0).get('base') == 'h1'
+        clear(frame)
+        choose(frame, menu, 'Plain &Text\tCtrl+Shift+V')
+        assert model.get_text() == '# Titel\n'
+        clear(frame)
+        FakeClipboard(text='<p>a <b>b</b></p>').install(frame.editor.canvas)
+        choose(frame, menu, '&HTML')
+        assert model.get_text() == 'a b\n'
+        assert model.get_style(2).get('bold') is True
+    finally:
+        close(frame)
+
+
+def test_PASTE_19():
+    "PASTE-19: 'Copy as' after Copy: Plain Text, Markdown, HTML as text; "
+    "Image (only for one image or formula) as a bitmap alone"
+    from ..formulas.latex import formula
+    from ..images.images import Image
+    from ..textmodel.texeltree import Group, Text, NL, length
+    frame = main_frame()
+    try:
+        menu, labels = submenu(frame, 'Copy &as', '&Copy\tCtrl+C')
+        assert labels[0] == 'Plain &Text' and labels[-1] == '&Image'
+        copied = []
+        canvas = frame.editor.canvas
+        canvas.text_to_clipboard = copied.append
+        canvas.image_to_clipboard = copied.append
+        editor, model = frame.editor, frame.document.textmodel
+        new = model.create_textmodel()
+        math = formula('x^{2}')
+        new.texel = Group([Text('a '), math, Image(png(4)), NL])
+        model.insert(0, new)
+        editor.selection = (0, len(model) - 2)
+        for label in ('Plain &Text', '&Markdown', '&HTML'):
+            choose(frame, menu, label)
+        assert copied[:2] == ['a $x^{2}$', 'a $x^{2}$\n'], copied
+        assert '\\(x^{2}\\)' in copied[2], copied[2]
+        assert frame.selected_picture() is None  # text, not one picture
+        choose(frame, menu, '&Image')
+        assert len(copied) == 3
+        n = length(math)
+        for selection in ((2, 2 + n), (2 + n, 3 + n)):  # formula, image
+            editor.selection = selection
+            assert frame.selected_picture() is not None
+            choose(frame, menu, '&Image')
+            assert copied[-1].startswith(b'\x89PNG'), copied[-1][:8]
+        def size(data):
+            image = wx.Image(io.BytesIO(data), wx.BITMAP_TYPE_PNG)
+            return image.GetWidth(), image.GetHeight()
+        assert size(copied[-2])[0] > 40  # (4 pixels per point)
+        assert size(copied[-1]) == (4, 2)
     finally:
         close(frame)
 

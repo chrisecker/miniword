@@ -265,6 +265,13 @@ class TextCanvas(wx.ScrolledWindow, ViewBase):
             return plain
         self.set_clipboard(make_data)
 
+    def image_to_clipboard(self, png):
+        """Only a bitmap of PNG data, e.g. 'Copy as > Image'."""
+        def make_data():
+            image = wx.Image(io.BytesIO(png), wx.BITMAP_TYPE_PNG)
+            return wx.BitmapDataObject(wx.Bitmap(image))
+        self.set_clipboard(make_data)
+
     def set_clipboard(self, make_data):
         # repeated Open/SetData/Close is a hack to make the clipboard work
         # reliably under linux; on other platforms a single pass suffices,
