@@ -379,3 +379,30 @@ def test_LINK_19():
         with panel_with(Image(path='https://x.org/a.png'), folder) as (
                 panel, frame):
             assert not panel.chk_relative.IsEnabled()  # no file
+
+
+def test_LINK_20():
+    "LINK-20: a placeholder's label lies on a white ground over the "
+    "cross and is clipped to the frame"
+    from ..layout.testdevice import TestDevice
+    calls = []
+
+    class Device(TestDevice):
+        def draw_line(self, *args):
+            calls.append('line')
+
+        def fill_rect(self, x, y, w, h, color, dc):
+            calls.append(('fill', color))
+
+        def push_clip(self, x, y, w, h, dc):
+            calls.append(('clip', x, y, w, h))
+
+        def draw_text(self, text, x, y, dc):
+            calls.append('text')
+
+        def pop_clip(self, dc):
+            calls.append('unclip')
+    box = ErrorPlaceholderBox(20, 10, Device(), 'a-long-file-name.png')
+    box.draw(5, 7, None)
+    assert calls == ['line', 'line', ('clip', 5, 7, 20, 10),
+                     ('fill', 'white'), 'text', 'unclip']
