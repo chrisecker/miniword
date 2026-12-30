@@ -11,7 +11,15 @@ import re
 from miniword.io.importexport import register_import, register_export, \
     register_paste_as, register_copy_as
 from miniword.textmodel.styles import Style, updated_style
-from mistune.plugins.math import BLOCK_MATH_PATTERN, INLINE_MATH_PATTERN
+from mistune.plugins.math import BLOCK_MATH_PATTERN
+
+# $...$ as in mistune, but not across an HTML tag: in "start it with
+# <code>$\`</code> and end it with <code>\`$</code>" the dollars are text
+HTML_TAG = r'</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>'
+MATH_CHAR = r'(?:(?!' + HTML_TAG + r')(?:[^$\\\n]|\\.))'
+INLINE_MATH_PATTERN = (r'\$\$(?:[^$\\]|\\.)*?\$\$'
+                       r'|\$(?P<math_ticks>`+)[\s\S]*?(?P=math_ticks)\$'
+                       r'|\$(?!\$)(?!\s)' + MATH_CHAR + r'+?\$(?!\d)')
 
 _BR = re.compile(r'<br\s*/?>', re.I)
 
@@ -2394,3 +2402,20 @@ def test_63():
         assert result == expected, md
     document = _load_mistune('a \\(b\\) \\[c\\]\n')
     assert document.textmodel.get_text() == 'a (b) [c]\n'
+
+
+def test_64():
+    "$...$ is no formula across an HTML tag (GitHub's documentation: "
+    "<code>$\\`</code> ... <code>\\`$</code>); < and > alone in a "
+    "formula stay math; the export writes it back"
+    from miniword.formulas.texels import MathGroup, elements
+    from miniword.formulas.latex import element_tex
+    md = ('start with <code>$\\`</code> and end with <code>\\`$</code>, '
+          'also $a<b$ and $x>0,y<1$; $a<b>c$\n')
+    doc = _load_mistune(md)
+    found = [element_tex(t) for t in elements(doc.textmodel.texel)
+             if isinstance(t, MathGroup)]
+    assert found == ['a<b', 'x>0,y<1'], found
+    assert 'start with $` and end with `$, also' \
+        in doc.textmodel.get_text().replace('\ufffc', '')
+    assert _doc_to_md(doc) == md, _doc_to_md(doc)
