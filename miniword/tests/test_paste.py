@@ -22,6 +22,7 @@ from ..images.images import fetch_image, iter_images
 from ..io.htmlfilter import clipboard_html, html_text_to_fragment
 from ..io.mdfilter import md_text_to_fragment
 from ..textmodel.textmodel import TextModel
+from ..texteditor.textcanvas import CLIPBOARD_FORMAT
 from .guitest import app, close
 
 
@@ -309,7 +310,8 @@ def choose(frame, menu, label):
 
 def test_PASTE_12():
     "PASTE-12: 'Paste from' after Paste: Plain Text (Ctrl+Shift+V), and "
-    "what plugins register (Markdown, HTML)"
+    "what plugins register (Markdown); HTML: the clipboard's HTML (also "
+    "beside MiniWord's format), else its text as HTML"
     frame = main_frame()
     try:
         menu, labels = submenu(frame, 'Paste &from', '&Paste\tCtrl+V')
@@ -328,13 +330,19 @@ def test_PASTE_12():
         choose(frame, menu, '&HTML')
         assert model.get_text() == 'a b\n'
         assert model.get_style(2).get('bold') is True
+        clear(frame)
+        FakeClipboard({'html': b'<p><i>c</i></p>', CLIPBOARD_FORMAT: b'x'},
+                      text='c').install(frame.editor.canvas)
+        choose(frame, menu, '&HTML')
+        assert model.get_style(0).get('italic') is True
     finally:
         close(frame)
 
 
 def test_PASTE_19():
-    "PASTE-19: 'Copy as' after Copy: Plain Text, Markdown, HTML as text; "
-    "Image (only for one image or formula) as a bitmap alone"
+    "PASTE-19: 'Copy as' after Copy: Plain Text, Markdown as text; HTML "
+    "as HTML and text (not MiniWord's format); Image (only for one image, "
+    "formula or part of one) as a bitmap alone"
     from ..formulas.latex import formula
     from ..images.images import Image
     from ..textmodel.texeltree import Group, Text, NL, length
@@ -346,6 +354,7 @@ def test_PASTE_19():
         canvas = frame.editor.canvas
         canvas.text_to_clipboard = copied.append
         canvas.image_to_clipboard = copied.append
+        canvas.set_clipboard = lambda make_data: copied.append(make_data())
         editor, model = frame.editor, frame.document.textmodel
         new = model.create_textmodel()
         math = formula('x^{2}')
@@ -355,12 +364,17 @@ def test_PASTE_19():
         for label in ('Plain &Text', '&Markdown', '&HTML'):
             choose(frame, menu, label)
         assert copied[:2] == ['a $x^{2}$', 'a $x^{2}$\n'], copied
-        assert '\\(x^{2}\\)' in copied[2], copied[2]
+        html = wx.DataFormat(wx.DF_HTML)
+        assert copied[2].IsSupported(html)
+        assert '\\(x^{2}\\)' in copied[2].GetObject(html).GetHTML()
+        assert copied[2].IsSupported(wx.DataFormat(wx.DF_UNICODETEXT))
+        assert not copied[2].IsSupported(wx.DataFormat(CLIPBOARD_FORMAT))
         assert frame.selected_picture() is None  # text, not one picture
         choose(frame, menu, '&Image')
         assert len(copied) == 3
         n = length(math)
-        for selection in ((2, 2 + n), (2 + n, 3 + n)):  # formula, image
+        # the formula, a part of it (x), the image
+        for selection in ((2, 2 + n), (3, 4), (2 + n, 3 + n)):
             editor.selection = selection
             assert frame.selected_picture() is not None
             choose(frame, menu, '&Image')
@@ -368,7 +382,7 @@ def test_PASTE_19():
         def size(data):
             image = wx.Image(io.BytesIO(data), wx.BITMAP_TYPE_PNG)
             return image.GetWidth(), image.GetHeight()
-        assert size(copied[-2])[0] > 40  # (4 pixels per point)
+        assert size(copied[-3])[0] > size(copied[-2])[0] > 20  # (4 px/pt)
         assert size(copied[-1]) == (4, 2)
     finally:
         close(frame)

@@ -425,7 +425,8 @@ class MainFrame(wx.Frame, ViewBase):
         self._register_plugin_menus()
 
     def _register_plugin_menus(self):
-        from ..io.importexport import paste_as_handlers, copy_as_handlers
+        from ..io.importexport import paste_as_handlers, copy_as_handlers, \
+            paste_handlers, copy_handlers
         bar = self.GetMenuBar()
         edit = bar.GetMenu(bar.FindMenu('Edit'))
         copy_menu, paste_menu = wx.Menu(), wx.Menu()
@@ -433,6 +434,9 @@ class MainFrame(wx.Frame, ViewBase):
             item = copy_menu.Append(wx.ID_ANY, label)
             self.Bind(wx.EVT_MENU, lambda e, h=handler: self.copy_as(h),
                       item)
+        if 'html' in dict(copy_handlers()):  # (if the format loaded)
+            item = copy_menu.Append(wx.ID_ANY, "&HTML")
+            self.Bind(wx.EVT_MENU, lambda e: self.copy_as_html(), item)
         item = copy_menu.Append(wx.ID_ANY, "&Image")
         self.Bind(wx.EVT_MENU, lambda e: self.copy_as_image(), item)
         self.Bind(wx.EVT_UPDATE_UI, lambda e: e.Enable(
@@ -441,6 +445,9 @@ class MainFrame(wx.Frame, ViewBase):
             item = paste_menu.Append(wx.ID_ANY, label)
             self.Bind(wx.EVT_MENU, lambda e, h=handler: self.paste_as(h),
                       item)
+        if 'html' in dict(paste_handlers()):
+            item = paste_menu.Append(wx.ID_ANY, "&HTML")
+            self.Bind(wx.EVT_MENU, lambda e: self.paste_from_html(), item)
         ids = [i.GetId() for i in edit.GetMenuItems()]
         edit.Insert(ids.index(wx.ID_PASTE) + 1, wx.ID_ANY, "Paste &from",
                     paste_menu)
@@ -1167,18 +1174,30 @@ class MainFrame(wx.Frame, ViewBase):
             editor.canvas.text_to_clipboard(
                 handler(editor.target[s1:s2], self.document))
 
+    def copy_as_html(self):
+        """'Copy as > HTML': the selection as HTML (and plain text) only,
+        so that programs don't take MiniWord's own format."""
+        editor = self.editor
+        if editor.has_selection():
+            s1, s2 = editor.selected_ranges()[0]
+            editor.canvas.html_to_clipboard(editor.target[s1:s2])
+
     def selected_picture(self):
         """The selection if it is one image or math element (a formula),
-        else None."""
+        a part of a formula as a formula of its own; else None."""
         from ..images.images import Image
-        from ..formulas.texels import MATH
+        from ..formulas.texels import MATH, MathGroup
+        from ..formulas.commands import selected_texel, sorted_selection, \
+            container_at
         editor = self.editor
         if not editor.has_selection():
             return None
-        s1, s2 = editor.selected_ranges()[0]
-        texel = editor.target[s1:s2].texel
+        texel = selected_texel(editor)
         if isinstance(texel, (Image, *MATH)):
             return texel
+        if texel is not None and container_at(
+                editor, MATH, *sorted_selection(editor)) is not None:
+            return MathGroup(texel)
         return None
 
     def copy_as_image(self):
@@ -1187,13 +1206,18 @@ class MainFrame(wx.Frame, ViewBase):
         from ..images.images import Image
         from ..images.imageio import png_of
         from ..formulas.layout import formula_png
+        from ..formulas.texels import MATH
         from ..textmodel.texeltree import EMPTYSTYLE
+        from ..textmodel.utils import get_path
         texel = self.selected_picture()
         if isinstance(texel, Image):
             png = png_of(texel)
         elif texel is not None:
-            s1 = self.editor.selected_ranges()[0][0]
-            parstyle = self.editor.target.get_parstyle(s1)
+            target = self.editor.target
+            i = min(self.editor.selection)
+            outer = [i1 for i1, i2, node in get_path(target.texel, i)
+                     if isinstance(node, MATH)]  # (its paragraph's style)
+            parstyle = target.get_parstyle(outer[0] if outer else i)
             style = self.document.basestyles.mk_style(parstyle, EMPTYSTYLE)
             png = formula_png(texel, style, CairoDevice())
         else:
@@ -1207,6 +1231,17 @@ class MainFrame(wx.Frame, ViewBase):
         text = self.editor.canvas.read_clipboard_text()
         if text:
             self._paste_fragment(handler, text)
+
+    def paste_from_html(self):
+        """'Paste from > HTML': the clipboard's HTML, also beside
+        MiniWord's own format; else its plain text as HTML source."""
+        from ..io.importexport import paste_handlers
+        canvas = self.editor.canvas
+        data = canvas.read_clipboard_data('html')
+        if data is None:
+            data = (canvas.read_clipboard_text() or '').encode('utf-8')
+        if data:
+            self._paste_fragment(dict(paste_handlers())['html'], data)
 
     def _paste_fragment(self, handler, data, image=None):
         """Insert what handler makes of data; a lone image gets the

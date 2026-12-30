@@ -15,7 +15,7 @@ import re
 from html.parser import HTMLParser
 import codecs
 
-from miniword.io.importexport import register_paste, register_paste_as
+from miniword.io.importexport import register_paste
 
 
 from miniword.io.mdfilter import (
@@ -568,8 +568,6 @@ def html_clipboard_fragment(data, document):
 
 
 register_paste('html', html_clipboard_fragment)
-register_paste_as('&HTML', lambda text, doc: html_text_to_fragment(
-    text, doc, load=True))
 
 
 # ---------------------------------------------------------------------------

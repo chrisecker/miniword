@@ -265,6 +265,21 @@ class TextCanvas(wx.ScrolledWindow, ViewBase):
             return plain
         self.set_clipboard(make_data)
 
+    def html_to_clipboard(self, textmodel):
+        """Only HTML and plain text, e.g. 'Copy as > HTML'."""
+        from ..io.importexport import plain_text
+        html = self.copy_html(textmodel)
+        text = plain_text(textmodel.texel)
+        def make_data():
+            plain = wx.TextDataObject()
+            plain.SetText(text)
+            data = wx.DataObjectComposite()
+            if html:
+                data.Add(wx.HTMLDataObject(html), preferred=True)
+            data.Add(plain)
+            return data
+        self.set_clipboard(make_data)
+
     def image_to_clipboard(self, png):
         """Only a bitmap of PNG data, e.g. 'Copy as > Image'."""
         def make_data():
