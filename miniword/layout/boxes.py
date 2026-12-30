@@ -134,6 +134,8 @@ class Box:
     standalone = False  # in a row of its own (not wrapped), e.g. a table
     margin = 0  # standalone: space above and below its row
     break_after = False  # may a line end after it, as after a space?
+    printing = False  # set by Page.draw_for_print: aids for editing (e.g.
+                      # a formula's empty places) are not drawn
 
     def create_group(self, l):
         return SimpleGroupBox(l, device=self.device)

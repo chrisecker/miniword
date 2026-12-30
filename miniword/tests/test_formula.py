@@ -3496,3 +3496,44 @@ def test_M_120():
             ('\\frac{\\strut1}{2}', '\\frac{\\mathstrut1}{2}')):
         assert group_tex(formula(source)) == expected
     assert formula_box('a\u2005b')[0].width > formula_box('ab')[0].width
+
+
+def test_M_121():
+    "M-121: an empty place (e.g. an empty cell of aligned) is framed on "
+    "screen, not in print and PDF"
+    from ..formulas.latex import formula
+    from ..layout.testdevice import TestDevice
+    from .test_rowfactory import pages_from, small_memo
+    texel = formula('\\begin{aligned}a&=b\\\\&=c\\end{aligned}')
+    page = pages_from(doc(par(texel)), small_memo(width=200, height=50))[0]
+    rects = []
+    saved = TestDevice.draw_rect
+    TestDevice.draw_rect = lambda self, x, y, w, h, dc: rects.append(w)
+    try:
+        page.draw(0, 0, None)
+        screen = list(rects)
+        del rects[:]
+        page.draw_for_print(0, 0, None)
+        page.draw(0, 0, None)  # printing is over: framed again
+    finally:
+        TestDevice.draw_rect = saved
+    assert len(screen) == 2  # the page's frame, the empty cell
+    assert rects == screen  # print: nothing
+
+
+def test_M_122():
+    "M-122: after a character an index is shifted by the font's constants "
+    "alone, not by the character's height or depth (TeX rule 18a, "
+    "KaTeX): g_i as low as x_i, )^2 as high as a^2; after a box (a "
+    "fraction) by its height"
+    from ..formulas.latex import formula
+
+    def shifts(source):
+        box, _ = formula_box_of(formula(source))
+        pos = positions(box)
+        atoms = all_atoms(box)
+        # baselines, below the formula's
+        return [pos[a][1] + a.height - box.height for a in atoms]
+    assert shifts('g_i') == shifts('x_i')
+    assert shifts('(a)^2')[-1] == shifts('a^2')[-1]
+    assert shifts('\\frac{a}{b}^2')[-1] < shifts('a^2')[-1] - 1

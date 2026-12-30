@@ -371,12 +371,20 @@ def limit_place(base, base_x, box, up, size, edge):
 
 def script_shift(base, up, size):
     """How far an index of base is raised (up) or lowered (negative),
-    size: the base's size (TeX, the font's MATH constants)."""
+    size: the base's size (TeX, the font's MATH constants). After a
+    character by the constants alone, not by its height or depth: the
+    2 of (a+b)^2 as high as that of a^2 (TeX rule 18a, KaTeX); a large
+    operator counts as a box (TeX rule 13)."""
+    char = isinstance(base, AtomBox) and base.char not in OPS
     if up:
-        return max(const('SUPERSCRIPT_SHIFT_UP', size), base.height
-                   - const('SUPERSCRIPT_BASELINE_DROP_MAX', size))
-    return -max(const('SUBSCRIPT_SHIFT_DOWN', size), base.depth
-                + const('SUBSCRIPT_BASELINE_DROP_MIN', size))
+        drop = 0
+        if not char:
+            drop = base.height - const('SUPERSCRIPT_BASELINE_DROP_MAX', size)
+        return max(const('SUPERSCRIPT_SHIFT_UP', size), drop)
+    drop = 0
+    if not char:
+        drop = base.depth + const('SUBSCRIPT_BASELINE_DROP_MIN', size)
+    return -max(const('SUBSCRIPT_SHIFT_DOWN', size), drop)
 
 
 def index_box(index, style, device, level, foreign=None):

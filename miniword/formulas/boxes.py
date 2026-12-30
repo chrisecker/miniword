@@ -124,7 +124,10 @@ class PlaceholderBox(Box):
         return 0
 
     def draw(self, x, y, gc):
-        self.device.draw_rect(x, y, self.width, self.height, gc)
+        # an aid for editing, not printed; its width stays, so that print
+        # and screen have the same layout
+        if not self.printing:
+            self.device.draw_rect(x, y, self.width, self.height, gc)
 
 
 class MathList(Box):
