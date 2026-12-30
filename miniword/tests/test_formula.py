@@ -3565,3 +3565,23 @@ def test_M_123():
         assert element_tex(texel) == expected, source
         assert texel.number is None
     assert display_formula('a\\tag{2}').number == '2'  # (as before)
+
+
+def test_M_124():
+    "M-124: a deep superscript, a tall subscript further off (TeX rules "
+    "18c, 18b): x^{\\frac{a}{b}} at least SUPERSCRIPT_BOTTOM_MIN above the "
+    "baseline, x_{\\frac{a}{b}} at most SUBSCRIPT_TOP_MAX"
+    from ..formulas.latex import formula
+    from ..formulas.chars import const
+
+    def extent(source):  # (top, bottom) of the index's atoms, upwards
+        box, _ = formula_box_of(formula(source))
+        pos = positions(box)
+        x, *index = all_atoms(box)
+        tops = [box.height - pos[a][1] for a in index]
+        bottoms = [top - a.height - a.depth for top, a in zip(tops, index)]
+        return max(tops), min(bottoms), x.size
+    _, bottom, size = extent('x^{\\frac{a}{b}}')
+    assert bottom >= const('SUPERSCRIPT_BOTTOM_MIN', size) - 1e-6
+    top, _, size = extent('x_{\\frac{a}{b}}')
+    assert top <= const('SUBSCRIPT_TOP_MAX', size) + 1e-6

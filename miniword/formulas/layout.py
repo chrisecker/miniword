@@ -258,7 +258,7 @@ def math_list(texel, style, device=None, level=0, foreign=None,
                 move_base(box.width - pre_width)
                 pre_width = box.width
             x = base_x - pre_used - box.width  # (right-aligned)
-            shift = script_shift(base, up, size)
+            shift = script_shift(base, box, up, size)
             if stack:  # (a pair: the next one in a new column)
                 shift += stack_lack(pre_last, box, shift, up, size)
                 pre_last = None
@@ -288,7 +288,7 @@ def math_list(texel, style, device=None, level=0, foreign=None,
             elif up and isinstance(base, AtomBox):
                 # (TeX: the upper one by the italic correction right)
                 x += base.italic_correction()
-            shift = script_shift(base, up, size)
+            shift = script_shift(base, box, up, size)
             if stacked:  # keep the gap to the one before (TeX)
                 shift += stack_lack(items[-1], box, shift, up, size)
         items.append((box, x, shift))
@@ -380,16 +380,19 @@ def is_character(box):
     return isinstance(box, AtomBox) and box.char not in OPS
 
 
-def script_shift(base, up, size):
-    """How far an index of base is raised (up) or lowered (negative),
-    size: the base's size (TeX, the font's MATH constants); after a
-    character not by its height or depth (TeX rule 18a): the 2 of (a+b)^2
-    as high as that of a^2."""
+def script_shift(base, box, up, size):
+    """How far the index box of base is raised (up) or lowered
+    (negative), size: the base's size (TeX, the font's MATH constants);
+    after a character not by its height or depth (TeX rule 18a): the 2 of
+    (a+b)^2 as high as that of a^2. A deep superscript, a tall subscript
+    (x^{\\frac{a}{b}}) further off (rules 18b, 18c)."""
     if up:
-        least = const('SUPERSCRIPT_SHIFT_UP', size)
+        least = max(const('SUPERSCRIPT_SHIFT_UP', size),
+                    box.depth + const('SUPERSCRIPT_BOTTOM_MIN', size))
         by_base = base.height - const('SUPERSCRIPT_BASELINE_DROP_MAX', size)
     else:
-        least = const('SUBSCRIPT_SHIFT_DOWN', size)
+        least = max(const('SUBSCRIPT_SHIFT_DOWN', size),
+                    box.height - const('SUBSCRIPT_TOP_MAX', size))
         by_base = base.depth + const('SUBSCRIPT_BASELINE_DROP_MIN', size)
     if is_character(base):
         by_base = 0
