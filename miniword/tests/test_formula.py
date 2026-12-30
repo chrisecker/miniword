@@ -3620,3 +3620,18 @@ def test_M_125():
     for source in ('\\frac{}{b}', 'x^{}'):
         box, _ = formula_box_of(formula(source))
         assert all(p.width > 0 for p in places(box)), source
+
+
+def test_M_126():
+    "M-126: \\lvert ... \\rvert, \\lVert ... \\rVert: brackets of the plain "
+    "bars, a sign after them as after ( (|-x| typed: TeX's spacing); "
+    "written back; without \\rvert a bar"
+    from ..formulas.latex import formula
+    from ..formulas.texels import Fence
+    for source in ('\\lvert-x\\rvert', '\\lVert v\\rVert', '\\lvert a\\rVert'):
+        assert group_tex(formula(source)) == source
+    fence = formula('\\lvert-x\\rvert').childs[1]
+    assert isinstance(fence, Fence) and fence.size == 'normal'
+    assert formula_box_of(formula('\\lvert-x\\rvert'))[0].width \
+        < formula_box_of(formula('|-x|'))[0].width
+    assert group_tex(formula('\\lvert x')) == '|x'

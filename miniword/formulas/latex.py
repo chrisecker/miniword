@@ -35,6 +35,8 @@ BOLD_VARIANTS = {'bold-script': 'script', 'bold-roundhand': 'roundhand',
                  'sans-serif-bold-italic': 'sans-serif-italic'}
 SCRIPT_TEX = {'sup': '^', 'sub': '_', 'over': '^', 'under': '_',
               'presup': '^', 'presub': '_'}
+# the bars of a Fence of the plain glyphs: their LaTeX (opening, closing)
+BAR_TEX = {'|': ('\\lvert', '\\rvert'), '\u2016': ('\\lVert', '\\rVert')}
 # brackets: their LaTeX (others as characters, char_tex), none: '.'
 DELIMITER_TEX = {'': '.', '\u27e8': '\\langle',
                  '\u27e9': '\\rangle', '\u2016': '\\|',
@@ -274,6 +276,9 @@ def fence_tex(fence):
     content = tex(fence.childs[1], fence.size == 'auto')
     if is_modulus(fence) and content.startswith('\\bmod'):  # (no color)
         return '\\pmod{%s}' % content[len('\\bmod'):].lstrip()
+    if fence.size == 'normal' and left in BAR_TEX and right in BAR_TEX:
+        return tex_join(tex_join(BAR_TEX[left][0], content),
+                        BAR_TEX[right][1])
     if fence.size == 'normal':
         return char_tex(left) + content + char_tex(right)
     left, right = delimiter_tex(left), delimiter_tex(right)
@@ -404,6 +409,8 @@ PLAIN_MATRICES = {'\\matrix': 'matrix', '\\pmatrix': 'pmatrix'}
 NUMBERED = {'align': 'aligned', 'align*': 'aligned',
             'gather': 'gathered', 'gather*': 'gathered'}
 SIZES = ('big', 'Big', 'bigg', 'Bigg')
+OPEN_BARS = {left: char for char, (left, _) in BAR_TEX.items()}
+CLOSE_BARS = {right: char for char, (_, right) in BAR_TEX.items()}
 # what the import knows beyond the commands of math (for the completion
 # in a Raw TeX; without plain TeX's forms)
 LATEX_NAMES = {'end', 'left', 'right', 'middle', 'limits', 'nolimits', 'not',
@@ -860,6 +867,14 @@ def parse_list(tokens, ends, spaces=False):
                 add(Fence(content(inner), char, delimiter(tokens), size))
             else:
                 add(Delimiter(char, size, side))
+                items.extend(inner)
+        elif token in OPEN_BARS:  # \lvert -x\rvert: -x a sign, as (-x)
+            inner = parse_list(tokens, tuple(CLOSE_BARS) + ends)
+            if peek(tokens) in CLOSE_BARS:
+                right = CLOSE_BARS[take(tokens)]
+                add(Fence(content(inner), OPEN_BARS[token], right, 'normal'))
+            else:
+                add(OPEN_BARS[token])
                 items.extend(inner)
         elif token[1:] in XARROW_CHARS:  # \xrightarrow[under]{over}
             under = []

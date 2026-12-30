@@ -62,8 +62,7 @@ OTHERS = {
 # brackets (after \left, \bigl ... any symbol is one)
 DELIMITER_SYMBOLS = {
     'vert': '|', 'Vert': '‖', 'lgroup': '⟮', 'rgroup': '⟯',
-    # (in LaTeX opening and closing, here the plain bar: \lvert x\rvert
-    # as |x|)
+    # (after \left ...; \lvert x\rvert: a Fence, see latex.OPEN_BARS)
     'lvert': '|', 'rvert': '|', 'lVert': '‖', 'rVert': '‖',
     'lmoustache': '⎰', 'rmoustache': '⎱', 'arrowvert': '⏐',
     'Arrowvert': '‖', 'bracevert': '⎪'}
