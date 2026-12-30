@@ -220,7 +220,8 @@ class TextCanvas(wx.ScrolledWindow, ViewBase):
     def to_clipboard(self, textmodel):
         from ..images.images import Image
         from ..images.imageio import png_of
-        text = textmodel.get_text()
+        from ..io.importexport import plain_text
+        text = plain_text(textmodel.texel)
         dump = txlio.dumps(textmodel, self.builder.stylesheet).encode('utf-8')
         html = self.copy_html(textmodel)
         png = None  # a single image also as a bitmap, for other programs

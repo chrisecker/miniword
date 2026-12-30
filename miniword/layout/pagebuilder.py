@@ -60,6 +60,7 @@ def same_continuation(old, new):
             and old.border == new.border
             and old.counters == new.counters
             and old.footnote_counter == new.footnote_counter
+            and old.formula_counter == new.formula_counter
             and sizes(old.rows) == sizes(new.rows)
             and sizes(old.footnotes) == sizes(new.footnotes)
             and len(old.floats) == len(new.floats))
@@ -776,6 +777,7 @@ def test_05():
                    lambda m: m.footnotes.append(m.rows[0]),
                    lambda m: m.counters.update(item=[9] * n_levels),
                    lambda m: setattr(m, 'footnote_counter', 99),
+                   lambda m: setattr(m, 'formula_counter', 99),
                    lambda m: m.floats.append('x'),
                    lambda m: setattr(m, 'width', 1),
                    flip_begins_block,

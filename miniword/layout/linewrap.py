@@ -145,6 +145,8 @@ def find_anybreak(box, maxw):
 
 
 def split_box(box, i):
+    if not isinstance(box, TextBox) and i == len(box):  # (break_after)
+        return box, EmptyTextBox()
     if not isinstance(box, TextBox):
         assert i == 0
         return EmptyTextBox(), box
@@ -189,6 +191,8 @@ def simple_linewrap(boxes, maxw, maxw2=None, wordwrap=True,
                 matches = list(_BREAK_RE.finditer(box.text))
                 if matches:
                     last_space = (len(line) - 1, matches[-1].start())
+            elif box.break_after:  # (a part of a formula)
+                last_space = (len(line) - 1, len(box))
             continue
 
         # Try to break box

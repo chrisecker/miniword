@@ -11,7 +11,15 @@ import re
 from miniword.io.importexport import register_import, register_export, \
     register_paste_as, register_copy_as
 from miniword.textmodel.styles import Style, updated_style
-from mistune.plugins.math import BLOCK_MATH_PATTERN, INLINE_MATH_PATTERN
+from mistune.plugins.math import BLOCK_MATH_PATTERN
+
+# $...$ as in mistune, but not across an HTML tag: in "start it with
+# <code>$\`</code> and end it with <code>\`$</code>" the dollars are text
+HTML_TAG = r'</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>'
+MATH_CHAR = r'(?:(?!' + HTML_TAG + r')(?:[^$\\\n]|\\.))'
+INLINE_MATH_PATTERN = (r'\$\$(?:[^$\\]|\\.)*?\$\$'
+                       r'|\$(?P<math_ticks>`+)[\s\S]*?(?P=math_ticks)\$'
+                       r'|\$(?!\$)(?!\s)' + MATH_CHAR + r'+?\$(?!\d)')
 
 _BR = re.compile(r'<br\s*/?>', re.I)
 
@@ -49,6 +57,7 @@ def _doc_to_md(doc):
     texel          = doc.textmodel.get_xtexel()
     parts          = []
     footnotes      = []
+    formulas       = []  # the numbered displayed formulas
     prev_block_key = None
     in_pre         = False
     markers        = []  # list markers of the items above, by level
@@ -112,7 +121,8 @@ def _doc_to_md(doc):
         ptype  = ps.get('paragraph_type', 'normal')
         indent = nl.indent
 
-        inline = _elems_to_inline(content, footnotes, plain=base == 'pre')
+        inline = _elems_to_inline(content, footnotes, plain=base == 'pre',
+                                  formulas=formulas)
         if base != 'pre':
             inline = '\n'.join(map(_escape_start, inline.split('\n')))
         if not inline.strip():
@@ -307,9 +317,10 @@ def _code_span(text):
     return '`' * n + pad + text + pad + '`' * n
 
 
-def _elems_to_inline(elems, footnotes=None, plain=False):
+def _elems_to_inline(elems, footnotes=None, plain=False, formulas=None):
     """Convert a list of leaf texels (excluding the NL) to Markdown inline;
     plain: text only, unescaped (code blocks). Images: see image_md.
+    footnotes, formulas: the numbered ones so far (counted).
 
     Formatting is nested over pieces, as Markdown does: a mark stays open
     while the next pieces have it too (bold over code and text, a forced
@@ -320,6 +331,8 @@ def _elems_to_inline(elems, footnotes=None, plain=False):
     from miniword.core.texels import BR
     from miniword.mdelements.checkbox import Checkbox
     from miniword.mdelements.raw import Raw, RawIcon
+    from miniword.formulas.texels import MATH, DisplayFormula
+    from miniword.formulas.latex import element_tex
     pieces = []  # (Markdown, its marks; None: keep the open ones)
     for i, elem in enumerate(elems):
         marks = None if plain else _marks(getattr(elem, 'style', {}))
@@ -327,6 +340,14 @@ def _elems_to_inline(elems, footnotes=None, plain=False):
             pieces.append(('[x] ' if elem.checked else '[ ] ', None))
         elif isinstance(elem, (Raw, RawIcon)):  # in the text: inline
             pieces.append(('\n'.join(raw_md(elem)), None))
+        elif isinstance(elem, DisplayFormula):  # $$LaTeX$$
+            tex = element_tex(elem)
+            if elem.number is not None and formulas is not None:
+                formulas.append(elem)
+                tex += '\\tag{%s}' % (elem.number or len(formulas))
+            pieces.append(('$$%s$$' % tex, None))
+        elif isinstance(elem, MATH):  # $LaTeX$
+            pieces.append(('$%s$' % element_tex(elem), None))
         elif isinstance(elem, BR):
             pieces.append(('\n' if plain else '\\\n', None))
         elif isinstance(elem, FootnoteTexel):
@@ -476,9 +497,9 @@ def _scale(size, pixels):
 #
 # runs: (text, props); special runs carry '_image' (see image_run),
 # '_footnote' (its runs, or text), '_br' (forced line break), '_rule' (in a
-# paragraph of ptype 'rule'), '_checkbox' (checked or not) or '_html'
-# (the source of an HTML block or inline tag: Raw HTML) instead of text -
-# see _special.
+# paragraph of ptype 'rule'), '_checkbox' (checked or not), '_html'
+# (the source of an HTML block or inline tag: Raw HTML) or '_formula' (its
+# texel) instead of text - see _special.
 
 def _build_blocks(doc, blocks):
     """Build blocks into a new doc.textmodel (the space around tables and
@@ -560,6 +581,8 @@ def _special(props):
         return Checkbox().set_checked(props['_checkbox'])
     if '_html' in props:
         return RawIcon(props['_html'])
+    if '_formula' in props:
+        return props['_formula']
     return None
 
 
@@ -666,7 +689,12 @@ RAW_LANGS = ('html', 'markdown')
 
 def raw_md(raw):
     """The Markdown lines of Raw (Raw, RawIcon): its source if Markdown
-    writes its language (RAW_LANGS), else none."""
+    writes its language (RAW_LANGS), TeX as a formula, else none."""
+    from miniword.formulas.latex import split_math
+    if raw.lang == 'tex':
+        source, display = split_math(raw.source)
+        mark = '$$' if display else '$'
+        return (mark + source + mark).split('\n')
     if raw.lang in RAW_LANGS:
         return raw.source.split('\n')
     return []
@@ -709,8 +737,12 @@ def _inline_runs(nodes, props={}, notes={}):
             runs.append((html.unescape(node.get('raw', '')), props))
         elif t == 'softbreak':
             runs.append((' ', props))
-        elif t == 'inline_math':  # a line break in it: as a softbreak
-            runs.append((node['raw'].replace('\n', ' '), props))
+        elif t == 'inline_math':  # as text: a line break as a softbreak
+            texel = math_texel(node['raw'])
+            if texel is None:
+                runs.append((node['raw'].replace('\n', ' '), props))
+            else:
+                runs.append(('', {'_formula': texel}))
         elif t == 'linebreak' or t == 'inline_html' \
                 and _BR.fullmatch(node.get('raw', '')):
             runs.append(('', {'_br': True}))
@@ -832,13 +864,14 @@ def md_text_to_fragment(text, target_doc):
     style for adopt that style's name (see _adopt_existing_styles); any
     other roles get the standard MD styles registered as a fallback (see
     _register_styles(..., overwrite=False)). Embedded images carry their
-    data in the Image texels. No new Document is created.
+    data in the Image texels. No new Document is created. Also
+    \\(...\\) and \\[...\\] are formulas (see latex_math).
     """
     from types import SimpleNamespace
     from miniword.textmodel.textmodel import TextModel
 
     shim = SimpleNamespace(textmodel=TextModel(''))
-    _build_mistune(shim, text)
+    _build_mistune(shim, text, [latex_math])
 
     covered = _adopt_existing_styles(shim.textmodel, target_doc)
     _register_styles(target_doc, overwrite=False, skip=covered)
@@ -899,9 +932,10 @@ _YAML = re.compile(r'---[ \t]*\n(?![ \t]*\n).*?\n(?:---|\.\.\.)[ \t]*$',
                    re.S | re.M)
 
 
-def _build_mistune(doc, text):
+def _build_mistune(doc, text, plugins=()):
     """Parse text as Markdown and build it into doc.textmodel; doc only
-    needs that attribute (paste: a stand-in, see md_text_to_fragment)."""
+    needs that attribute (paste: a stand-in, see md_text_to_fragment).
+    plugins: more mistune plugins."""
     import mistune
     header = []
     m = _YAML.match(text)
@@ -912,14 +946,14 @@ def _build_mistune(doc, text):
         renderer='ast',
         plugins=['footnotes', 'strikethrough', 'table',
                  'superscript', 'subscript', 'task_lists',
-                 math_as_text])(text)
+                 math_as_text, *plugins])(text)
     _build_blocks(doc, header + _md_blocks(nodes))
+    count_tags(doc.textmodel.texel)
 
 
 def math_as_text(md):
     """mistune plugin: math ($...$, $$...$$) as tokens with their whole
-    source - Miniword has no formulas yet, they stay text (a block: Raw
-    Markdown)."""
+    source, see math_texel."""
     def parser(kind):
         def parse(_parser, m, state):
             state.append_token({'type': kind, 'raw': m.group()})
@@ -929,6 +963,58 @@ def math_as_text(md):
                       parser('block_math'), before='list')
     md.inline.register('inline_math', INLINE_MATH_PATTERN,
                        parser('inline_math'), before='codespan')
+
+
+def latex_math(md):
+    """mistune plugin: also \\(...\\) and \\[...\\] are math, as many
+    programs write it; as tokens with $ and $$. Only for pasting: in
+    Markdown they are escaped brackets."""
+    def parser(kind):
+        def parse(_parser, m, state):
+            source = m.group().strip()
+            if getattr(state, 'in_link', False):  # (our export escapes [])
+                state.append_token({'type': 'text', 'raw': source[1]})
+                return m.start() + 2
+            mark = '$$' if source.startswith('\\[') else '$'
+            state.append_token({'type': kind,
+                                'raw': mark + source[2:-2] + mark})
+            return m.end()
+        return parse
+    # (no blank line in it: that ends a paragraph)
+    display = r'\\\[(?:(?!\n[ \t]*\n)[^\\]|\\[^\]])+?\\\]'
+    md.block.register('latex_block',
+                      r'^ {0,3}' + display + r'[ \t]*(?:\n|$)',
+                      parser('block_math'), before='list')
+    md.inline.register('latex_inline',
+                       r'\\\((?:[^\\]|\\[^)])+?\\\)|' + display,
+                       parser('inline_math'), before='escape')
+
+
+def math_texel(source):
+    """The formula of Markdown math source: $...$ in the text, $$...$$ a
+    displayed one; None for LaTeX the import doesn't know (it stays text,
+    a block Raw Markdown) and for $`...`$."""
+    from miniword.formulas.latex import formula, display_formula
+    if source.startswith('$$'):
+        return display_formula(source[2:-2])
+    if source.startswith('$`'):
+        return None
+    return formula(source[1:-1])
+
+
+def count_tags(texel, count=0):
+    """Make the displayed formulas in texel counted whose \\tag is the
+    number they get so (as the export writes it); others keep it as their
+    label. count: the numbered ones before. Returns the count after."""
+    from miniword.formulas.texels import DisplayFormula
+    for child in getattr(texel, 'childs', ()):
+        if not isinstance(child, DisplayFormula):
+            count = count_tags(child, count)
+        elif child.number is not None:
+            count += 1
+            if child.number == str(count):
+                child.number = ''  # (new, not yet shared)
+    return count
 
 
 def _md_blocks(nodes):
@@ -973,8 +1059,12 @@ def _md_blocks(nodes):
         elif t == 'thematic_break':
             blocks.append(_RULE)
         elif t == 'block_math':
-            lines = node['raw'].rstrip('\n').split('\n')
-            blocks.append(('raw', lines, 'markdown'))
+            source = node['raw'].strip()
+            texel = math_texel(source)
+            if texel is None:
+                blocks.append(('raw', source.split('\n'), 'markdown'))
+            else:
+                blocks.append(('normal', 0, [('', {'_formula': texel})]))
         elif t == 'block_html':
             source = node.get('raw', '').rstrip('\n')
             blocks.append(('normal', 0, [('', {'_html': source})]))
@@ -1080,6 +1170,24 @@ def _table_grid(node):
 # Registration
 # ---------------------------------------------------------------------------
 
+def _formula_runs(texel):
+    """The text runs of a formula's content texel, also in its
+    containers; None for a foreign texel (not a formula's element; Raw
+    is its LaTeX)."""
+    from miniword.formulas.texels import runs, MATH, Delimiter, Kern
+    from miniword.mdelements.raw import Raw, RawIcon
+    for item in runs(texel):
+        if isinstance(item, str):
+            yield item
+        elif isinstance(item, (Delimiter, Kern, Raw, RawIcon)):
+            continue  # (no slots)
+        elif isinstance(item, MATH):
+            for slot in item.childs[1::2]:
+                yield from _formula_runs(slot)
+        else:
+            yield None
+
+
 def _check_md(doc):
     """Return list of features that cannot be represented in Markdown."""
     from miniword.textmodel.utils import iter_paragraphs
@@ -1090,13 +1198,15 @@ def _check_md(doc):
     from miniword.mdelements.rule import Rule
     from miniword.mdelements.checkbox import Checkbox
     from miniword.mdelements.raw import Raw, RawIcon
+    from miniword.formulas.texels import MATH
 
     _OK_BASES  = set(_ALERTS) | {
         'normal', 'body', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
         'pre', 'list', 'numbered', 'quote', 'rule'}
     _OK_PTYPES = {'normal', 'list', 'numbered', 'continued'}
     _OK_PAR    = {'base', 'paragraph_type', 'start_number', 'quote_level'}
-    _OK_CHAR   = {'bold', 'italic', 'font_family', 'href', 'strike', 'vertical_position'}
+    _OK_CHAR   = {'bold', 'italic', 'font_family', 'href', 'strike',
+                  'vertical_position'}
     _MONO      = {'courier', 'courier new', 'monospace', 'consolas',
                   'lucida console'}
 
@@ -1145,6 +1255,11 @@ def _check_md(doc):
                 # in the text a blank line ends the paragraph
                 if len(elems) != 2 and re.search(r'\n\s*\n', elem.source):
                     issues.add("raw with a blank line within text")
+                continue
+            if isinstance(elem, MATH):
+                found = list(_formula_runs(elem))
+                if None in found:
+                    issues.add("foreign content in formulas")
                 continue
             if isinstance(elem, Checkbox):
                 at_start = elem is elems[0] and ptype in ('list', 'numbered')
@@ -1412,7 +1527,7 @@ def test_11():
 def test_12(load=_load_mistune):
     "table import"
     from miniword.textmodel.utils import iter_paragraphs
-    from miniword.textmodel.texeltree import NewLine, get_text
+    from miniword.textmodel.texeltree import get_text
     from miniword.tables import Table as TableTexel
     md = "| A | B |\n| --- | --- |\n| C | D |\n"
     doc = load(md)
@@ -1593,7 +1708,7 @@ def test_20():
 def test_21(load=_load_mistune):
     "footnote import"
     from miniword.textmodel.utils import iter_paragraphs
-    from miniword.textmodel.texeltree import NewLine, get_text
+    from miniword.textmodel.texeltree import get_text
     from miniword.footnotes.footnotes import Footnote
     md = "Hello[^1] world.\n\n[^1]: Footnote text.\n"
     doc = load(md)
@@ -1812,7 +1927,7 @@ def test_34():
 
 
 if __name__ == '__main__':
-    import tempfile, os, sys
+    import tempfile, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
     sample = """\
@@ -2204,15 +2319,26 @@ def test_59():
 
 
 def test_60():
-    "formulas stay text until Miniword has them: inline as it is, a "
-    "block as Raw Markdown (saved unchanged: test_61, test/formulas.md)"
+    "formulas: $...$ in the text, $$...$$ displayed (in a paragraph or "
+    "alone in one); a \\tag the number it is counted to: counted, others a "
+    "label; broken LaTeX stays text (a block: Raw Markdown)"
     from miniword.mdelements.raw import Raw
     from miniword.textmodel.utils import iter_leafes
-    doc = _load_mistune('$$\nx_1 \\\\\n$$\n\nInline $a^2+b_i^2$.\n')
+    from miniword.formulas.texels import MathGroup, DisplayFormula, elements
+    from miniword.formulas.latex import element_tex
+    doc = _load_mistune('Inline $a^2+b_i^2$ and $$x\\tag{1}$$.\n\n'
+                        '$$y \\tag{5}$$\n\n$$z\\tag{3}$$\n\n'
+                        '$$\nx_1^\n$$\n\nIt costs $5 and $6.\n')
+    found = [t for t in elements(doc.textmodel.texel)
+             if isinstance(t, (MathGroup, DisplayFormula))]
+    assert [element_tex(t) for t in found] == ['a^{2}+b_{i}^{2}', 'x',
+                                               'y', 'z']
+    assert [getattr(t, 'number', None) for t in found] \
+        == [None, '', '5', '']
     raws = [t for _, _, t in iter_leafes(doc.textmodel.texel, 0)
             if isinstance(t, Raw)]
-    assert [r.source for r in raws] == ['$$\nx_1 \\\\\n$$']
-    assert 'Inline $a^2+b_i^2$.' in doc.textmodel.get_text()
+    assert [r.source for r in raws] == ['$$\nx_1^\n$$']
+    assert 'It costs $5 and $6.' in doc.textmodel.get_text()
 
 
 def test_61():
@@ -2252,3 +2378,44 @@ def test_62():
     assert note.get_style(17).get('bold') is True
     assert not note.get_style(0).get('italic')
     assert _doc_to_md(doc).endswith(md), _doc_to_md(doc)
+
+
+def test_63():
+    "pasting: \\(...\\) and \\[...\\] are formulas, unknown LaTeX stays; not "
+    "in code, a link's text, after \\\\ or in a Markdown file"
+    from miniword.core.document import Document
+    from miniword.textmodel.textmodel import TextModel
+    for md, expected in (
+            ('a \\(x_1\\) und \\( y \\)', 'a $x_{1}$ und $y$\n'),
+            ('Text:\n\\[\na\n- b\n= c \\tag{1}\n\\]\nmehr',
+             'Text:\n\n$$a-b=c\\tag{1}$$\n\nmehr\n'),
+            ('- a:\n  \\[\n  x\n  \\]\n- b', '- a: $$x$$\n- b\n'),
+            ('\\[\\begin{matrix}1\\\\2\\end{matrix}\\]',
+             '$$\\begin{matrix}1 \\\\ 2\\end{matrix}$$\n'),
+            ('\\(\\frac{a}\\) b', '$\\frac{a}$ b\n'),
+            ('`\\(a\\)` \\\\(a\\\\)', '`\\(a\\)` \\\\(a\\\\)\n'),
+            ('[\\[1\\]](http://a.b) c', '[\\[1\\]](http://a.b) c\n'),
+            ('\\[a\n\nb\\] \\(', '[a\n\nb] (\n')):
+        document, model = Document(), TextModel()
+        model.texel = md_text_to_fragment(md, document)
+        result = fragment_to_md(model, document)
+        assert result == expected, md
+    document = _load_mistune('a \\(b\\) \\[c\\]\n')
+    assert document.textmodel.get_text() == 'a (b) [c]\n'
+
+
+def test_64():
+    "$...$ is no formula across an HTML tag (GitHub's documentation: "
+    "<code>$\\`</code> ... <code>\\`$</code>); < and > alone in a "
+    "formula stay math; the export writes it back"
+    from miniword.formulas.texels import MathGroup, elements
+    from miniword.formulas.latex import element_tex
+    md = ('start with <code>$\\`</code> and end with <code>\\`$</code>, '
+          'also $a<b$ and $x>0,y<1$; $a<b>c$\n')
+    doc = _load_mistune(md)
+    found = [element_tex(t) for t in elements(doc.textmodel.texel)
+             if isinstance(t, MathGroup)]
+    assert found == ['a<b', 'x>0,y<1'], found
+    assert 'start with $` and end with `$, also' \
+        in doc.textmodel.get_text().replace('\ufffc', '')
+    assert _doc_to_md(doc) == md, _doc_to_md(doc)

@@ -47,10 +47,11 @@ Document format:
 import ast
 import json
 import re
+import unicodedata
 from ..textmodel.texeltree import (
     Text, Single, Group, Container, NewLine, Tabulator,
     NL, TAB, ENDMARK, EMPTYSTYLE,
-    as_style, grouped, join, length, depth,
+    as_style, grouped, join, length,
     iter_childs, takeout
 )
 from ..textmodel.styles import Style
@@ -59,6 +60,8 @@ from ..mdelements.rule import Rule
 from ..mdelements.checkbox import Checkbox
 from ..mdelements.raw import Raw, RawIcon
 from ..mdelements.code import Code
+from ..formulas.texels import MathGroup, Fraction, Root, Fence, Accent, \
+    Enclose, Delimiter, Kern, Matrix, DisplayFormula
 from ..textmodel.submodel import Footnote
 
 
@@ -129,6 +132,18 @@ def serialize_texel(texel, indent=0):
                 props['lang'] = texel.lang
             s = serialize_style(props)
             return '%sRAW(%r%s)' % (pad, texel.source, s and ', ' + s)
+
+        elif isinstance(texel, Kern):
+            props = dict(texel.style or {}, command=texel.command)
+            return '%sKERN(%r, %s)' % (pad, texel.length,
+                                       serialize_style(props))
+
+        elif isinstance(texel, Delimiter):  # side only if one
+            props = dict(texel.style or {}, size=texel.size)
+            if texel.side:
+                props['side'] = texel.side
+            s = serialize_style(props)
+            return '%sDELIM(%r, %s)' % (pad, texel.char, s)
 
         elif isinstance(texel, (BR, Rule, Checkbox)):
             name = {BR: 'BR', Rule: 'HR', Checkbox: 'CB'}[type(texel)]
@@ -261,6 +276,96 @@ def serialize_container(texel, indent=0):
     inner = '  ' * (indent + 1)
 
     ctype = texel.__class__.__name__
+
+    # C("MathGroup", {pos=..., kind=..., ...}, [...]), the
+    # attributes only if set
+    if isinstance(texel, MathGroup):
+        props = {key: getattr(texel, key)
+                 for key in ('pos', 'kind', 'variant', 'mathstyle')
+                 if getattr(texel, key)}
+        if texel.limits is not None:  # (False: beside, \\nolimits)
+            props['limits'] = texel.limits
+        head = '%sC("MathGroup",' % pad
+        if props:
+            head += ' %s,' % serialize_style(props)
+        slot = _serialize_slot(texel.childs[1], None, indent + 1)
+        return '\n'.join([head, slot, pad + ')'])
+
+    # C("Fence", {left=..., right=..., size=...}, [...]), the defaults
+    # not written
+    if isinstance(texel, Fence):
+        default = Fence()
+        props = {key: getattr(texel, key)
+                 for key in ('left', 'right', 'size')
+                 if getattr(texel, key) != getattr(default, key)}
+        head = '%sC("Fence",' % pad
+        if props:
+            head += ' %s,' % serialize_style(props)
+        slot = _serialize_slot(texel.childs[1], None, indent + 1)
+        return '\n'.join([head, slot, pad + ')'])
+
+    # C("DisplayFormula", {number=...}, [...]), the number only if set
+    if isinstance(texel, DisplayFormula):
+        head = '%sC("DisplayFormula",' % pad
+        if texel.number is not None:
+            head += ' %s,' % serialize_style({'number': texel.number})
+        slot = _serialize_slot(texel.childs[1], None, indent + 1)
+        return '\n'.join([head, slot, pad + ')'])
+
+    # C("Accent", {char=..., side=...}, [...]), side only if under; a
+    # combining character escaped (as it is it would sit on the quote)
+    if isinstance(texel, Accent):
+        escaped = unicodedata.combining(texel.char) > 0
+        props = 'char=%s' % json.dumps(texel.char, ensure_ascii=escaped)
+        if texel.side != 'over':
+            props += ', side="%s"' % texel.side
+        head = '%sC("Accent", {%s},' % (pad, props)
+        slot = _serialize_slot(texel.childs[1], None, indent + 1)
+        return '\n'.join([head, slot, pad + ')'])
+
+    # C("Enclose", {notation=..., lift=...}, [...]), notation only if not
+    # boxed, lift only for raisebox
+    if isinstance(texel, Enclose):
+        head = '%sC("Enclose",' % pad
+        props = {}
+        if texel.notation != 'boxed':
+            props['notation'] = texel.notation
+        if texel.notation == 'raisebox':
+            props['lift'] = texel.lift
+        if props:
+            head += ' %s,' % serialize_style(props)
+        slot = _serialize_slot(texel.childs[1], None, indent + 1)
+        return '\n'.join([head, slot, pad + ')'])
+
+    # C("Frac", {bar=False}, [num], [den]) - "Fraction" is textmodel's
+    # test class; bar only without the rule
+    if isinstance(texel, Fraction):
+        slots = [_serialize_slot(texel.childs[k], None, indent + 1)
+                 for k in (1, 3)]
+        head = '%sC("Frac",' % pad
+        if not texel.bar:
+            head += ' %s,' % serialize_style({'bar': False})
+        return '\n'.join([head, slots[0] + ',', slots[1], pad + ')'])
+
+    # C("Matrix", {ncols=..., align=..., kind=..., vlines=..., hlines=...},
+    # [cell], ...), all but ncols only if set
+    if isinstance(texel, Matrix):
+        props = {'ncols': texel.ncols}
+        for key in ('align', 'vlines', 'hlines'):
+            if getattr(texel, key):
+                props[key] = getattr(texel, key)
+        if texel.kind != 'matrix':
+            props['kind'] = texel.kind
+        slots = [_serialize_slot(child, None, indent + 1)
+                 for child in texel.childs[1::2]]
+        return '\n'.join(['%sC("Matrix", %s,' % (pad, serialize_style(props)),
+                          ',\n'.join(slots), pad + ')'])
+
+    if isinstance(texel, Root):  # C("Root", [degree], [radicand])
+        slots = [_serialize_slot(child, None, indent + 1)
+                 for child in texel.childs[1::2]]
+        return '\n'.join(['%sC("Root",' % pad, ',\n'.join(slots),
+                          pad + ')'])
 
     # Code, Raw: C("code" or "raw", {lang=...}, [line, NL, line ...])
     if isinstance(texel, Code):
@@ -491,6 +596,16 @@ class _Parser:
             style = dict(text.style)
             lang = style.pop('lang', None)
             return RawIcon(text.text, lang, as_style(style) or None)
+        elif value == 'KERN':
+            text = self.parse_text()  # KERN("-3mu", {command="!"})
+            style = dict(text.style)
+            return Kern(text.text, style.pop('command', 'kern'),
+                        as_style(style) or None)
+        elif value == 'DELIM':
+            text = self.parse_text()  # DELIM("/", {size=..., side=...})
+            style = dict(text.style)
+            return Delimiter(text.text, style.pop('size', 'big'),
+                             style.pop('side', ''), as_style(style) or None)
         elif value == 'NL':
             return self.parse_newline()
         elif value == 'TAB':
@@ -652,6 +767,40 @@ class _Parser:
         self.tok.consume('RPAREN')
 
         ctype = OLD_TYPE_NAMES.get(ctype, ctype)
+        if ctype == 'MathGroup':
+            d = dict(sep0_style or {})
+            return MathGroup(slots[0][1] if slots else Group([]),
+                             d.get('pos'), d.get('kind'),
+                             d.get('variant'), d.get('mathstyle'),
+                             d.get('limits'))
+        if ctype == 'Fence':
+            d = dict(sep0_style or {})
+            return Fence(slots[0][1] if slots else None,
+                         d.get('left', '('), d.get('right', ')'),
+                         d.get('size', 'auto'))
+        if ctype == 'Accent':
+            d = dict(sep0_style or {})
+            return Accent(slots[0][1] if slots else None,
+                          d.get('char', '\u0302'), d.get('side', 'over'))
+        if ctype == 'DisplayFormula':
+            return DisplayFormula(slots[0][1] if slots else None,
+                                  dict(sep0_style or {}).get('number'))
+        if ctype == 'Frac':
+            return Fraction(*[content for _, content in slots[:2]],
+                            dict(sep0_style or {}).get('bar', True))
+        if ctype == 'Enclose':
+            d = dict(sep0_style or {})
+            return Enclose(slots[0][1] if slots else None,
+                           d.get('notation', 'boxed'), d.get('lift'))
+        if ctype == 'Matrix':
+            d = dict(sep0_style or {})
+            return Matrix([content for _, content in slots], ncols,
+                          d.get('align', ''), d.get('kind', 'matrix'),
+                          d.get('vlines', ''), d.get('hlines', ''))
+        if ctype == 'Root' and len(slots) == 2:
+            return Root(slots[1][1], slots[0][1])
+        if ctype == 'Root':
+            return Root(slots[0][1] if slots else None)
         if ctype in (Code.txl_name, Raw.txl_name):
             cls = Raw if ctype == Raw.txl_name else Code
             content = slots[0][1] if slots else Group([])
@@ -939,7 +1088,7 @@ def test_04():
 
 def test_07():
     "Roundtrip: BR (forced line break)"
-    from ..textmodel.texeltree import get_text, as_style
+    from ..textmodel.texeltree import get_text
     br = BR()
     root = Group([Text("line1"), br, NL])
     out = serialize(root)

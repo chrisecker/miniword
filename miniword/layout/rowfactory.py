@@ -19,10 +19,11 @@ paragraph's text in between.
 
 Side effects of texels (footnotes, counters, later floats or page
 settings) are recorded in a State shared by RowFactory and
-generate_pages: the buffers rows/footnotes/floats (lists), the list and
-footnote counters, the text width. Footnotes, table cells: child
-factories (create_child/update_from_child) with a copy of the state;
-footnotes and the footnote counter flow back, other counters don't.
+generate_pages: the buffers rows/footnotes/floats (lists), the list,
+footnote and formula counters, the text width. Footnotes, table cells:
+child factories (create_child/update_from_child) with a copy of the
+state; footnotes, the footnote and formula counters flow back, other
+counters don't.
 
 Restarting: each page carries a copy of the State as its restartmemo -
 the state the page *ended* with. Never work on a memo itself, only on
@@ -58,6 +59,10 @@ from ..mdelements.rule import RuleBox
 from ..mdelements.checkbox import CheckboxBox
 from ..mdelements.code import CodeBox, shown
 from ..mdelements.raw import Raw, RawIconBox, LABELS
+from ..formulas.boxes import formula_parts, joined
+from ..formulas.layout import formula_box, index_alone_box, fraction_box, \
+    root_box, fence_box, accent_box, display_box, math_list, matrix_box, \
+    enclose_box
 from .page import ForceBreakBox, Page, FootnoteBox
 from .testdevice import TESTDEVICE
 from .counters import set_counter, inc_counter, format_number, copy_counters
@@ -149,6 +154,7 @@ class State:
         self.floats = []
         self.counters = {}
         self.footnote_counter = 0
+        self.formula_counter = 0  # (displayed formulas)
         self.settings = settings_default
 
     def copy(self):
@@ -217,6 +223,56 @@ class Factory:
     def RawIcon_handler(self, texel, parstyle):
         """Raw, collapsed: only its icon."""
         return self.raw_icon(texel.lang, parstyle)
+
+    def MathGroup_handler(self, texel, parstyle):
+        """An inline formula: its characters as math atoms; with a pos
+        raised or lowered like an index alone in the text."""
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
+        foreign = self.foreign(parstyle)
+        if texel.pos:
+            return index_alone_box(texel, style, self.device, foreign)
+        return formula_box(texel, style, self.device, foreign)
+
+    # math elements alone in the text (develnotes/math_index_concept.md)
+    def Fraction_handler(self, texel, parstyle):
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
+        return fraction_box(texel, style, self.device, 0,
+                            self.foreign(parstyle))
+
+    def Root_handler(self, texel, parstyle):
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
+        return root_box(texel, style, self.device, 0, self.foreign(parstyle))
+
+    def Fence_handler(self, texel, parstyle):
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
+        return fence_box(texel, style, self.device, 0,
+                         self.foreign(parstyle))
+
+    def Accent_handler(self, texel, parstyle):
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
+        return accent_box(texel, style, self.device, 0,
+                          self.foreign(parstyle))
+
+    def Enclose_handler(self, texel, parstyle):
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
+        return enclose_box(texel, style, self.device, 0,
+                           self.foreign(parstyle))
+
+    def Matrix_handler(self, texel, parstyle):
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
+        return matrix_box(texel, style, self.device, 0,
+                          self.foreign(parstyle))
+
+    def Delimiter_handler(self, texel, parstyle):
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
+        return math_list(texel, style, self.device)
+
+    Kern_handler = Delimiter_handler  # (also no content)
+
+    def foreign(self, parstyle):
+        """For a formula: the box of a texel that is no math element, or
+        None (placeholders; see RowFactory)."""
+        return None
 
     def raw_icon(self, lang, parstyle):
         """The icon of Raw in lang, as large as the text."""
@@ -314,6 +370,8 @@ class RowFactory(Factory):
         boxes = [self.limit(self.create_box(elem, p),
                             min(width_first, width_rest))
                  for elem in texels]
+        # inline formulas in parts: a line may break between them
+        boxes = [part for box in boxes for part in formula_parts(box)]
         alignment = p['alignment']
         # A forced line break (BR/ForceBreakBox) always ends its own
         # line, even if more would still fit - each segment after one
@@ -338,8 +396,8 @@ class RowFactory(Factory):
             for sub in split_at_breaks(segment):
                 w_first = width_first if len(lines) in starts \
                     else width_rest
-                lines.extend(simple_linewrap(sub, w_first, width_rest,
-                                             hyphenate=hyphenate))
+                lines.extend(joined(line) for line in simple_linewrap(
+                    sub, w_first, width_rest, hyphenate=hyphenate))
         n = len(lines)
         starts.add(n)
 
@@ -456,11 +514,12 @@ class RowFactory(Factory):
 
     def update_from_child(self, child):
         """Take over what isn't local to the child: its footnotes and
-        floats (appended, so they stay in document order) and the
-        footnote counter. Its counters and width stay local."""
+        floats (appended, so they stay in document order), the footnote
+        and formula counters. Its counters and width stay local."""
         self.state.footnotes += child.state.footnotes
         self.state.floats += child.state.floats
         self.state.footnote_counter = child.state.footnote_counter
+        self.state.formula_counter = child.state.formula_counter
 
     def Footnote_handler(self, texel, parstyle):
         from ..footnotes.footnotes import FootnoteAnchorBox, format_fn_label
@@ -501,26 +560,57 @@ class RowFactory(Factory):
         style = self.stylesheet.mk_style(parstyle, texel.style)
         return FootnoteAnchorBox(texel, label, style, self.device)
 
-    def Code_handler(self, texel, parstyle):
+    def Code_handler(self, texel, parstyle, fit=False):
         """A CodeBox: the code set by a child factory as wide as the
-        paragraph, all lines in the style of the closing SEP ('pre');
-        styles set in the code are ignored (see shown)."""
+        paragraph (fit: as its longest line), all lines in the style of
+        the closing SEP ('pre'); styles set in the code are ignored (see
+        shown)."""
         width = self._dims(parstyle, parstyle['level'])[2]
         content, sep = texel.childs[1:]
         lines = grouped([shown(content, sep.parstyle, texel.lang),
                          NL.set_parstyle(sep.parstyle)])
-        child = self.create_child(width)
-        records = [record for par in child.generate(lines, 0)
-                   for record in par]
-        self.update_from_child(child)
+
+        def set_at(width):
+            child = self.create_child(width)
+            return child, [record for par in child.generate(lines, 0)
+                           for record in par]
         icon, raw = None, isinstance(texel, Raw)
         if raw:
             icon = self.raw_icon(texel.lang, parstyle)
+        child, records = set_at(width)
+        if fit:  # (room for the icon at the top right)
+            width = max(record[0].width for record in records)
+            if icon is not None:
+                width += icon.width + 2 * CodeBox.pad
+            child, records = set_at(width)
+        self.update_from_child(child)
         box = CodeBox(records, width, raw, self.device, icon)
         box.margin = self.stylesheet.mk_parstyle(sep.parstyle)['block_margin']
         return box
 
     Raw_handler = Code_handler  # with its icon and a frame
+
+    def foreign(self, parstyle):
+        """For a formula: the box of a texel that is no math element - an
+        expanded Raw, as wide as its lines -, else None (a
+        placeholder)."""
+        def box(texel):
+            if isinstance(texel, Raw):
+                return self.Code_handler(texel, parstyle, fit=True)
+            return None
+        return box
+
+    def DisplayFormula_handler(self, texel, parstyle):
+        """A displayed formula: centred in a row of its own; numbered as
+        footnotes are."""
+        style = self.stylesheet.mk_style(parstyle, EMPTYSTYLE)
+        width = self._dims(parstyle, parstyle['level'])[2]
+        number = None
+        if texel.number is not None:
+            self.state.formula_counter += 1
+            number = '(%s)' % (texel.number or self.state.formula_counter)
+        return display_box(texel, style, width, number, self.device,
+                           self.foreign(parstyle))
 
     def Table_handler(self, texel, parstyle):
         """A TableBox for a Table texel: childs are [SEP, content, SEP,

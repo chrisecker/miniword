@@ -25,7 +25,8 @@ refers to it by blob_key(content):
 import os
 import wx
 from copy import copy
-from ..textmodel.texeltree import Single, EMPTYSTYLE, NL, iter_childs
+from ..textmodel.texeltree import Single, EMPTYSTYLE, NL, iter_childs, \
+    Style
 from ..layout.boxes import Box
 from ..layout.testdevice import TESTDEVICE
 from .svg import is_svg
@@ -294,12 +295,11 @@ class ImageBox(Box):
     def draw(self, x, y, gc):
         self.device.draw_bitmap(self.bitmap, x, y, self.width, self.height, gc)
 
-    def draw_selection(self, i1, i2, x, y, gc):
-        if i1 < 1 and i2 > 0:
-            self.device.invert_rect(x, y, self.width, self.height, gc)
-
     def get_index(self, x, y):
         return 0
+
+
+LABEL_STYLE = Style(font_size=8, color='#606060')
 
 
 class ErrorPlaceholderBox(Box):
@@ -321,13 +321,14 @@ class ErrorPlaceholderBox(Box):
         self.device.draw_rect(x, y, self.width, self.height, gc)
         self.device.draw_line(x, y, x + self.width, y + self.height, 1, gc)
         self.device.draw_line(x + self.width, y, x, y + self.height, 1, gc)
-        if self.label:
-            self.device.set_style(dict(font_size=8, color='#606060'), gc)
+        if self.label:  # over the cross, not beyond the frame
+            w, h, d = self.device.measure(self.label, LABEL_STYLE)
+            self.device.push_clip(x, y, self.width, self.height, gc)
+            self.device.fill_rect(x + 2, y + 2, w + 4, h + d + 4, 'white',
+                                  gc)
+            self.device.set_style(LABEL_STYLE, gc)
             self.device.draw_text(self.label, x + 4, y + 4, gc)
-
-    def draw_selection(self, i1, i2, x, y, gc):
-        if i1 < 1 and i2 > 0:
-            self.device.invert_rect(x, y, self.width, self.height, gc)
+            self.device.pop_clip(gc)
 
     def get_index(self, x, y):
         return 0

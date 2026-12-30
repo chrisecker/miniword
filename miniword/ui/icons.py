@@ -1,6 +1,7 @@
 import wx
 
 from ..core.respath import package_dir
+from .colours import colours, mix
 
 
 ICONS_DIR = package_dir() / "icons"
@@ -12,10 +13,13 @@ def icon(name, size=(20, 20)):
 
 
 def themed_icon(name, colour, size=(20, 20)):
-    """Render SVG icon with fill colour substituted for current theme."""
+    """Render SVG icon with its colours substituted for the current
+    theme: #1f1f1f by colour, #cccccc (the faint grid of the border
+    icons) by a faint one."""
     svg = (ICONS_DIR / name).read_bytes()
-    hex_col = colour.GetAsString(wx.C2S_HTML_SYNTAX).encode()
-    svg = svg.replace(b'#1f1f1f', hex_col)
+    faint = mix(colour, colours.get('BTNFACE'), 0.2)
+    for old, new in ((b'#1f1f1f', colour), (b'#cccccc', faint)):
+        svg = svg.replace(old, new.GetAsString(wx.C2S_HTML_SYNTAX).encode())
     return wx.BitmapBundle.FromSVG(svg, wx.Size(*size))
 
 

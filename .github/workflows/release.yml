@@ -26,6 +26,7 @@ jobs:
           pyinstaller miniword.py --name MiniWord --windowed --onedir
           --icon miniword/icons/miniword.ico
           --add-data "miniword/icons;miniword/icons"
+          --add-data "miniword/fonts;miniword/fonts"
           --add-data "miniword/hyphenation/patterns;miniword/hyphenation/patterns"
           --collect-submodules miniword.io
           --hidden-import mistune
@@ -66,6 +67,7 @@ jobs:
           pyinstaller miniword.py --name MiniWord --windowed --onedir \
             --icon miniword/icons/miniword.icns \
             --add-data "miniword/icons:miniword/icons" \
+            --add-data "miniword/fonts:miniword/fonts" \
             --add-data "miniword/hyphenation/patterns:miniword/hyphenation/patterns" \
             --collect-submodules miniword.io \
             --hidden-import mistune

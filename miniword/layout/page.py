@@ -180,7 +180,11 @@ class Page(Box):
         self.device.draw_rect(x, y, self.width, self.height, gc)
 
     def draw_for_print(self, x, y, gc):
-        self._draw(x, y, gc)
+        Box.printing = True
+        try:
+            self._draw(x, y, gc)
+        finally:
+            Box.printing = False
         
     def iter_boxes(self, i, x, y):
         j1 = i

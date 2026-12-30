@@ -9,7 +9,7 @@
 # nesting), blockquote, pre/code, tables, links, strike, sup/sub,
 # bold/italic/strike/sup/sub from CSS, images (data URIs embedded, else
 # linked), footnotes (marked as DPUB-ARIA, EPUB or Markdown tools do,
-# see note_area).
+# see note_area), formulas (\(...\), \[...\]; MathML: its TeX).
 
 import re
 from html.parser import HTMLParser
@@ -20,9 +20,13 @@ from miniword.io.importexport import register_paste
 
 from miniword.io.mdfilter import (
     _register_styles, _build_blocks, _adopt_existing_styles, image_run, _RULE,
-    quoted)
+    quoted, math_texel)
 
 _WHITESPACE_RE = re.compile(r'\s+')
+# formulas as MiniWord's HTML export and many programs write them
+LATEX_MATH = re.compile(r'\\\((.+?)\\\)|\\\[(.+?)\\\]')
+VOID_TAGS = {'area', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link',
+             'meta', 'source', 'wbr'}  # (no end tag)
 
 
 def _positive_int(value, default=1):
@@ -160,6 +164,9 @@ class _HTMLBlockBuilder(HTMLParser):
         self._area = None    # [tag, depth] of the open footnote area
         self._note = None    # [tag, depth, id, runs] of the footnote read
         self._notes = {}     # id: runs of the footnotes
+        self._hidden = 0     # depth in a skipped element (<math>, hidden)
+        self._math = None    # [display, TeX, texts] of the open <math>
+        self._tex = None     # texts of its TeX annotation, while read
 
     # --- helpers ---
 
@@ -170,7 +177,8 @@ class _HTMLBlockBuilder(HTMLParser):
     def _flush_block(self):
         drop_last_br(self._runs)
         # whitespace only (e.g. around a browser's fragment): no block
-        if any(t.strip() or p.get('_image') for t, p in self._runs):
+        if any(t.strip() or p.get('_image') or p.get('_formula')
+               for t, p in self._runs):
             ptype, indent = self._block_stack[-1]
             if self._items and ptype in ('normal', self._items[-1][0]):
                 ptype, indent = self._item_block()  # (a <p> in an <li>)
@@ -323,9 +331,25 @@ class _HTMLBlockBuilder(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if self._hidden:
+            if tag not in VOID_TAGS:
+                self._hidden += 1
+            if tag == 'annotation' and self._math is not None \
+                    and attrs.get('encoding') == 'application/x-tex':
+                self._tex = []
+            return
         if self._area is not None or note_area(attrs):
             if self._area_start(tag, attrs):
                 return
+        if tag == 'math':  # MathML (KaTeX, Wikipedia): read its TeX
+            self._math = [attrs.get('display') == 'block',
+                          attrs.get('alttext'), []]
+            self._hidden = 1
+            return
+        if attrs.get('aria-hidden') == 'true':  # a copy for the eye (KaTeX)
+            if tag not in VOID_TAGS:
+                self._hidden = 1
+            return
         if tag in _HEADINGS:
             self._start_block(_HEADINGS[tag], 0)
         elif tag == 'blockquote':
@@ -395,6 +419,20 @@ class _HTMLBlockBuilder(HTMLParser):
             self._runs_here().append((text, dict(self._props, **image)))
 
     def handle_endtag(self, tag):
+        if self._hidden:
+            if tag == 'annotation' and self._tex is not None:
+                self._math[1] = ''.join(self._tex)
+                self._tex = None
+            if tag not in VOID_TAGS:
+                self._hidden -= 1
+            if not self._hidden and self._math is not None:
+                display, tex, texts = self._math
+                self._math = None
+                if tex and tex.strip():
+                    self._append_math(tex.strip(), display)
+                else:  # MathML only: its characters
+                    self._append(''.join(t.strip() for t in texts))
+            return
         if self._area is not None and self._area_end(tag):
             return
         if tag == 'a' and self._anchors and self._anchors[-1][2] is None:
@@ -440,6 +478,12 @@ class _HTMLBlockBuilder(HTMLParser):
                 self._props_stack.pop()
 
     def handle_data(self, data):
+        if self._hidden:
+            if self._tex is not None:
+                self._tex.append(data)
+            elif self._math is not None:
+                self._math[2].append(data)
+            return
         if not self._in_pre:
             # collapse runs of HTML whitespace to a single space, like a
             # browser would, but don't drop a whitespace-only text node
@@ -450,8 +494,25 @@ class _HTMLBlockBuilder(HTMLParser):
             runs = self._runs_here()
             if runs and runs[-1][1].get('_br'):  # a line starts: no space
                 data = data.lstrip()
-        if data:
-            self._append(data)
+        if self._in_pre or self._props.get('font_family') == 'Courier New':
+            self._append(data)  # (code)
+            return
+        start = 0
+        for m in LATEX_MATH.finditer(data):
+            self._append(data[start:m.start()])
+            self._append_math(m.group(1) or m.group(2), m.group(2) is not None)
+            start = m.end()
+        self._append(data[start:])
+
+    def _append_math(self, tex, display):
+        """The formula of tex; LaTeX the import doesn't know stays text,
+        as in Markdown."""
+        source = ('$$%s$$' if display else '$%s$') % tex
+        texel = math_texel(source)
+        if texel is None:
+            self._append(source)
+        else:
+            self._runs_here().append(('', {'_formula': texel}))
 
     def close(self):
         super().close()
@@ -867,3 +928,30 @@ def test_22():
     builder.close()
     texts = [t for t, _ in builder.blocks[0][2]]
     assert texts == ['Berlin', '', '1947', '', 'A', ' b'], texts
+
+
+def test_23():
+    "formulas: \\(...\\), \\[...\\] (as the export writes them), <math>"
+    from miniword.core.document import Document
+    from miniword.io.importexport import plain_text
+    from miniword.formulas.texels import DisplayFormula
+    def paste(html):
+        return html_text_to_fragment(html, Document())
+    texel = paste('<p>a \\(x^{2}\\) <code>\\(y\\)</code></p><p>\\[z\\]</p>')
+    assert plain_text(texel) == 'a $x^{2}$ \\(y\\)\n$$z$$\n', \
+        plain_text(texel)
+    # KaTeX: its TeX; the part for the eye (aria-hidden) is left out
+    katex = ('<p>a <span class="katex"><math><semantics><mi>E</mi>'
+             '<annotation encoding="application/x-tex">E=mc^2</annotation>'
+             '</semantics></math><span aria-hidden="true">E=mc2</span>'
+             '</span> b</p>')
+    assert plain_text(paste(katex)) == 'a $E=mc^{2}$ b\n'
+    # Wikipedia: the TeX as alttext, an image of it
+    wiki = ('<p><math alttext="x_1" display="block"><mi>x</mi></math>'
+            '<img src="f.svg" alt="x_1" aria-hidden="true"/></p>')
+    texel = paste(wiki)
+    assert plain_text(texel) == '$$x_{1}$$\n', plain_text(texel)
+    assert any(isinstance(t, DisplayFormula) for t in texel.childs)
+    # MathML alone: its characters, as before
+    assert plain_text(paste('<p><math><mi>a</mi>\n <mo>+</mo></math></p>')) \
+        == 'a+\n'

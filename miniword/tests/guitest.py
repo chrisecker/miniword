@@ -112,7 +112,7 @@ def click_button(button):
 
 def choose(choice, label):
     """Select label in a wx.Choice and send its event."""
-    choice.SetSelection(choice.FindString(label))
+    choice.SetSelection(choice.FindString(label, True))  # (big, Big)
     _send(choice, wx.wxEVT_CHOICE)
 
 
@@ -127,3 +127,24 @@ def _send(control, kind, value=0):
     event.SetEventObject(control)
     event.SetInt(value)
     control.ProcessWindowEvent(event)
+
+
+def click_at(control, x, y):
+    """A click at (x, y) in a control that draws its parts itself."""
+    event = wx.MouseEvent(wx.wxEVT_LEFT_UP)
+    event.SetEventObject(control)
+    event.SetPosition(wx.Point(int(x), int(y)))
+    control.ProcessWindowEvent(event)
+
+
+def press(segments, key):
+    """Click the button key of Segments."""
+    k = [item[0] for item in segments.items].index(key)
+    w, h = segments.GetSize()
+    click_at(segments, (k + 0.5) * w / len(segments.items), h / 2)
+
+
+def pick(grid, latex):
+    """Click the tile with this LaTeX in a TileGrid."""
+    rect, = [rect for rect, tile, _ in grid.cells if tile[0] == latex]
+    click_at(grid, rect.x + rect.width / 2, rect.y + rect.height / 2)

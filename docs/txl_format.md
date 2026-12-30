@@ -288,6 +288,10 @@ rendered; written back unchanged by the export of that format, left out by the
 others. Alone in its paragraph or in the text (Markdown: an HTML block or inline
 HTML, e.g. `<kbd>`). Expanded see `C("raw", …)`.
 
+With `lang="tex"` the source is a formula, `$…$` or `$$…$$` (without either: in
+the text); Ctrl+L converts it to a formula and back. Markdown and HTML write it
+as a formula.
+
 **`HR`** / **`HR({prop=val, ...})`**
 
 Horizontal rule, alone in its paragraph (Markdown `---`). The paragraph's
@@ -355,7 +359,9 @@ A single character as an atomic element (a Single).
 Container (e.g. table). The property block and slots are all optional.
 
 - The type is lower case: `"table"`, `"code"`, `"raw"`. Files written before 2026-11 use
-  `"Table"` and `"Code"`; they are still read.
+  `"Table"` and `"Code"`; they are still read. Formula containers keep their
+  names: `"MathGroup"`, `"Frac"`, `"Root"`, `"Fence"`, `"Accent"`,
+  `"Enclose"`, `"Matrix"`, `"DisplayFormula"`.
 - The `{…}` block carries both style properties and structural parameters.
 - Each slot is enclosed in `[…]` and contains a sequence of elements.
 - The number of rows in a table is implicit from the slot count and `ncols`.
@@ -435,6 +441,119 @@ like a code block. It stays where it is in the paragraph, also in the text.
 C("raw", {lang="markdown"},
   [T("---") NL T("title: Notes") NL T("---")]
 )
+```
+
+### Formulas
+
+A formula in the text is a `C("MathGroup", …)`; the other formula
+containers nest inside it. Each has one slot per part; a property is
+written only when set.
+
+**`C("MathGroup", {…}, [content])`**: at the top level the formula; inside
+it a group, or with `pos` an index of the atom before it.
+
+| Parameter   | Default | Description |
+| ----------- | ------- | ----------- |
+| `pos`       | —       | `"sup"`, `"sub"` (right), `"over"`, `"under"` (above, below), `"presup"`, `"presub"` (left) |
+| `kind`      | —       | `"variable"` (each character an atom), `"name"` (one operator, upright, e.g. `sin`), `"text"` (text in the text font, as LaTeX `\text`) |
+| `variant`   | —       | Letter style: `"normal"`, `"italic"`, `"bold"`, `"bold-italic"`, `"double-struck"`, `"script"` (LaTeX `\mathcal`), `"roundhand"` (`\mathscr`), `"fraktur"`, `"sans-serif"`, `"sans-serif-italic"`, `"monospace"`; bold: `"bold-script"`, `"bold-roundhand"`, `"bold-fraktur"`, `"bold-sans-serif"`, `"sans-serif-bold-italic"` (LaTeX `\boldsymbol{\mathfrak{…}}`) |
+| `mathstyle` | —       | Size level of the content, as LaTeX `\displaystyle` etc.: `"display"`, `"text"`, `"script"`, `"scriptscript"` |
+| `limits`    | —       | Where the indices after the group go in a displayed formula: `limits` (true) over and under it (LaTeX `\operatorname*`), `limits=False` beside it (`\nolimits`); not set: over and under names such as `lim`, else beside |
+
+`kind`, `variant`, `mathstyle` not set (or `"auto"`): those of the group
+around it.
+
+**`C("Frac", [numerator], [denominator])`** / **`C("Frac", {bar=False}, [numerator], [denominator])`**:
+a fraction; `bar=False` without the rule (LaTeX `{a\atop b}`; in round
+brackets `\binom{a}{b}`).
+
+**`C("Root", [radicand])`** / **`C("Root", [degree], [radicand])`**: a
+square root, or a root with a degree.
+
+**`C("Fence", {…}, [content])`**: content in brackets that grow with it.
+
+| Parameter | Default  | Description |
+| --------- | -------- | ----------- |
+| `left`    | `"("`    | Left bracket, a character; `""` none |
+| `right`   | `")"`    | Right bracket, likewise |
+| `size`    | `"auto"` | `"auto"` (as tall as the content), or a fixed height as in TeX: `"normal"`, `"big"`, `"Big"`, `"bigg"`, `"Bigg"` |
+
+**`DELIM("char", {size=…, side=…})`**: a bracket of a fixed height
+alone, without content, inside a formula: LaTeX `\big/` or the bar in
+`\bigl\{x \bigm| x>0\bigr\}`; or with the size `"auto"` as tall as the
+`Fence` it stands directly in: the bar in `\left(a \middle| b\right)`.
+
+| Parameter | Default | Description |
+| --------- | ------- | ----------- |
+| `size`    | `"big"` | `"big"`, `"Big"`, `"bigg"`, `"Bigg"`, `"auto"` (`\middle`) |
+| `side`    | `""`    | `""` (an ordinary character, `\big`), `"l"` opening (`\bigl`), `"r"` closing (`\bigr`), `"m"` a relation (`\bigm`); it sets the spacing |
+
+**`KERN("length", {command=…})`**: a space of a length, also negative,
+inside a formula: LaTeX `\!` or `\kern-2mu`. The length is a LaTeX
+length such as `"-3mu"`, `"2pt"`, `"0.5em"` (units `pt`, `bp`, `mm`,
+`cm`, `in`, `em`, `ex`, `mu`).
+
+| Parameter | Default  | Description |
+| --------- | -------- | ----------- |
+| `command` | `"kern"` | The LaTeX command written: `"!"` (−3mu), `"negmedspace"` (−4mu), `"negthickspace"` (−5mu), or one with the length: `"kern"`, `"mkern"`, `"hskip"`, `"mskip"`, `"hspace"` |
+
+**`C("Accent", {…}, [content])`**: a character over or under the content,
+as LaTeX `\hat{x}`, `\overline{x}`, `\underbrace{x}`. Lines, arrows,
+braces and the wide accents (`\widehat`) grow with the content.
+
+| Parameter | Default  | Description |
+| --------- | -------- | ----------- |
+| `char`    | —        | The accent, a character: a combining one for the accents of letters, written as an escape (`"\u0302"` for `\hat`), `"→"`, `"⏞"` ... |
+| `side`    | `"over"` | `"over"` or `"under"` |
+
+**`C("Enclose", {…}, [content])`**: the content framed, struck
+through, hidden, with other extents or raised.
+
+| Parameter  | Default   | Description |
+| ---------- | --------- | ----------- |
+| `notation` | `"boxed"` | The LaTeX command: `"boxed"` (a frame), `"cancel"` (struck through from bottom left to top right), `"bcancel"` (from top left to bottom right), `"xcancel"` (both), `"phantom"` (not drawn, its place empty), `"hphantom"` (only its width), `"vphantom"` (only its height and depth; around `(` LaTeX's `\mathstrut`), `"smash"` (no height and depth), `"smash[t]"` (no height), `"smash[b]"` (no depth), `"mathllap"`, `"mathrlap"`, `"mathclap"` (no width, the content out to the left, right, both sides), `"raisebox"` (raised by `lift`; LaTeX `\raisebox{lift}{text}`) |
+| `lift`     | —         | With `"raisebox"`: how far, a LaTeX length such as `"0.5em"`, `"-2pt"` (units `pt`, `bp`, `mm`, `cm`, `in`, `em`, `ex`, `mu`) |
+
+**`C("Matrix", {ncols=…, …}, [cell], [cell], …)`**: cells in rows and
+columns, row by row, `ncols` cells a row (LaTeX `\begin{matrix}`,
+`array`, `aligned` …). Brackets around it are a `Fence` (`pmatrix`,
+`cases` …).
+
+| Parameter | Default    | Description |
+| --------- | ---------- | ----------- |
+| `ncols`   | `1`        | Cells in a row |
+| `align`   | `""`       | One letter per column: `l`, `c`, `r`; columns not given are centred (`aligned`: right and left by turns) |
+| `kind`    | `"matrix"` | `"matrix"`: a gap between the columns; `"aligned"`: pairs of columns without a gap inside the pair (`x &= y`), in display style; `"display"`: as `"matrix"`, the cells in display style (LaTeX `dcases`); `"small"`: the cells in the size of an index, close together (`smallmatrix`) |
+| `vlines`  | `""`       | The lines left of, between and right of the columns, one character each: space none, `\|` solid, `:` dashed (LaTeX `\begin{array}{\|c:c\|}`) |
+| `hlines`  | `""`       | The lines over, between and under the rows, likewise: space none, `-` solid (`\hline`), `:` dashed (`\hdashline`) |
+
+**`C("DisplayFormula", {…}, [content])`**: a displayed formula, in a row
+of its own, centred, in display style. It stands in the paragraph's text,
+not inside a `MathGroup`.
+
+| Parameter | Default | Description |
+| --------- | ------- | ----------- |
+| `number`  | —       | Not set: none. `""`: counted through the document, like footnotes. Other text: shown as the number |
+
+```
+T("Sum: ")
+C("MathGroup",
+  [T("∑"), C("MathGroup", {pos="sub"},
+  [T("k=1")]
+), C("MathGroup", {pos="sup"},
+  [T("n")]
+), C("Frac",
+  [T("1")],
+  [T("k")]
+)]
+)
+NL
+C("DisplayFormula", {number=""},
+  [T("e"), C("MathGroup", {pos="sup"},
+  [T("iπ")]
+), T("+1=0")]
+)
+NL
 ```
 
 ---

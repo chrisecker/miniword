@@ -23,21 +23,22 @@ def make_tab(notebook, title):
     return panel, content
 
 
-def make_panel(panel, title):
-    """Standard panel setup: background, header, padded content sizer.
-    Returns the content sizer."""
+def make_panel(panel, title, control=None):
+    """Standard panel setup: background, header (control: at its right),
+    padded content sizer. Returns the content sizer."""
     colours.set(panel, 'BackgroundColour', 'BTNFACE')
     dip = panel.FromDIP
     outer = wx.BoxSizer(wx.VERTICAL)
-    add_header(title, panel, outer)
+    add_header(title, panel, outer, control)
     content = wx.BoxSizer(wx.VERTICAL)
     outer.Add(content, 1, wx.EXPAND | wx.ALL, dip(8))
     panel.SetSizer(outer)
     return content
 
 
-def add_header(label, parent, sizer):
-    """Add a panel header to vertical sizer *sizer*."""
+def add_header(label, parent, sizer, control=None):
+    """Add a panel header to vertical sizer *sizer*, control at its
+    right."""
     dip = parent.FromDIP
     sizer.AddSpacer(dip(6))
     hdr = wx.StaticText(parent)
@@ -45,7 +46,11 @@ def add_header(label, parent, sizer):
     hdr.SetFont(wx.Font(8, wx.FONTFAMILY_DEFAULT,
                         wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL))
     colours.set(hdr, 'ForegroundColour', 'GRAYTEXT')
-    sizer.Add(hdr, 0, wx.LEFT | wx.TOP, dip(8))
+    row = wx.BoxSizer(wx.HORIZONTAL)
+    row.Add(hdr, 1, wx.LEFT | wx.TOP, dip(8))
+    if control is not None:
+        row.Add(control, 0, wx.RIGHT, dip(8))
+    sizer.Add(row, 0, wx.EXPAND)
     sizer.AddSpacer(dip(3))
 
 
@@ -119,6 +124,20 @@ class Card(wx.Panel):
         dc.SetPen(wx.Pen(colours.get('ButtonBorder')))
         dc.SetBrush(wx.TRANSPARENT_BRUSH)
         dc.DrawRectangle(wx.Rect(self.GetClientSize()))
+
+
+class RoundCard(Card):
+    """A Card with round corners."""
+
+    def on_paint(self, event):
+        dc = wx.PaintDC(self)
+        dc.SetBackground(wx.Brush(colours.get('BTNFACE')))
+        dc.Clear()
+        gc = wx.GraphicsContext.Create(dc)
+        gc.SetPen(wx.Pen(colours.get('ButtonBorder')))
+        gc.SetBrush(wx.Brush(colours.get('ButtonNormal')))
+        w, h = self.GetClientSize()
+        gc.DrawRoundedRectangle(1, 1, w - 2.5, h - 2.5, self.FromDIP(7))
 
 
 def flat_button(parent, label, size):

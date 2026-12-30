@@ -60,11 +60,11 @@ class StretchableText(Box):
             if j1 <= i <= j2:
                 return x_ + measure(text[:i - j1], self.style)[0]
 
-    def draw_selection(self, i1, i2, x, y, dc):
+    def selected_span(self, i1, i2):
         measure = self.device.measure
-        x1 = x
-        x2 = x + self.width
-        l = list(self.iter_strings(x, y))
+        x1 = 0
+        x2 = self.width
+        l = list(self.iter_strings(0, 0))
         l.reverse()
         for j1, j2, x_, y_, text in l:
             if j1 <= i1 <= j2:
@@ -74,7 +74,7 @@ class StretchableText(Box):
             if j1 <= i2 <= j2:
                 x2 = x_ + measure(text[:i2 - j1], self.style)[0]
                 break
-        self.device.invert_rect(x1, y, x2 - x1, self.height + self.depth, dc)
+        return x1, x2
 
     def get_rect(self, i, x0, y0):
         measure = self.device.measure

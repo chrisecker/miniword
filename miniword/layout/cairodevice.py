@@ -3,19 +3,11 @@ import wx
 import wx.lib.wxcairo as wxcairo
 import cairocffi as cairo
 import time
-try:
-    import uharfbuzz as hb
-    _HB_AVAILABLE = True
-except ImportError:
-    _HB_AVAILABLE = False
-    print(
-        'Warning: uharfbuzz not found — complex-script shaping and font '
-        'fallback disabled.  Install with: pip install uharfbuzz',
-        file=sys.stderr,
-    )
+import uharfbuzz as hb
 
 
 from ..core.units import mm, cm, pt, inch
+from ..core.styles import VPOS_SCALE, VPOS_RAISE, VPOS_LOWER
 from ..core.fontfinder import resolve_font_path, find_fallback_info, init_preload
 from .cache import LRUCache
 from ..textmodel.texeltree import Style
@@ -29,9 +21,6 @@ defaultstyle = Style(
     underline=False, font_family='Arial', italic=False, bold=False)
 
 
-_VPOS_SCALE = 0.65
-
-
 def _visible(text):
     """text without soft hyphens (cairo's toy text API would draw them;
     HarfBuzz already hides them)."""
@@ -42,7 +31,7 @@ def filled(style, defaultstyle=defaultstyle):
     new = defaultstyle.copy()
     new.update(style)
     if new.get('vertical_position', 'normal') != 'normal':
-        new['font_size'] *= _VPOS_SCALE
+        new['font_size'] *= VPOS_SCALE
     return new
 
 
@@ -65,6 +54,36 @@ def set_font(ctx, style):
         color.Blue()  / 255,
         color.Alpha() / 255,
     )
+
+
+class GlyphPen:
+    """A HarfBuzz pen drawing into a Cairo path: font units (y up)
+    scaled by s, the origin at (x, y)."""
+
+    def __init__(self, ctx, x, y, s):
+        self.ctx, self.x, self.y, self.s = ctx, x, y, s
+
+    def point(self, p):
+        return self.x + p[0] * self.s, self.y - p[1] * self.s
+
+    def moveTo(self, p):
+        self.ctx.move_to(*self.point(p))
+
+    def lineTo(self, p):
+        self.ctx.line_to(*self.point(p))
+
+    def curveTo(self, a, b, p):
+        self.ctx.curve_to(*self.point(a), *self.point(b), *self.point(p))
+
+    def qCurveTo(self, a, p):  # a quadratic curve as a cubic one
+        (cx, cy), (ax, ay) = self.ctx.get_current_point(), self.point(a)
+        px, py = self.point(p)
+        self.ctx.curve_to(cx + 2 / 3 * (ax - cx), cy + 2 / 3 * (ay - cy),
+                          px + 2 / 3 * (ax - px), py + 2 / 3 * (ay - py),
+                          px, py)
+
+    def closePath(self):
+        self.ctx.close_path()
 
 
 class CairoDevice:
@@ -104,8 +123,6 @@ class CairoDevice:
         self._fallback_fonts.clear()
 
     def _get_hb_font(self, style):
-        if not _HB_AVAILABLE:
-            return None
         key = (style['font_family'], style['bold'], style['italic'], style['font_size'])
         if key in self._hb_fonts:
             return self._hb_fonts[key]
@@ -484,9 +501,9 @@ class CairoDevice:
     def draw_text(self, text, x, y, ctx):
         vpos = self._current_style.get('vertical_position', 'normal')
         if vpos == 'superscript':
-            y -= self._current_style['font_size'] * 0.3
+            y -= self._current_style['font_size'] * VPOS_RAISE
         elif vpos == 'subscript':
-            y += self._current_style['font_size'] * 0.2
+            y += self._current_style['font_size'] * VPOS_LOWER
 
         height, depth = self._vmetrics(self._temp_ctx.font_extents())
 
@@ -554,6 +571,16 @@ class CairoDevice:
             c.Alpha() / 255,
         )
         ctx.rectangle(x, y, w, h)
+        ctx.fill()
+
+    def draw_glyph(self, font, gid, x, y, size, ctx, color='black'):
+        """The glyph gid of the HarfBuzz font, size pt, its baseline at
+        (x, y): its outline filled."""
+        c = wx.Colour(color)
+        ctx.set_source_rgb(c.Red() / 255, c.Green() / 255, c.Blue() / 255)
+        ctx.new_path()
+        font.draw_glyph_with_pen(
+            gid, GlyphPen(ctx, x, y, size / font.face.upem))
         ctx.fill()
 
     def draw_line(self, x1, y1, x2, y2, width, ctx, color='black'):

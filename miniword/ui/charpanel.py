@@ -272,8 +272,8 @@ MODIFIER_KEYS = (wx.WXK_CONTROL, wx.WXK_ALT, wx.WXK_SHIFT, wx.WXK_RAW_CONTROL,
 
 def keys_of(event):
     """The keys of a key event (EVT_CHAR_HOOK), e.g. 'Shift+Alt+<', or
-    None for a modifier key alone or a key wx can't name (e.g. code 0:
-    a dead key)."""
+    None for a modifier key alone or one wx has no name for (AltGr, a
+    dead key)."""
     code = event.GetKeyCode()
     if code in MODIFIER_KEYS:
         return None
@@ -744,11 +744,11 @@ def test_03():
 
 
 def test_04():
-    "keys_of: a key wx can't name (code 0) has none"
-    app = wx.App.Get() or wx.App(False)
-    event = wx.KeyEvent(wx.wxEVT_CHAR_HOOK)
-    event.SetKeyCode(0)
-    assert keys_of(event) is None
-    event.SetKeyCode(ord('A'))
-    event.SetControlDown(True)
-    assert keys_of(event) == 'Ctrl+A', keys_of(event)
+    "keys_of: a key wx has no name for (AltGr, dead keys) is None"
+    from types import SimpleNamespace
+    from ..tests.guitest import app
+    app()
+    for code, keys in ((ord('L'), 'Ctrl+L'), (wx.WXK_NONE, None)):
+        event = SimpleNamespace(GetKeyCode=lambda: code,
+                                GetModifiers=lambda: wx.MOD_CONTROL)
+        assert keys_of(event) == keys

@@ -149,12 +149,6 @@ class TableBox(Box):
             cy += rh
         return self.length
 
-    def draw_selection(self, i1, i2, x, y, dc):
-        if i1 <= 0 and i2 >= len(self):
-            self.device.invert_rect(x, y, self.width, self.height + self.depth, dc)
-        else:
-            Box.draw_selection(self, i1, i2, x, y, dc)
-
     def draw(self, x, y, dc):
         # _origin is used by MatrixEditor.draw_selection to locate this fragment
         # on screen. It is set here because draw() is the only moment a box
