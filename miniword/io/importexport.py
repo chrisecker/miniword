@@ -226,7 +226,21 @@ def _load_txt(path):
 
 def _save_txt(doc, path):
     with open(path, 'w', encoding='utf-8') as f:
-        f.write(doc.textmodel.get_text())
+        f.write(plain_text(doc.textmodel.texel))
+
+
+def plain_text(texel):
+    """The text of texel, a formula as LaTeX in $...$ or $$...$$ as
+    Markdown writes it (get_text gives its pieces, one per line)."""
+    from ..formulas.texels import MATH, DisplayFormula
+    from ..formulas.latex import element_tex
+    if isinstance(texel, DisplayFormula):
+        return '$$%s$$' % element_tex(texel)
+    if isinstance(texel, MATH):
+        return '$%s$' % element_tex(texel)
+    if texel.is_group or texel.is_container:
+        return ''.join(plain_text(child) for child in texel.childs)
+    return texel.text
 
 
 def _check_txt(doc):
@@ -338,6 +352,14 @@ def test_04():
     # plain text with no styling → no warnings
     warns = check_export("out.txt", doc)
     assert warns == []
+
+
+def test_04b():
+    "plain text: a formula as its LaTeX"
+    from ..formulas.latex import formula
+    from ..textmodel.texeltree import Text, grouped
+    texel = grouped([Text('a '), formula('x^{2}'), Text(' b')])
+    assert plain_text(texel) == 'a $x^{2}$ b'
 
 
 def test_05():
