@@ -3501,12 +3501,12 @@ def test_M_120():
 
 
 def test_M_121():
-    "M-121: an empty place (e.g. an empty cell of aligned) is framed on "
+    "M-121: an empty place (e.g. an empty numerator) is framed on "
     "screen, not in print and PDF"
     from ..formulas.latex import formula
     from ..layout.testdevice import TestDevice
     from .test_rowfactory import pages_from, small_memo
-    texel = formula('\\begin{aligned}a&=b\\\\&=c\\end{aligned}')
+    texel = formula('\\frac{}{b}')
     page = pages_from(doc(par(texel)), small_memo(width=200, height=50))[0]
     rects = []
     saved = TestDevice.draw_rect
@@ -3519,7 +3519,7 @@ def test_M_121():
         page.draw(0, 0, None)  # printing is over: framed again
     finally:
         TestDevice.draw_rect = saved
-    assert len(screen) == 2  # the page's frame, the empty cell
+    assert len(screen) == 2  # the page's frame, the empty numerator
     assert rects == screen  # print: nothing
 
 
@@ -3585,3 +3585,38 @@ def test_M_124():
     assert bottom >= const('SUPERSCRIPT_BOTTOM_MIN', size) - 1e-6
     top, _, size = extent('x_{\\frac{a}{b}}')
     assert top <= const('SUBSCRIPT_TOP_MAX', size) + 1e-6
+
+
+def test_M_125():
+    "M-125: an empty group ({}) and an empty matrix cell have no width, "
+    "as in LaTeX; on screen a line marks them; an empty numerator, index "
+    "keep their frame"
+    from ..formulas.latex import formula
+    from ..formulas.boxes import PlaceholderBox
+    from ..layout.testdevice import TestDevice
+
+    def width(source):
+        return formula_box_of(formula(source))[0].width
+
+    def places(box):
+        if isinstance(box, PlaceholderBox):
+            return [box]
+        found = [p for child in getattr(box, 'childs', None) or ()
+                 for p in places(child)]
+        return found + [p for child, *_ in getattr(box, 'items', ())
+                        for p in places(child)]
+    assert width('a{}=b') == width('a=b')
+    box, _ = formula_box_of(formula('\\begin{aligned}&=a\\\\&=b'
+                                    '\\end{aligned}'))
+    assert [p.width for p in places(box)] == [0, 0]
+    lines = []
+
+    class Device(TestDevice):
+        def draw_line(self, x1, y1, x2, y2, width, dc, color='black'):
+            lines.append(x2 - x1)
+    places(box)[0].device = Device()
+    places(box)[0].draw(0, 0, None)
+    assert lines == [0]  # (vertical)
+    for source in ('\\frac{}{b}', 'x^{}'):
+        box, _ = formula_box_of(formula(source))
+        assert all(p.width > 0 for p in places(box)), source

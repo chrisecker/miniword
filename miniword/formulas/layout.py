@@ -128,13 +128,14 @@ def scale(level):
 
 
 def math_list(texel, style, device=None, level=0, foreign=None,
-              before=None, middle=0):
+              before=None, middle=0, thin=False):
     """The MathList of a formula's content texel at level (0: the
     formula, 1: an index ..., DISPLAY); style: the text style around the
     formula (its font_size); foreign(texel): the box of a texel that is
     no math element (None: a placeholder); before: the class of an atom
-    before it (aligned: x &= y); middle: the height of a \\middle|.
-    Above level 0 no medium and thick spaces (TeX)."""
+    before it (aligned: x &= y); middle: the height of a \\middle|;
+    thin: empty without width (as in LaTeX: {}, a matrix cell). Above
+    level 0 no medium and thick spaces (TeX)."""
     size = style['font_size'] * scale(level)
     atom_style = updated_style(style, {'font_size': size})
     mu = size / 18
@@ -206,7 +207,7 @@ def math_list(texel, style, device=None, level=0, foreign=None,
                                   math_list(elem.childs[1],
                                             group_style(style, elem),
                                             device, group_level(elem, level),
-                                            foreign),
+                                            foreign, thin=True),
                                   SepBox(size, device)], device)
             elif isinstance(elem, tuple):
                 box = atom_box(*elem, cls, atom_style, device,
@@ -294,7 +295,7 @@ def math_list(texel, style, device=None, level=0, foreign=None,
         items.append((box, x, shift))
         end = max(end, x + box.width)
     if not items:
-        items = [(PlaceholderBox(size, device), 0, 0)]
+        items = [(PlaceholderBox(size, device, thin), 0, 0)]
     box = MathList(items, device)
     box.breaks = breaks
     return box
@@ -642,7 +643,8 @@ def matrix_box(matrix, style, device, level, foreign=None):
     boxes = []
     for k, cell in enumerate(matrix.childs[1::2]):
         before = 'ord' if aligned and k % n % 2 else None  # (x &= y)
-        boxes.append(math_list(cell, style, device, inner, foreign, before))
+        boxes.append(math_list(cell, style, device, inner, foreign, before,
+                               thin=True))
     rows = [boxes[k:k + n] for k in range(0, len(boxes), n)]
     widths = [max([row[c].width for row in rows if c < len(row)] + [0])
               for c in range(n)]

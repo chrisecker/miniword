@@ -113,12 +113,14 @@ class NameBox(HBox):
 
 
 class PlaceholderBox(Box):
-    """An empty place: a frame, no index."""
+    """An empty place: a frame, no index; thin: a line, no width."""
 
-    def __init__(self, size, device=None):
+    def __init__(self, size, device=None, thin=False):
         if device is not None:
             self.device = device
         self.width, self.height = 0.6 * size, 0.7 * size
+        if thin:
+            self.width = 0
 
     def __len__(self):
         return 0
@@ -126,8 +128,13 @@ class PlaceholderBox(Box):
     def draw(self, x, y, gc):
         # an aid for editing, not printed; its width stays, so that print
         # and screen have the same layout
-        if not self.printing:
+        if self.printing:
+            return
+        if self.width:
             self.device.draw_rect(x, y, self.width, self.height, gc)
+        else:
+            self.device.draw_line(x, y, x, y + self.height, 0.5, gc,
+                                  '#909090')
 
 
 class MathList(Box):
