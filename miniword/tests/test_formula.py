@@ -1443,7 +1443,7 @@ def test_M_61():
     "M-61: the commands' characters: one each (\\qquad two), with their "
     "atom class; "
     "the Greek symbol variants (phi, epsilon ...) italic as the letters; "
-    "LaTeX's short forms (le, ne ...)"
+    "LaTeX's short forms (le, ne ...) and other names (lvert ...)"
     from ..formulas.symbols import SYMBOLS
     from ..formulas.chars import char_class, math_char
     assert all(len(char) == 1 for name, char in SYMBOLS.items()
@@ -1457,7 +1457,9 @@ def test_M_61():
     for short, name in (('le', 'leq'), ('ge', 'geq'), ('ne', 'neq'),
                         ('gets', 'leftarrow'), ('land', 'wedge'),
                         ('lor', 'vee'), ('lnot', 'neg'),
-                        ('varnothing', 'emptyset')):
+                        ('varnothing', 'emptyset'), ('lvert', 'vert'),
+                        ('rvert', 'vert'), ('lVert', 'Vert'),
+                        ('rVert', 'Vert')):
         assert SYMBOLS[short] == SYMBOLS[name]  # LaTeX's short forms
 
 
@@ -3537,3 +3539,27 @@ def test_M_122():
     assert shifts('g_i') == shifts('x_i')
     assert shifts('(a)^2')[-1] == shifts('a^2')[-1]
     assert shifts('\\frac{a}{b}^2')[-1] < shifts('a^2')[-1] - 1
+
+
+def test_M_123():
+    "M-123: import of align, align*, gather, gather*: as aligned and "
+    "gathered, without numbers (\\notag, \\nonumber dropped); with a \\tag "
+    "or \\label in it as it is"
+    from ..formulas.latex import display_formula, element_tex
+    for source, expected in (
+            ('\\begin{align}a&=b\\\\c&=d\\end{align}',
+             '\\begin{aligned}a & =b \\\\ c & =d\\end{aligned}'),
+            ('\\begin{align*}a&=b\\nonumber\\\\c&=d\\notag\\end{align*}',
+             '\\begin{aligned}a & =b \\\\ c & =d\\end{aligned}'),
+            ('\\begin{gather}a\\\\b\\end{gather}',
+             '\\begin{gathered}a \\\\ b\\end{gathered}'),
+            ('\\begin{gather*}a\\end{gather*}',
+             '\\begin{gathered}a\\end{gathered}'),
+            ('\\begin{align}a&=b\\tag{1}\\\\c&=d\\end{align}',
+             '\\begin{align}a&=b\\tag{1}\\\\c&=d\\end{align}'),
+            ('\\begin{align}a&=b\\label{x}\\end{align}',
+             '\\begin{align}a&=b\\label{x}\\end{align}')):
+        texel = display_formula(source)
+        assert element_tex(texel) == expected, source
+        assert texel.number is None
+    assert display_formula('a\\tag{2}').number == '2'  # (as before)

@@ -399,6 +399,10 @@ STYLED_FRACTIONS = {'dfrac': ('display', False), 'tfrac': ('text', False),
                     'dbinom': ('display', True), 'tbinom': ('text', True)}
 RULES = {'\\hline': '-', '\\hdashline': ':'}  # (in a matrix)
 PLAIN_MATRICES = {'\\matrix': 'matrix', '\\pmatrix': 'pmatrix'}
+# environments with numbers per row: read as the ones without (a Matrix
+# has no numbers per row)
+NUMBERED = {'align': 'aligned', 'align*': 'aligned',
+            'gather': 'gathered', 'gather*': 'gathered'}
 SIZES = ('big', 'Big', 'bigg', 'Bigg')
 # what the import knows beyond the commands of math (for the completion
 # in a Raw TeX; without plain TeX's forms)
@@ -430,6 +434,8 @@ def display_formula(source):
     """The DisplayFormula of source ($$...$$ without the $$), its \\tag
     (or \\eqno (n), \\leqno (n)) as its number (None: none), or None."""
     tag = TAG.search(source) or EQNO.search(source)
+    if re.search(r'\\begin\{(?:align|gather)\*?\}', source):
+        tag = None  # (one of a row: see drop_numbering)
     number = None
     if tag:
         number = tag.group(1)
@@ -626,6 +632,26 @@ def skip_row_space(tokens):
             pass
 
 
+def drop_numbering(tokens):
+    """Drop \\notag and \\nonumber up to the environment's \\end: a Matrix
+    has no numbers per row (Markdown readers show none either); with a
+    \\tag or \\label in it, Unknown (it stays as it is)."""
+    k, depth = len(tokens), 0
+    while k:
+        k -= 1
+        token = tokens[k]
+        if token in ('\\tag', '\\label'):
+            raise Unknown(token)
+        if token == '\\begin':
+            depth += 1
+        elif token == '\\end':
+            if not depth:
+                break
+            depth -= 1
+    tokens[k:] = [token for token in tokens[k:]
+                  if token not in ('\\notag', '\\nonumber')]
+
+
 def matrix(token, tokens):
     """The Matrix (in its brackets a Fence) of \\begin{name} ...
     \\end{name} (token \\begin, taken) or plain TeX's \\matrix{...},
@@ -649,6 +675,9 @@ def matrix(token, tokens):
             raise Unknown(name)
     elif name in ENVIRONMENTS:
         kind, align, brackets = ENVIRONMENTS[name]
+    elif name in NUMBERED:
+        kind, align, brackets = ENVIRONMENTS[NUMBERED[name]]
+        drop_numbering(tokens)
     else:
         raise Unknown(name)
     rows, row, hlines = [], [], ''
