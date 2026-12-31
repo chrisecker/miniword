@@ -959,8 +959,17 @@ def math_as_text(md):
             state.append_token({'type': kind, 'raw': m.group()})
             return m.end()
         return parse
-    md.block.register('block_math', BLOCK_MATH_PATTERN,
-                      parser('block_math'), before='list')
+
+    def parse_block(_parser, m, state):
+        # "text\" on the line before (GitHub's documentation): the $$ line
+        # ends the paragraph, so it is no line break; GitHub drops it
+        last = state.last_token()
+        if last and last['type'] == 'paragraph':
+            last['text'] = re.sub(r'(?<!\\)((?:\\\\)*)\\\n$', r'\1\n',
+                                  last['text'])
+        return parser('block_math')(_parser, m, state)
+    md.block.register('block_math', BLOCK_MATH_PATTERN, parse_block,
+                      before='list')
     md.inline.register('inline_math', INLINE_MATH_PATTERN,
                        parser('inline_math'), before='codespan')
 
@@ -993,13 +1002,11 @@ def latex_math(md):
 def math_texel(source):
     """The formula of Markdown math source: $...$ in the text, $$...$$ a
     displayed one; None for LaTeX the import doesn't know (it stays text,
-    a block Raw Markdown) and for $`...`$."""
+    a block Raw Markdown). $`...`$ (GitHub) is $...$."""
     from miniword.formulas.latex import formula, display_formula
     if source.startswith('$$'):
         return display_formula(source[2:-2])
-    if source.startswith('$`'):
-        return None
-    return formula(source[1:-1])
+    return formula(re.fullmatch(r'\$(`*)(.*)\1\$', source, re.S)[2])
 
 
 def count_tags(texel, count=0):
@@ -2419,3 +2426,20 @@ def test_64():
     assert 'start with $` and end with `$, also' \
         in doc.textmodel.get_text().replace('\ufffc', '')
     assert _doc_to_md(doc) == md, _doc_to_md(doc)
+
+
+def test_65():
+    "GitHub's documentation: $`...`$ is a formula, written back as $...$; "
+    "a backslash ending the paragraph before $$ is dropped (an escaped "
+    "one stays)"
+    from miniword.formulas.texels import MathGroup, DisplayFormula, elements
+    from miniword.formulas.latex import element_tex
+    md = ('a $`\\sqrt{\\$4}`$ b $``x`y``$ $`ab$\n\n'
+          '**Bold**\\\n$$x^2$$\n\nd\\\\\n$$y$$\n')
+    doc = _load_mistune(md)
+    found = [element_tex(t) for t in elements(doc.textmodel.texel)
+             if isinstance(t, (MathGroup, DisplayFormula))]
+    assert found == ['\\sqrt{\\$4}', 'x`y', '`ab', 'x^{2}', 'y'], found
+    text = doc.textmodel.get_text().replace('\ufffc', '')
+    assert 'Bold\n' in text and 'd\\\n' in text, text
+    assert _doc_to_md(doc).startswith('a $\\sqrt{\\$4}$ b'), _doc_to_md(doc)
