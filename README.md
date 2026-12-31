@@ -14,6 +14,7 @@ A small desktop word processor with page layout and a readable plain text file f
 - **Page layout:** headers and footers, footnotes, tables, images, hyphenation.
 - **Readable file format:** plain text, so documents work with git and diff.
 - **Markdown:** opens and saves Markdown files.
+- **Formulas:** set with the bundled math font STIX Two Math; LaTeX in Markdown (`$...$`, `$$...$$`) is imported and exported.
 - **PDF export:** with selectable text and embedded fonts.
 - **Desktop application:** runs locally, no account needed.
 - **Plugins:** written in Python, for menu commands and import, export and paste filters.

@@ -3,6 +3,24 @@
 All notable changes to MiniWord are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0] - 2026-12-31
+
+### Added
+- Formulas, set with the bundled math font STIX Two Math: indices, fractions, roots, brackets, accents, matrices, stretchable arrows, frames, colour, spaces and letter styles; in the text or displayed, numbered or with a label. Long formulas in the text break after a relation or an operator.
+- Math tab: inserts formulas and their elements, finds them by name or LaTeX, and shows the settings of the element at the cursor. In a formula Tab completes LaTeX commands; Ctrl+L converts a formula to LaTeX and back.
+- LaTeX in Markdown: `$...$` and `$$...$$` are imported and exported as formulas; LaTeX MiniWord doesn't know stays text. Pasted Markdown and HTML also read `\(...\)` and `\[...\]`, pasted HTML also MathML with TeX (KaTeX, Wikipedia).
+- Edit menu: Copy as (Plain Text, Markdown, HTML, Image) and Paste from (Plain Text with Ctrl+Shift+V, Markdown, HTML). Copy as Image copies a selected image, formula or part of a formula as a picture.
+- TXL: formula elements, see `docs/txl_format.md`.
+
+### Changed
+- Plain text (clipboard, Plain Text export) and HTML on the clipboard write formulas as LaTeX.
+- A selection is drawn as one band per line.
+- Plugins: `register_copy_as` and `register_paste_as` take the name of the format; the entries appear in the submenus Copy as and Paste from.
+
+### Fixed
+- Keys wx has no name for (AltGr, dead keys) raised an error.
+- Image placeholder: the file name is readable and stays inside the frame.
+
 ## [0.3.0] - 2026-11-27
 
 ### Added
@@ -185,7 +203,8 @@ First public release.
 - Python plugins.
 - Installers for Windows and macOS, package on PyPI.
 
-[Unreleased]: https://github.com/chrisecker/miniword/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/chrisecker/miniword/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/chrisecker/miniword/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/chrisecker/miniword/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/chrisecker/miniword/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/chrisecker/miniword/compare/v0.2.0...v0.2.1
