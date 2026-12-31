@@ -42,9 +42,9 @@ T('Inventions at a glance')
 NL({base="h2"})
 C("table",
   {col_widths=(50, 140, None), ncols=3, nheader=1},
-  [T('Year', {bold, color="white"}), {base="cell", border_left="none", border_right="none", border_top="thick", border_bottom="thick", cell_bgcolor="#1f3a5f", valign="middle", alignment="center"}],
-  [T('Invention', {bold, color="white"}), {base="cell", border_left="none", border_right="none", border_top="thick", border_bottom="thick", cell_bgcolor="#1f3a5f", valign="middle"}],
-  [T('Significance', {bold, color="white"}), {base="cell", border_left="none", border_right="none", border_top="thick", border_bottom="thick", cell_bgcolor="#1f3a5f", valign="middle"}],
+  [T('Year', {bold, color="#1f3a5f"}), {base="cell", border_left="none", border_right="none", border_top="thick", border_bottom="thick", cell_bgcolor="#d3dde8", valign="middle", alignment="center"}],
+  [T('Invention', {bold, color="#1f3a5f"}), {base="cell", border_left="none", border_right="none", border_top="thick", border_bottom="thick", cell_bgcolor="#d3dde8", valign="middle"}],
+  [T('Significance', {bold, color="#1f3a5f"}), {base="cell", border_left="none", border_right="none", border_top="thick", border_bottom="thick", cell_bgcolor="#d3dde8", valign="middle"}],
   [T('1888'), {base="cell", border_left="none", border_right="none", border_top="thick", border_bottom="thin", alignment="center"}],
   [T('Induction motor'), {base="cell", border_left="none", border_right="none", border_top="thick", border_bottom="thin"}],
   [T('Motors without brushes'), {base="cell", border_left="none", border_right="none", border_top="thick", border_bottom="thin"}],
